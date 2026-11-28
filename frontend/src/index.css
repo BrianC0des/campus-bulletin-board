@@ -9,6 +9,7 @@
 @import './styles/announcements.css';
 @import './styles/displays.css';
 @import './styles/dashboard.css';
+@import './styles/landing.css';
 
 /* 2. Global CSS Variables (Students can customize colors & radius here) */
 :root {

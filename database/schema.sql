@@ -1,5 +1,5 @@
 -- Campus Bulletin Board Digital Signage System
--- PostgreSQL schema (v1.5)
+-- PostgreSQL schema (v1.6 - Normalized Multi-Image Support)
 
 -- TABLE: administrator_profiles
 -- Campus staff accounts authenticated via institutional email & password
@@ -24,12 +24,14 @@ CREATE TABLE IF NOT EXISTS displays (
     paired_at TIMESTAMPTZ,
     is_online BOOLEAN DEFAULT FALSE NOT NULL,
     last_seen_at TIMESTAMPTZ,
+    rotation_seconds INT DEFAULT 10 NOT NULL,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 -- TABLE: announcements
 -- Scheduled bulletin notices with start/end windows and soft-delete
+-- Note: 'image_url' is preserved for backward compatibility and stores the primary/first image
 CREATE TABLE IF NOT EXISTS announcements (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title VARCHAR(255) NOT NULL,
@@ -48,6 +50,20 @@ CREATE TABLE IF NOT EXISTS announcements (
     CONSTRAINT chk_schedule_order CHECK (ends_at > starts_at)
 );
 
+-- TABLE: announcement_images
+-- Normalized multiple images table preserving sort order
+CREATE TABLE IF NOT EXISTS announcement_images (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    announcement_id UUID NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+    image_url TEXT NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_announcement_images_announcement_id_sort 
+    ON announcement_images(announcement_id, sort_order ASC);
+
 -- TABLE: announcement_displays
 -- Many-to-Many association mapping notices to specific TV screens
 CREATE TABLE IF NOT EXISTS announcement_displays (
@@ -60,7 +76,7 @@ CREATE TABLE IF NOT EXISTS announcement_displays (
 );
 
 -- VIEW: v_announcements
--- Pre-calculated feed view with dynamic lifecycle status & soft-delete filter
+-- Pre-calculated feed view with dynamic lifecycle status, soft-delete filter, and aggregated image_urls
 CREATE OR REPLACE VIEW v_announcements AS
 SELECT 
     a.id,
@@ -77,6 +93,17 @@ SELECT
     a.starts_at,
     a.ends_at,
     a.image_url,
+    COALESCE(
+        (
+            SELECT json_agg(ai.image_url ORDER BY ai.sort_order ASC)
+            FROM announcement_images ai
+            WHERE ai.announcement_id = a.id
+        ),
+        CASE 
+            WHEN a.image_url IS NOT NULL AND a.image_url <> '' THEN json_build_array(a.image_url)
+            ELSE '[]'::json
+        END
+    ) AS image_urls,
     a.created_by,
     p.email AS author_email,
     a.created_at,
@@ -86,7 +113,7 @@ JOIN administrator_profiles p ON a.created_by = p.id
 WHERE a.deleted_at IS NULL;
 
 -- VIEW: v_kiosk_active_announcements
--- Real-time active slide feed consumed by wall-mounted TV screens
+-- Real-time active slide feed consumed by wall-mounted TV screens with ordered image_urls
 CREATE OR REPLACE VIEW v_kiosk_active_announcements AS
 SELECT 
     ad.display_id,
@@ -94,6 +121,17 @@ SELECT
     a.title,
     a.body,
     a.image_url,
+    COALESCE(
+        (
+            SELECT json_agg(ai.image_url ORDER BY ai.sort_order ASC)
+            FROM announcement_images ai
+            WHERE ai.announcement_id = a.id
+        ),
+        CASE 
+            WHEN a.image_url IS NOT NULL AND a.image_url <> '' THEN json_build_array(a.image_url)
+            ELSE '[]'::json
+        END
+    ) AS image_urls,
     a.starts_at,
     a.ends_at
 FROM announcements a
@@ -104,4 +142,3 @@ WHERE a.deleted_at IS NULL
   AND CURRENT_TIMESTAMP >= a.starts_at
   AND CURRENT_TIMESTAMP < a.ends_at
   AND d.is_paired = TRUE;
-
