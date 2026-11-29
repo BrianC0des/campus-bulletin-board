@@ -1,5 +1,5 @@
 import React from 'react';
-import { TemplateFrame, bigTitle, formatTime12h } from './shared.jsx';
+import { TemplateFrame, bigTitle, formatTime12h } from './SharedTemplates.jsx';
 
 export default function WeeklyEventsTemplate({ announcement = {}, orientation = 'landscape', ...frame }) {
   const data = announcement.template_data || {};

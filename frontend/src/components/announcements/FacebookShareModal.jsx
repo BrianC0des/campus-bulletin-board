@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Facebook, RotateCcw, ExternalLink, CheckCircle2, Sparkles, Globe, ThumbsUp, MessageCircle, Share2, Download } from 'lucide-react';
 import TemplateRenderer, { ScaledStage } from './templates/TemplateRenderer.jsx';
 import { getImageUrl } from '../../utils/imageUrl.js';
-import { readSignageSettings } from '../../utils/signageSettings.js';
 import { renderAnnouncementToPng, getAnnouncementImageBlob } from '../../utils/renderAnnouncementToPng.js';
 import api from '../../services/api.js';
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { TemplateFrame, bigTitle } from './shared.jsx';
+import { TemplateFrame, bigTitle } from './SharedTemplates.jsx';
 
 export default function EmergencyTemplate({ announcement = {}, orientation = 'landscape', ...frame }) {
   const data = announcement.template_data || {};

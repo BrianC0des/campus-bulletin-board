@@ -1,5 +1,5 @@
 import React from 'react';
-import { TemplateFrame, formatDate, bigTitle, bodyText } from './shared.jsx';
+import { TemplateFrame, formatDate, bigTitle, bodyText } from './SharedTemplates.jsx';
 
 function countdownLabel(date, time) {
   if (!date) return '';

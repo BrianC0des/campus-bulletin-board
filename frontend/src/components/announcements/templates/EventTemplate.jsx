@@ -1,5 +1,5 @@
 import React from 'react';
-import { TemplateFrame, PhotoGrid, getImages, formatDate, formatTimeRange, bigTitle, bodyText } from './shared.jsx';
+import { TemplateFrame, PhotoGrid, getImages, formatDate, formatTimeRange, bigTitle, bodyText } from './SharedTemplates.jsx';
 
 function Anchor({ label, value, wide }) {
   return (

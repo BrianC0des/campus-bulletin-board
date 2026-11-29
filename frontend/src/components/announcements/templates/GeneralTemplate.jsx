@@ -1,5 +1,5 @@
 import React from 'react';
-import { TemplateFrame, PhotoGrid, getImages, bigTitle, bodyText } from './shared.jsx';
+import { TemplateFrame, PhotoGrid, getImages, bigTitle, bodyText } from './SharedTemplates.jsx';
 
 export default function GeneralTemplate({ announcement = {}, orientation = 'landscape', ...frame }) {
   const images = getImages(announcement);

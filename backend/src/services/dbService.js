@@ -150,19 +150,6 @@ try {
   schemaClient.release();
 }
 
-// insert a new display after pairing
-export async function pairNewDisplay(pairingCode, name, location) {
-  const result = await poolQuery(
-    `INSERT INTO displays (name, location, pairing_code, is_paired, paired_at)
-     VALUES ($1, $2, $3, TRUE, CURRENT_TIMESTAMP)
-     ON CONFLICT (pairing_code) DO UPDATE
-     SET name = EXCLUDED.name, is_paired = TRUE, paired_at = CURRENT_TIMESTAMP
-     RETURNING *`,
-    [name, location || null, pairingCode]
-  );
-  return result.rows[0];
-}
-
 // Optional scheduling/template columns shared by insert and update.
 // Each entry: [column, key in announcementData]. A value of `undefined` means "leave unchanged".
 const OPTIONAL_COLUMNS = [

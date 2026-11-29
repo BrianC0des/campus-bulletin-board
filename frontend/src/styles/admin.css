@@ -89,8 +89,8 @@ html, body, #root {
 }
 
 .sidebar .sidebar-bottom {
-  /* FIX 2.2: pin the log-out control to the very bottom of the flex-column
-     sidebar. figma-redesign.css's .sidebar-bottom assumed a .network-card
+  /* Pin the log-out control to the very bottom of the flex-column
+     sidebar. theme.css's .sidebar-bottom assumed a .network-card
      sibling (no longer rendered) would carry margin-top: auto, so without
      this the button sat directly under the nav links instead of the floor
      of the sidebar. */

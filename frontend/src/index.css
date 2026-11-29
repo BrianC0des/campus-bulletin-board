@@ -1,10 +1,6 @@
-@import './styles/figma-base.css';
-@import './styles/figma-redesign.css';
-/* PASKIL redesign override layer — loaded last so its rules take precedence
-   over the legacy figma-* foundation above. figma-base.css / figma-redesign.css
-   are still imported (and still relied on for base grid/width values across
-   pages outside this worker's scope), so they are kept rather than deleted. */
-@import './styles/paskil-redesign.css';
+@import './styles/base.css';
+@import './styles/theme.css';
+@import './styles/admin.css';
 
 /* Ensure full-viewport app shell & clean resets */
 *, *::before, *::after {
@@ -707,7 +703,7 @@ html, body, #root {
   }
 }
 
-/* Task 3: figma-base.css overrides & layout fixes */
+/* Base table layout fixes */
 .user-table {
   height: auto;
   overflow-y: visible;

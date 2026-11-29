@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronRight, ChevronLeft, Palette, Info, Facebook } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Palette, Facebook } from 'lucide-react';
 import CustomSelect from '../common/CustomSelect.jsx';
 import ConfirmModal from '../common/ConfirmModal.jsx';
 import TemplateGallery from './TemplateGallery.jsx';

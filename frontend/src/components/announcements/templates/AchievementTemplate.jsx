@@ -1,5 +1,5 @@
 import React from 'react';
-import { TemplateFrame, getImages, resolveSrc, bigTitle, bodyText } from './shared.jsx';
+import { TemplateFrame, getImages, resolveSrc, bigTitle, bodyText } from './SharedTemplates.jsx';
 
 export default function AchievementTemplate({ announcement = {}, orientation = 'landscape', ...frame }) {
   const data = announcement.template_data || {};

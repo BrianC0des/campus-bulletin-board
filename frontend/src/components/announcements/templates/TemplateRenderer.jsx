@@ -6,7 +6,7 @@ import EmergencyTemplate from './EmergencyTemplate.jsx';
 import DeadlineTemplate from './DeadlineTemplate.jsx';
 import AchievementTemplate from './AchievementTemplate.jsx';
 import WeeklyEventsTemplate from './WeeklyEventsTemplate.jsx';
-import { STAGE_SIZE } from './shared.jsx';
+import { STAGE_SIZE } from './SharedTemplates.jsx';
 
 export function normalizeOrientation(value) {
   return value === 'portrait' || value === '9:16' ? 'portrait' : 'landscape';

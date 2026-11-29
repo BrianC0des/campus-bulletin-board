@@ -1,5 +1,5 @@
 import React from 'react';
-import { PhotoGrid, getImages, resolveSrc } from './shared.jsx';
+import { PhotoGrid, getImages, resolveSrc } from './SharedTemplates.jsx';
 
 /**
  * Full-bleed poster / image-only template (FIX 5.3).
