@@ -1,7 +1,9 @@
 -- ============================================================================
--- Migration: v1.6 Multi-Image Announcement Support
--- Description: Adds normalized announcement_images table, preserves image_url
--- on announcements for backward compatibility, and updates views.
+-- Migration: v1.6 Multi-Image Announcement Support (HISTORICAL REFERENCE)
+-- Notice: The active production database stores image_urls directly on the
+-- announcements table as a TEXT[] array (see database/schema.sql).
+-- This migration file is preserved for historical reference and should NOT be run
+-- against databases running schema.sql.
 -- ============================================================================
 
 -- 1. Create normalized announcement_images table

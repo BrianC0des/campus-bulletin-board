@@ -10,12 +10,12 @@ export const MOCK_ANNOUNCEMENTS = [
     publish_status: "published",
     status: "active", // Computed: starts_at <= NOW < ends_at
     starts_at: "2026-10-01T08:00:00.000Z",
-    ends_at: "2026-10-15T23:59:59.000Z",
+    ends_at: "2026-10-31T23:59:59.000Z",
     image_url: "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=800&q=80",
     created_by: "admin-uuid-1",
     created_at: "2026-09-30T10:00:00.000Z",
     assigned_displays: [
-      { id: "disp-001", name: "Main Library Kiosk" },
+      { id: "disp-001", name: "Main Library Display Screen" },
       { id: "disp-002", name: "Student Center TV" }
     ]
   },
@@ -46,7 +46,7 @@ export const MOCK_ANNOUNCEMENTS = [
     created_by: "admin-uuid-2",
     created_at: "2026-09-14T08:00:00.000Z",
     assigned_displays: [
-      { id: "disp-001", name: "Main Library Kiosk" }
+      { id: "disp-001", name: "Main Library Display Screen" }
     ]
   },
   {
@@ -69,7 +69,7 @@ export const MOCK_ANNOUNCEMENTS = [
     publish_status: "published",
     status: "active",
     starts_at: "2026-10-03T07:00:00.000Z",
-    ends_at: "2026-10-06T19:00:00.000Z",
+    ends_at: "2026-10-29T19:00:00.000Z",
     image_url: "https://images.unsplash.com/photo-1615461066841-6116e61058f4?w=800&q=80",
     created_by: "admin-uuid-2",
     created_at: "2026-10-01T16:00:00.000Z",
@@ -80,17 +80,17 @@ export const MOCK_ANNOUNCEMENTS = [
   },
   {
     id: "ann-006",
-    title: "EXTREMELY LONG ANNOUNCEMENT TITLE DESIGNED SPECIFICALLY TO TEST CSS TRUNCATION AND RESPONSIVE WRAPPING ON MOBILE AND 1080P KIOSK SCREENS WITHOUT BREAKING THE CARD LAYOUT",
+    title: "EXTREMELY LONG ANNOUNCEMENT TITLE DESIGNED SPECIFICALLY TO TEST CSS TRUNCATION AND RESPONSIVE WRAPPING ON MOBILE AND 1080P DISPLAY SCREENS WITHOUT BREAKING THE CARD LAYOUT",
     body: "This is edge-case test data. If your card design breaks when text is long, you need CSS classes like `line-clamp-2` or `break-words`.",
     publish_status: "published",
     status: "active",
     starts_at: "2026-10-02T00:00:00.000Z",
-    ends_at: "2026-10-10T23:59:59.000Z",
+    ends_at: "2026-10-30T23:59:59.000Z",
     image_url: null,
     created_by: "admin-uuid-1",
     created_at: "2026-10-02T09:00:00.000Z",
     assigned_displays: [
-      { id: "disp-001", name: "Main Library Kiosk" }
+      { id: "disp-001", name: "Main Library Display Screen" }
     ]
   }
 ];
@@ -101,13 +101,12 @@ export const MOCK_ANNOUNCEMENTS = [
 export const MOCK_DISPLAYS = [
   {
     id: "disp-001",
-    name: "Main Library Kiosk",
+    name: "Main Library Display Screen",
     location: "Library 1st Floor - Main Entrance",
     is_paired: true,
     is_online: true,
     last_seen_at: "2026-10-04T00:05:00.000Z",
-    active_announcements_count: 3,
-    rotation_seconds: 10
+    active_announcements_count: 3
   },
   {
     id: "disp-002",
@@ -116,8 +115,7 @@ export const MOCK_DISPLAYS = [
     is_paired: true,
     is_online: true,
     last_seen_at: "2026-10-04T00:04:12.000Z",
-    active_announcements_count: 2,
-    rotation_seconds: 10
+    active_announcements_count: 2
   },
   {
     id: "disp-003",
@@ -126,8 +124,7 @@ export const MOCK_DISPLAYS = [
     is_paired: true,
     is_online: false, // Simulates an offline screen
     last_seen_at: "2026-10-03T18:22:00.000Z",
-    active_announcements_count: 0,
-    rotation_seconds: 10
+    active_announcements_count: 0
   },
   {
     id: "disp-004",
@@ -136,8 +133,7 @@ export const MOCK_DISPLAYS = [
     is_paired: true,
     is_online: true,
     last_seen_at: "2026-10-04T00:06:30.000Z",
-    active_announcements_count: 1,
-    rotation_seconds: 10
+    active_announcements_count: 1
   }
 ];
 

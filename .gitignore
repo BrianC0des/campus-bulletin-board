@@ -37,7 +37,8 @@ lerna-debug.log*
 # Uploads
 uploads/*
 !uploads/.gitkeep
-
-# AI assistant files
-AGENTS.md
-.agents/
+package-lock.json
+.vite/
+.deployment_archive/
+docs/
+fixes.md

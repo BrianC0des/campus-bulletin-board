@@ -56,7 +56,7 @@ test('2. Authentication & Authorization Middleware Access Control', async (t) =>
     await requireAdmin(req, res, next);
     assert.equal(statusSent, 401);
     assert.equal(nextCalled, false);
-    assert.match(jsonSent.error, /Missing administrator credentials/i);
+    assert.match(jsonSent.error, /Please log in first|Missing administrator credentials/i);
   });
 
   await t.test('requireDisplayCredential blocks requests without display identifier', async () => {
@@ -80,7 +80,7 @@ test('2. Authentication & Authorization Middleware Access Control', async (t) =>
 });
 
 test('3. Real PostgreSQL Transaction & Query Integration Verification', async (t) => {
-  await t.test('createAnnouncement executes parameterized SQL transaction with sort_order', async () => {
+  await t.test('createAnnouncement executes parameterized SQL transaction with multi-images', async () => {
     const executedQueries = [];
 
     // Mock client simulating PostgreSQL pg.Client
@@ -94,11 +94,13 @@ test('3. Real PostgreSQL Transaction & Query Integration Verification', async (t
                 id: 'ann-uuid-test',
                 title: params[0],
                 body: params[1],
-                publish_status: params[2],
-                starts_at: params[3],
-                ends_at: params[4],
-                image_url: params[5],
-                created_by: params[6],
+                starts_at: params[2],
+                ends_at: params[3],
+                image_url: params[4],
+                image_urls: params[5],
+                target_college: params[6],
+                created_by: params[7],
+                publish_status: params[8],
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
               },
@@ -134,19 +136,8 @@ test('3. Real PostgreSQL Transaction & Query Integration Verification', async (t
       // Verify transaction lifecycle
       assert.equal(executedQueries[0].text, 'BEGIN');
       assert.ok(executedQueries.some((q) => q.text.startsWith('INSERT INTO announcements')));
-      assert.ok(executedQueries.some((q) => q.text.includes('INSERT INTO announcement_images')));
       assert.ok(executedQueries.some((q) => q.text.includes('INSERT INTO announcement_displays')));
       assert.equal(executedQueries[executedQueries.length - 1].text, 'COMMIT');
-
-      // Verify sort_order insertion parameters
-      const imgQueries = executedQueries.filter((q) => q.text.includes('INSERT INTO announcement_images'));
-      assert.equal(imgQueries.length, 3);
-      assert.equal(imgQueries[0].params[2], 0);
-      assert.equal(imgQueries[0].params[1], 'https://example.com/hero.jpg');
-      assert.equal(imgQueries[1].params[2], 1);
-      assert.equal(imgQueries[1].params[1], 'https://example.com/side1.jpg');
-      assert.equal(imgQueries[2].params[2], 2);
-      assert.equal(imgQueries[2].params[1], 'https://example.com/side2.jpg');
 
       // Verify backward compatibility: primary image_url equals first image
       assert.equal(created.image_url, 'https://example.com/hero.jpg');

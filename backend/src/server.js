@@ -9,7 +9,10 @@ import announcementRoutes from './routes/announcements.js';
 import displayRoutes from './routes/displays.js';
 import pairingRoutes from './routes/pairing.js';
 import userRoutes from './routes/users.js';
+import collegeRoutes from './routes/colleges.js';
 import { errorHandler } from './middleware/errors.js';
+
+import { pool } from './config/db.js';
 
 dotenv.config();
 
@@ -19,26 +22,53 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Core Middleware
-app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
-app.use(express.json());
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+].filter(Boolean);
 
-// Serve local uploaded announcement images
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true,
+}));
+
+// 10mb: base64-encoded poster PNGs would otherwise hit 413
+app.use(express.json({ limit: '10mb' }));
+
+// serve uploaded images as static files
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
-// Health Check
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', serverTime: new Date().toISOString() });
+// health check endpoint
+app.get('/health', async (req, res) => {
+  let dbStatus = 'connected';
+  try {
+    await pool.query('SELECT 1');
+  } catch {
+    dbStatus = 'disconnected';
+  }
+  res.json({
+    status: dbStatus === 'connected' ? 'ok' : 'degraded',
+    database: dbStatus,
+    serverTime: new Date().toISOString(),
+  });
 });
 
-// Route Modules
+// api routes
 app.use('/api/auth', authRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/displays', displayRoutes);
 app.use('/api/pairing', pairingRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/colleges', collegeRoutes);
 
-// Error Handling Middleware
 app.use(errorHandler);
 
 app.listen(PORT, () => {
