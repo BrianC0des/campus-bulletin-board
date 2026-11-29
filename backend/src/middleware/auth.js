@@ -49,7 +49,7 @@ export function verifyAuthToken(token) {
 }
 
 // Bearer token is the only credential; raw x-user-id is honoured solely when NODE_ENV === 'test'
-function resolveUserId(req) {
+export function resolveUserId(req) {
   const header = req.headers['authorization'];
   if (typeof header === 'string' && /^Bearer\s+/i.test(header)) {
     const payload = verifyAuthToken(header.replace(/^Bearer\s+/i, '').trim());
@@ -62,19 +62,8 @@ function resolveUserId(req) {
   return null;
 }
 
-// Strip created_by from announcement rows for anyone who is not a lead admin
-export function omitCreatedByForNonLead(data, user) {
-  if (user && user.role === 'lead_admin') return data;
-  const strip = (row) => {
-    if (!row || typeof row !== 'object') return row;
-    const { created_by, ...rest } = row;
-    return rest;
-  };
-  return Array.isArray(data) ? data.map(strip) : strip(data);
-}
-
-// Authentication middleware for administrators
-export async function requireAdmin(req, res, next) {
+// Core authentication middleware: populates req.user from 3NF users table
+export async function requireAuth(req, res, next) {
   const userId = resolveUserId(req);
   if (!userId || !isUuid(userId)) {
     return res.status(401).json({ error: 'Please log in first' });
@@ -82,47 +71,123 @@ export async function requireAdmin(req, res, next) {
 
   try {
     const result = await query(
-      'SELECT id, email, full_name, role, college, allowed_colleges, status FROM administrator_profiles WHERE id = $1',
+      `SELECT 
+         u.id, 
+         u.email, 
+         u.full_name, 
+         u.scope_code, 
+         u.can_submit, 
+         u.can_publish, 
+         u.can_manage_displays, 
+         u.can_manage_users, 
+         u.can_manage_facebook, 
+         u.status,
+         o.name AS org_name,
+         o.unit_type AS org_category
+       FROM users u
+       LEFT JOIN org_units o ON u.scope_code = o.code
+       WHERE u.id = $1`,
       [userId]
     );
 
     if (result.rows.length === 0 || result.rows[0].status !== 'active') {
-      return res.status(401).json({ error: 'Unauthorized' });
+      return res.status(401).json({ error: 'Unauthorized or account inactive' });
     }
 
-    req.user = result.rows[0];
+    const row = result.rows[0];
+    req.user = {
+      id: row.id,
+      email: row.email,
+      full_name: row.full_name,
+      scope_code: row.scope_code,
+      can_submit: row.can_submit,
+      can_publish: row.can_publish,
+      can_manage_displays: row.can_manage_displays,
+      can_manage_users: row.can_manage_users,
+      can_manage_facebook: row.can_manage_facebook,
+      status: row.status,
+      org_name: row.org_name || row.scope_code,
+      org_category: row.org_category || 'Academic Colleges',
+      // Backward-compatible fields
+      role: (row.can_manage_users && row.scope_code === 'ALL') ? 'lead_admin' : 'admin',
+      college: row.scope_code,
+      allowed_colleges: row.scope_code === 'ALL' ? [] : [row.scope_code]
+    };
+
     next();
   } catch (err) {
     next(err);
   }
 }
 
-// Access control requiring Lead Administrator role
+// Backward-compatible aliases for requireAuth
+export const requireAdmin = requireAuth;
+
+// Capability Guard: Submission (Authoring)
+export function requireCanSubmit(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please log in first' });
+  }
+  if (!req.user.can_submit) {
+    return res.status(403).json({ error: 'Permission denied: Authoring capability (can_submit) required.' });
+  }
+  next();
+}
+
+// Capability Guard: Publishing (Approval & Broadcast)
+export function requireCanPublish(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please log in first' });
+  }
+  if (!req.user.can_publish) {
+    return res.status(403).json({ error: 'Permission denied: Publishing capability (can_publish) required.' });
+  }
+  next();
+}
+
+// Capability Guard: Display Management (Pairing, rotation, screen layouts)
+export function requireCanManageDisplays(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please log in first' });
+  }
+  if (!req.user.can_manage_displays) {
+    return res.status(403).json({ error: 'Permission denied: Display management capability (can_manage_displays) required.' });
+  }
+  next();
+}
+
+// Capability Guard: User Management (Account approvals, capability toggles)
+export function requireCanManageUsers(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please log in first' });
+  }
+  if (!req.user.can_manage_users) {
+    return res.status(403).json({ error: 'Permission denied: User management capability (can_manage_users) required.' });
+  }
+  next();
+}
+
+// Capability Guard: Facebook Management (Page token pairing, live & draft dispatches)
+export function requireCanManageFacebook(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Please log in first' });
+  }
+  if (!req.user.can_manage_facebook) {
+    return res.status(403).json({ error: 'Permission denied: Facebook management capability (can_manage_facebook) required.' });
+  }
+  next();
+}
+
+// Lead Admin Guard (can_manage_users AND scope_code === 'ALL')
 export async function requireLeadAdmin(req, res, next) {
-  const userId = resolveUserId(req);
-  if (!userId || !isUuid(userId)) {
-    return res.status(401).json({ error: 'Please log in first' });
+  if (!req.user) {
+    await requireAuth(req, res, () => {});
+    if (!req.user) return;
   }
-
-  try {
-    const result = await query(
-      'SELECT id, email, full_name, role, college, allowed_colleges, status FROM administrator_profiles WHERE id = $1',
-      [userId]
-    );
-
-    if (result.rows.length === 0 || result.rows[0].status !== 'active') {
-      return res.status(401).json({ error: 'Account not found or inactive' });
-    }
-
-    if (result.rows[0].role !== 'lead_admin') {
-      return res.status(403).json({ error: 'Only lead admin can access this' });
-    }
-
-    req.user = result.rows[0];
-    next();
-  } catch (err) {
-    next(err);
+  if (!req.user.can_manage_users || req.user.scope_code !== 'ALL') {
+    return res.status(403).json({ error: 'Lead Administrator access required (ALL scope with user management).' });
   }
+  next();
 }
 
 // Authentication middleware for physical TV displays

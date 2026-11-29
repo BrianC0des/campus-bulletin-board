@@ -1,118 +1,343 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../config/db.js';
-import { requireLeadAdmin } from '../middleware/auth.js';
+import { requireAuth, requireCanManageUsers } from '../middleware/auth.js';
+import { normalizeScope } from '../utils/scope.js';
 
 const router = express.Router();
 
-const VALID_COLLEGES = ['ALL', 'CCS', 'COE', 'CN', 'CLA', 'CTE', 'CBA'];
-const ADMIN_COLUMNS = "id, email, full_name, role, department, position, college, allowed_colleges, status, disabled_reason, (status = 'active') AS is_active, created_at";
+const USER_COLUMNS = `
+  u.id, 
+  u.email, 
+  u.full_name, 
+  u.scope_code, 
+  u.can_submit, 
+  u.can_publish, 
+  u.can_manage_displays, 
+  u.can_manage_users, 
+  u.can_manage_facebook, 
+  u.status, 
+  u.disabled_reason, 
+  (u.status = 'active') AS is_active, 
+  u.created_at, 
+  u.updated_at,
+  o.name AS org_name,
+  o.unit_type AS org_category
+`;
 
-function normalizeCollegeInput(college, department) {
-  const raw = college || department;
-  if (!raw) return 'ALL';
-  const trimmed = String(raw).trim();
-  const upper = trimmed.toUpperCase();
-  if (upper === 'ALL' || upper === 'CAMPUS-WIDE') return 'ALL';
-  if (VALID_COLLEGES.includes(upper)) return upper;
-  return /^[A-Za-z0-9 &.,/_-]{1,60}$/.test(trimmed) ? trimmed : null;
+// Format row to ensure backward-compatible UI keys
+function formatUserRow(row) {
+  return {
+    id: row.id,
+    email: row.email,
+    full_name: row.full_name,
+    scope_code: row.scope_code,
+    can_submit: Boolean(row.can_submit),
+    can_publish: Boolean(row.can_publish),
+    can_manage_displays: Boolean(row.can_manage_displays),
+    can_manage_users: Boolean(row.can_manage_users),
+    can_manage_facebook: Boolean(row.can_manage_facebook),
+    status: row.status,
+    disabled_reason: row.disabled_reason,
+    is_active: row.status === 'active',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    org_name: row.org_name || row.scope_code,
+    org_category: row.org_category || 'Academic Colleges',
+    // Legacy UI compatibility
+    role: (row.can_manage_users && row.scope_code === 'ALL') ? 'lead_admin' : 'admin',
+    college: row.scope_code,
+    department: row.scope_code,
+    allowed_colleges: row.scope_code === 'ALL' ? [] : [row.scope_code]
+  };
 }
 
-// Auto-add the college column if it doesn't exist yet
-try {
-  await query(
-    "ALTER TABLE administrator_profiles ADD COLUMN IF NOT EXISTS college VARCHAR(20) DEFAULT 'ALL'"
-  );
-} catch (err) {
-  console.error('Could not add college column:', err.message);
+// Check if caller can access a target user row by scope
+function canCallerAccessUser(caller, targetScopeCode) {
+  if (caller.scope_code === 'ALL') return true;
+  return caller.scope_code === targetScopeCode;
 }
 
-// GET /api/users - List administrators (Lead Admin only)
-router.get('/', requireLeadAdmin, async (req, res, next) => {
+// GET /api/users - List users with strict scope isolation
+router.get('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
-    const result = await query(
-      `SELECT ${ADMIN_COLUMNS} FROM administrator_profiles ORDER BY created_at ASC`
-    );
-    // `users` is the key the frontend reads; `administrators` is kept for backwards compatibility
-    res.json({ users: result.rows, administrators: result.rows });
+    let sql = `
+      SELECT ${USER_COLUMNS}
+      FROM users u
+      LEFT JOIN org_units o ON u.scope_code = o.code
+    `;
+    const params = [];
+
+    // Scope Admins only see users within their assigned scope
+    if (req.user.scope_code !== 'ALL') {
+      sql += ' WHERE u.scope_code = $1';
+      params.push(req.user.scope_code);
+    }
+
+    sql += ' ORDER BY u.created_at DESC';
+
+    const result = await query(sql, params);
+    const users = result.rows.map(formatUserRow);
+
+    res.json({ users, administrators: users });
   } catch (err) {
     next(err);
   }
 });
 
-// POST /api/users - Create new administrator (Lead Admin only)
-router.post('/', requireLeadAdmin, async (req, res, next) => {
+// POST /api/users - Create new authorized user (Scoped)
+router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
-    const { email, password, full_name, role, department, position, college, allowed_colleges } = req.body;
+    const {
+      email,
+      password,
+      full_name,
+      scope_code,
+      college,
+      can_submit,
+      can_publish,
+      can_manage_displays,
+      can_manage_users,
+      can_manage_facebook,
+      status
+    } = req.body || {};
 
     if (!email || !password || !full_name) {
       return res.status(400).json({ error: 'Email, password, and full name are required' });
     }
 
-    const assignedRole = role === 'lead_admin' ? 'lead_admin' : 'admin';
-    let assignedCollege = 'ALL';
-    let finalList = [];
-    let finalDepartmentLabel = 'Campus-Wide';
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanName = String(full_name).trim();
 
-    if (assignedRole === 'admin') {
-      // Enforce 1 Admin = 1 College: take the first valid non-'ALL' college
-      const rawList = Array.isArray(allowed_colleges)
-        ? allowed_colleges.map((c) => normalizeCollegeInput(c, null)).filter((c) => c && c !== 'ALL')
-        : [];
-      const rawCollege = normalizeCollegeInput(college, department);
-      if (rawCollege === null) {
-        return res.status(400).json({ error: 'Invalid college' });
-      }
-      const single = rawList[0] || (rawCollege && rawCollege !== 'ALL' ? rawCollege : null);
-      if (!single) {
-        return res.status(400).json({ error: 'A College Admin must be assigned to exactly one college' });
-      }
-      assignedCollege = single;
-      finalList = [single];
-      finalDepartmentLabel = single;
+    // Determine target scope
+    let targetScope = normalizeScope(scope_code || college || 'ALL');
+    if (req.user.scope_code !== 'ALL') {
+      // Scope Admins can NEVER create users outside their own scope
+      targetScope = req.user.scope_code;
     }
 
-    const passwordHash = await bcrypt.hash(password.trim(), 10);
+    // Verify target scope exists
+    const scopeCheck = await query('SELECT code FROM org_units WHERE code = $1', [targetScope]);
+    if (scopeCheck.rows.length === 0) {
+      return res.status(400).json({ error: `Invalid organizational unit '${targetScope}'` });
+    }
+
+    const passwordHash = await bcrypt.hash(String(password).trim(), 10);
 
     const result = await query(
-      `INSERT INTO administrator_profiles (email, password_hash, full_name, role, department, position, college, allowed_colleges, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
-       RETURNING ${ADMIN_COLUMNS}`,
+      `INSERT INTO users (
+         email, 
+         password_hash, 
+         full_name, 
+         scope_code, 
+         can_submit, 
+         can_publish, 
+         can_manage_displays, 
+         can_manage_users, 
+         can_manage_facebook, 
+         status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id`,
       [
-        email.trim().toLowerCase(),
+        cleanEmail,
         passwordHash,
-        full_name.trim(),
-        assignedRole,
-        department ? department.trim() : finalDepartmentLabel,
-        position ? position.trim() : null,
-        assignedCollege,
-        finalList,
+        cleanName,
+        targetScope,
+        can_submit !== undefined ? Boolean(can_submit) : true,
+        Boolean(can_publish),
+        Boolean(can_manage_displays),
+        Boolean(can_manage_users),
+        Boolean(can_manage_facebook),
+        status === 'pending' ? 'pending' : 'active'
       ]
     );
 
-    res.status(201).json({ success: true, administrator: result.rows[0] });
+    const fresh = await query(
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      [result.rows[0].id]
+    );
+
+    const createdUser = formatUserRow(fresh.rows[0]);
+    res.status(201).json({ success: true, user: createdUser, administrator: createdUser });
   } catch (err) {
     if (err.code === '23505') {
-      return res.status(400).json({ error: 'This email is already registered' });
+      return res.status(400).json({ error: 'This email is already registered.' });
     }
     next(err);
   }
 });
 
-const MAX_IMPORT_ROWS = 500;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// POST /api/users/import - Bulk-create administrators from parsed CSV rows (Lead Admin only)
-// Body: { administrators: [{ email, full_name, password, role?, college?, department?, position? }] }
-// Existing emails are skipped (ON CONFLICT DO NOTHING); invalid rows are reported in `errors`.
-router.post('/import', requireLeadAdmin, async (req, res, next) => {
+// PATCH /api/users/:id/capabilities - Update user permission flags
+router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
-    const rows = Array.isArray(req.body?.administrators) ? req.body.administrators : req.body?.users;
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return res.status(400).json({ error: 'administrators must be a non-empty array' });
+    const { id } = req.params;
+    const {
+      can_submit,
+      can_publish,
+      can_manage_displays,
+      can_manage_users,
+      can_manage_facebook
+    } = req.body || {};
+
+    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    if (target.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
     }
-    if (rows.length > MAX_IMPORT_ROWS) {
-      return res.status(400).json({ error: `Import is limited to ${MAX_IMPORT_ROWS} administrators at a time` });
+
+    if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
+      return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
+    }
+
+    await query(
+      `UPDATE users
+       SET can_submit = COALESCE($1, can_submit),
+           can_publish = COALESCE($2, can_publish),
+           can_manage_displays = COALESCE($3, can_manage_displays),
+           can_manage_users = COALESCE($4, can_manage_users),
+           can_manage_facebook = COALESCE($5, can_manage_facebook),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $6`,
+      [
+        can_submit !== undefined ? Boolean(can_submit) : null,
+        can_publish !== undefined ? Boolean(can_publish) : null,
+        can_manage_displays !== undefined ? Boolean(can_manage_displays) : null,
+        can_manage_users !== undefined ? Boolean(can_manage_users) : null,
+        can_manage_facebook !== undefined ? Boolean(can_manage_facebook) : null,
+        id
+      ]
+    );
+
+    const fresh = await query(
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      [id]
+    );
+
+    const updatedUser = formatUserRow(fresh.rows[0]);
+    res.json({ success: true, user: updatedUser });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/users/:id/status - Toggle account status ('active' | 'pending' | 'disabled')
+router.patch('/:id/status', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { status, disabled_reason, reason } = req.body || {};
+
+    if (!['active', 'pending', 'disabled'].includes(status)) {
+      return res.status(400).json({ error: "Status must be 'active', 'pending', or 'disabled'" });
+    }
+
+    if (id === req.user.id && status === 'disabled') {
+      return res.status(400).json({ error: 'You cannot disable your own account' });
+    }
+
+    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    if (target.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
+      return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
+    }
+
+    const finalReason = status === 'disabled'
+      ? (String(disabled_reason || reason || '').trim().slice(0, 300) || null)
+      : null;
+
+    await query(
+      `UPDATE users
+       SET status = $1, disabled_reason = $2, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3`,
+      [status, finalReason, id]
+    );
+
+    const fresh = await query(
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      [id]
+    );
+
+    const updatedUser = formatUserRow(fresh.rows[0]);
+    res.json({ success: true, user: updatedUser, administrator: updatedUser });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/users/:id - Backward compatibility toggle via ({ is_active: boolean })
+router.patch('/:id', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  const { is_active } = req.body || {};
+  if (typeof is_active !== 'boolean') {
+    return res.status(400).json({ error: 'is_active must be a boolean' });
+  }
+  req.body.status = is_active ? 'active' : 'disabled';
+  return router.handle({ ...req, url: `/${req.params.id}/status`, method: 'PATCH' }, res, next);
+});
+
+// PATCH /api/users/:id/scopes - Backward compatibility scope update
+router.patch('/:id/scopes', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    if (target.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (req.user.scope_code !== 'ALL') {
+      return res.status(403).json({ error: 'Only Lead Administrators can reassign organizational units.' });
+    }
+
+    const rawScope = req.body?.scope_code || req.body?.college || req.body?.allowed_colleges?.[0];
+    const newScope = normalizeScope(rawScope);
+
+    await query(
+      `UPDATE users SET scope_code = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+      [newScope, id]
+    );
+
+    const fresh = await query(
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      [id]
+    );
+
+    const updatedUser = formatUserRow(fresh.rows[0]);
+    res.json({ success: true, user: updatedUser, administrator: updatedUser });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/users/:id - Remove user
+router.delete('/:id', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (id === req.user.id) {
+      return res.status(400).json({ error: 'Cannot delete your own account' });
+    }
+
+    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    if (target.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
+      return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
+    }
+
+    await query('DELETE FROM users WHERE id = $1', [id]);
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/users/import - Bulk import with scope protection
+router.post('/import', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  try {
+    const rows = Array.isArray(req.body?.users) ? req.body.users : req.body?.administrators;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ error: 'users must be a non-empty array' });
     }
 
     let created = 0;
@@ -121,8 +346,8 @@ router.post('/import', requireLeadAdmin, async (req, res, next) => {
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const rowNumber = i + 1;
-      const fail = (message) => errors.push({ row: rowNumber, email: row?.email ? String(row.email) : null, error: message });
+      const rowNum = i + 1;
+      const fail = (msg) => errors.push({ row: rowNum, email: row?.email ? String(row.email) : null, error: msg });
 
       if (!row || typeof row !== 'object') {
         fail('Row must be an object');
@@ -133,56 +358,34 @@ router.post('/import', requireLeadAdmin, async (req, res, next) => {
       const fullName = typeof row.full_name === 'string' ? row.full_name.trim() : '';
       const password = typeof row.password === 'string' ? row.password.trim() : '';
 
-      if (!email || email.length > 255 || !EMAIL_RE.test(email)) {
-        fail('Invalid email');
-        continue;
-      }
-      if (!fullName || fullName.length > 150) {
-        fail('full_name is required (max 150 characters)');
-        continue;
-      }
-      if (password.length < 6 || password.length > 72) {
-        fail('password must be 6-72 characters');
+      if (!email || !fullName || password.length < 6) {
+        fail('Valid email, full name, and min 6-char password required');
         continue;
       }
 
-      const rawRole = row.role === undefined || row.role === null || row.role === ''
-        ? 'admin'
-        : String(row.role).trim().toLowerCase();
-      const roleValue = rawRole === 'college_admin' ? 'admin' : rawRole;
-      if (!['admin', 'lead_admin'].includes(roleValue)) {
-        fail("role must be 'admin', 'college_admin', or 'lead_admin'");
-        continue;
-      }
-
-      const requestedCollege = normalizeCollegeInput(row.college, row.department);
-      if (requestedCollege === null) {
-        fail('Invalid college');
-        continue;
-      }
-      const college = roleValue === 'lead_admin' ? 'ALL' : requestedCollege;
-
-      const department = row.department ? String(row.department).trim() : '';
-      const position = row.position ? String(row.position).trim() : '';
-      if (department.length > 100 || position.length > 100) {
-        fail('department and position must be at most 100 characters');
-        continue;
+      // Determine scope
+      let scope = normalizeScope(row.scope_code || row.college || 'ALL');
+      if (req.user.scope_code !== 'ALL') {
+        scope = req.user.scope_code; // Enforce caller's scope
       }
 
       try {
         const passwordHash = await bcrypt.hash(password, 10);
         const result = await query(
-          `INSERT INTO administrator_profiles (email, password_hash, full_name, role, department, position, college, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
+          `INSERT INTO users (
+             email, password_hash, full_name, scope_code,
+             can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook,
+             status
+           ) VALUES ($1, $2, $3, $4, TRUE, FALSE, FALSE, FALSE, FALSE, 'active')
            ON CONFLICT (email) DO NOTHING
            RETURNING id`,
-          [email, passwordHash, fullName, roleValue, department || null, position || null, college]
+          [email, passwordHash, fullName, scope]
         );
+
         if (result.rows.length > 0) created++;
         else skipped++;
-      } catch (err) {
-        console.error('Admin import row failed:', err.message);
-        fail('Could not save this administrator');
+      } catch (rowErr) {
+        fail('Database error saving user');
       }
     }
 
@@ -190,118 +393,6 @@ router.post('/import', requireLeadAdmin, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
-
-// Shared handler: set an administrator's account status ('active' | 'disabled')
-async function setAccountStatus(req, res, next, status) {
-  try {
-    const { id } = req.params;
-
-    if (!['active', 'disabled'].includes(status)) {
-      return res.status(400).json({ error: "Status must be 'active' or 'disabled'" });
-    }
-
-    // Prevent disabling own account
-    if (id === req.user.id && status === 'disabled') {
-      return res.status(400).json({ error: 'You cannot disable your own account' });
-    }
-
-    const rawReason = req.body?.disabled_reason ?? req.body?.reason;
-    const disabledReason = status === 'disabled'
-      ? (typeof rawReason === 'string' && rawReason.trim() ? rawReason.trim().slice(0, 300) : null)
-      : null;
-
-    const result = await query(
-      `UPDATE administrator_profiles
-       SET status = $1, disabled_reason = $2, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3
-       RETURNING ${ADMIN_COLUMNS}`,
-      [status, disabledReason, id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Administrator not found' });
-    }
-
-    res.json({ success: true, administrator: result.rows[0], user: result.rows[0] });
-  } catch (err) {
-    next(err);
-  }
-}
-
-// PATCH /api/users/:id/scopes - Update single-college scope assignment (Lead Admin only)
-router.patch('/:id/scopes', requireLeadAdmin, async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const existing = await query('SELECT id, role FROM administrator_profiles WHERE id = $1', [id]);
-    if (existing.rows.length === 0) {
-      return res.status(404).json({ error: 'Administrator not found' });
-    }
-
-    let finalList = [];
-    let primary = 'ALL';
-    let departmentLabel = 'Campus-Wide';
-
-    if (existing.rows[0].role !== 'lead_admin') {
-      // Enforce 1 Admin = 1 College: take the first valid non-'ALL' college
-      const rawList = Array.isArray(req.body?.allowed_colleges)
-        ? req.body.allowed_colleges.map((c) => normalizeCollegeInput(c, null)).filter((c) => c && c !== 'ALL')
-        : [];
-      const rawCollege = req.body?.college !== undefined ? normalizeCollegeInput(req.body.college, null) : undefined;
-      if (rawCollege === null) {
-        return res.status(400).json({ error: 'Invalid college' });
-      }
-      const single = rawList[0] || (rawCollege && rawCollege !== 'ALL' ? rawCollege : null);
-      if (!single) {
-        return res.status(400).json({ error: 'A College Admin must be assigned to exactly one college' });
-      }
-      finalList = [single];
-      primary = single;
-      departmentLabel = single;
-    }
-
-    const result = await query(
-      `UPDATE administrator_profiles
-       SET allowed_colleges = $1, college = $2, department = $3, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $4
-       RETURNING ${ADMIN_COLUMNS}`,
-      [finalList, primary, departmentLabel, id]
-    );
-    res.json({ success: true, administrator: result.rows[0] });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// DELETE /api/users/:id - Reject/remove a pending administrator request (Lead Admin only)
-router.delete('/:id', requireLeadAdmin, async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    if (id === req.user.id) {
-      return res.status(400).json({ error: 'Cannot delete your own account' });
-    }
-    const result = await query('DELETE FROM administrator_profiles WHERE id = $1 RETURNING id', [id]);
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Administrator not found' });
-    }
-    res.json({ success: true });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// PATCH /api/users/:id/status - Toggle account status ({ status: 'active' | 'disabled' })
-router.patch('/:id/status', requireLeadAdmin, (req, res, next) =>
-  setAccountStatus(req, res, next, req.body.status)
-);
-
-// PATCH /api/users/:id - Toggle account status via ({ is_active: boolean })
-router.patch('/:id', requireLeadAdmin, (req, res, next) => {
-  const { is_active } = req.body;
-  if (typeof is_active !== 'boolean') {
-    return res.status(400).json({ error: 'is_active must be a boolean' });
-  }
-  return setAccountStatus(req, res, next, is_active ? 'active' : 'disabled');
 });
 
 export default router;

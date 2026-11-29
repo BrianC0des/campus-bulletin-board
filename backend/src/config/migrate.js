@@ -1,0 +1,101 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import { pool } from './db.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../../backend/.env') });
+
+export async function runMigration() {
+  console.log('🚀 Running Database Migrations...');
+  
+  const migrations = [
+    { file: '001_overhaul_3nf.sql', name: 'Phase 1: 3NF Database Migration' },
+    { file: '002_takedown_and_audit.sql', name: 'Phase 2: Takedown and Audit Migration' }
+  ];
+
+  const client = await pool.connect();
+  try {
+    for (const m of migrations) {
+      const migrationPath = path.resolve(__dirname, `../../../database/migrations/${m.file}`);
+      if (!fs.existsSync(migrationPath)) {
+        throw new Error(`Migration file not found at: ${migrationPath}`);
+      }
+      console.log(`  Executing ${m.name} (${m.file})...`);
+      const sql = fs.readFileSync(migrationPath, 'utf8');
+      await client.query(sql);
+      console.log(`  ✅ ${m.name} applied successfully.`);
+    }
+
+    // Run verification assertions
+    console.log('🔍 Running Database Verification Assertions...');
+
+    // Assertion 1: admin@wmsu.edu.ph exists in users
+    const adminRes = await client.query("SELECT count(*) AS count FROM users WHERE email = 'admin@wmsu.edu.ph'");
+    const adminCount = parseInt(adminRes.rows[0].count, 10);
+    console.log(`  Assertion 1 (admin@wmsu.edu.ph count): ${adminCount} (expected: 1)`);
+    if (adminCount !== 1) {
+      throw new Error(`Assertion failed: expected 1 admin@wmsu.edu.ph user, got ${adminCount}`);
+    }
+
+    // Assertion 2: org_units count >= 10
+    const orgRes = await client.query('SELECT count(*) AS count FROM org_units');
+    const orgCount = parseInt(orgRes.rows[0].count, 10);
+    console.log(`  Assertion 2 (org_units count): ${orgCount} (expected: >= 10)`);
+    if (orgCount < 10) {
+      throw new Error(`Assertion failed: expected >= 10 org_units, got ${orgCount}`);
+    }
+
+    // Assertion 3: Verify takedown_by and takedown_at columns in announcements
+    const colsRes = await client.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'announcements' AND column_name IN ('takedown_by', 'takedown_at', 'takedown_reason', 'rejection_reason')"
+    );
+    console.log(`  Assertion 3 (takedown & audit columns found): ${colsRes.rows.length} (expected: 4)`);
+    if (colsRes.rows.length !== 4) {
+      throw new Error(`Assertion failed: expected 4 takedown audit columns, found ${colsRes.rows.length}`);
+    }
+
+    // Assertion 4: Verify display_status constraint allows 'taken_down'
+    const chkRes = await client.query(
+      "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE conname = 'chk_display_status'"
+    );
+    const def = chkRes.rows[0]?.pg_get_constraintdef || '';
+    console.log(`  Assertion 4 (chk_display_status constraint): ${def}`);
+    if (!def.includes('taken_down')) {
+      throw new Error("Assertion failed: chk_display_status constraint does not include 'taken_down'");
+    }
+
+    // Assertion 5: Verify views
+    const vAnnRes = await client.query('SELECT count(*) AS count FROM v_announcements');
+    console.log(`  Assertion 5 (v_announcements count): ${vAnnRes.rows[0].count}`);
+
+    const vDispRes = await client.query('SELECT count(*) AS count FROM v_display_screen_announcements');
+    console.log(`  Assertion 6 (v_display_screen_announcements count): ${vDispRes.rows[0].count}`);
+
+    console.log('✨ All migration assertions passed successfully!');
+    return true;
+  } catch (err) {
+    console.error('❌ Migration failed:', err);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// If executed directly via node backend/src/config/migrate.js
+const isDirectExecution = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+if (isDirectExecution) {
+  runMigration()
+    .then(async () => {
+      await pool.end();
+      process.exit(0);
+    })
+    .catch(async () => {
+      await pool.end();
+      process.exit(1);
+    });
+}
