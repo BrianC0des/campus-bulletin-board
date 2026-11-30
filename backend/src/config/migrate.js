@@ -15,7 +15,8 @@ export async function runMigration() {
   
   const migrations = [
     { file: '001_overhaul_3nf.sql', name: 'Phase 1: 3NF Database Migration' },
-    { file: '002_takedown_and_audit.sql', name: 'Phase 2: Takedown and Audit Migration' }
+    { file: '002_takedown_and_audit.sql', name: 'Phase 2: Takedown and Audit Migration' },
+    { file: '003_audit_logs.sql', name: 'Phase 2: Operational Security & Audit Logging' }
   ];
 
   const client = await pool.connect();
@@ -105,6 +106,13 @@ export async function runMigration() {
 
     const vDispRes = await client.query('SELECT count(*) AS count FROM v_display_screen_announcements');
     console.log(`  Assertion 6 (v_display_screen_announcements count): ${vDispRes.rows[0].count}`);
+
+    // Assertion 7: Verify audit_logs table exists
+    const auditRes = await client.query("SELECT to_regclass('public.audit_logs') IS NOT NULL AS exists");
+    console.log(`  Assertion 7 (audit_logs table exists): ${auditRes.rows[0].exists}`);
+    if (!auditRes.rows[0].exists) {
+      throw new Error('Assertion failed: audit_logs table was not created');
+    }
 
     console.log('✨ All migration assertions passed successfully!');
     return true;

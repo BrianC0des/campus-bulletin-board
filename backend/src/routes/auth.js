@@ -69,6 +69,11 @@ router.post('/login', async (req, res, next) => {
 
     const user = result.rows[0];
 
+    const isMatch = await bcrypt.compare(password.trim(), user.password_hash);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
     if (user.status === 'pending') {
       return res.status(403).json({ 
         error: 'Your account is pending authorization by your Scope Coordinator or Lead Administrator.' 
@@ -78,11 +83,6 @@ router.post('/login', async (req, res, next) => {
       return res.status(403).json({ 
         error: 'Account has been deactivated. Please contact your campus system administrator.' 
       });
-    }
-
-    const isMatch = await bcrypt.compare(password.trim(), user.password_hash);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Invalid email or password' });
     }
 
     const token = signAuthToken(user.id);

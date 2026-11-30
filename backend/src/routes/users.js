@@ -58,6 +58,32 @@ function canCallerAccessUser(caller, targetScopeCode) {
   return caller.scope_code === targetScopeCode;
 }
 
+const CAPABILITY_KEYS = ['can_submit', 'can_publish', 'can_manage_displays', 'can_manage_users', 'can_manage_facebook'];
+
+// Invariant: A user manager can only delegate capabilities that they themselves possess
+function checkCapabilityCeiling(caller, requestedCaps) {
+  if (caller.scope_code === 'ALL' && caller.can_manage_users) return null; // Unrestricted Lead Admin
+  for (const cap of CAPABILITY_KEYS) {
+    if (requestedCaps[cap] === true && !caller[cap]) {
+      return `Permission denied: Cannot grant capability '${cap}' because your account does not possess it.`;
+    }
+  }
+  return null;
+}
+
+// Append security audit event
+async function recordAuditLog(actorId, action, targetType, targetId, details = {}, ip = null) {
+  try {
+    await query(
+      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [actorId, action, targetType, targetId, JSON.stringify(details), ip]
+    );
+  } catch (err) {
+    console.error('Audit log failure (non-fatal):', err.message);
+  }
+}
+
 // GET /api/users - List users with strict scope isolation
 router.get('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
@@ -122,6 +148,19 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
       return res.status(400).json({ error: `Invalid organizational unit '${targetScope}'` });
     }
 
+    const requestedCaps = {
+      can_submit: can_submit !== undefined ? Boolean(can_submit) : true,
+      can_publish: Boolean(can_publish),
+      can_manage_displays: Boolean(can_manage_displays),
+      can_manage_users: Boolean(can_manage_users),
+      can_manage_facebook: Boolean(can_manage_facebook),
+    };
+
+    const ceilingError = checkCapabilityCeiling(req.user, requestedCaps);
+    if (ceilingError) {
+      return res.status(403).json({ error: ceilingError });
+    }
+
     const passwordHash = await bcrypt.hash(String(password).trim(), 10);
 
     const result = await query(
@@ -158,6 +197,12 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
     );
 
     const createdUser = formatUserRow(fresh.rows[0]);
+    await recordAuditLog(req.user.id, 'user_created', 'user', createdUser.id, {
+      email: cleanEmail,
+      scope_code: targetScope,
+      capabilities: requestedCaps
+    }, req.ip);
+
     res.status(201).json({ success: true, user: createdUser, administrator: createdUser });
   } catch (err) {
     if (err.code === '23505') {
@@ -178,6 +223,21 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
       can_manage_users,
       can_manage_facebook
     } = req.body || {};
+
+    if (id === req.user.id) {
+      return res.status(400).json({ error: 'Cannot modify your own capability permissions.' });
+    }
+
+    const ceilingError = checkCapabilityCeiling(req.user, {
+      can_submit,
+      can_publish,
+      can_manage_displays,
+      can_manage_users,
+      can_manage_facebook,
+    });
+    if (ceilingError) {
+      return res.status(403).json({ error: ceilingError });
+    }
 
     const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
     if (target.rows.length === 0) {
@@ -213,6 +273,10 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
     );
 
     const updatedUser = formatUserRow(fresh.rows[0]);
+    await recordAuditLog(req.user.id, 'capabilities_updated', 'user', id, {
+      can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook
+    }, req.ip);
+
     res.json({ success: true, user: updatedUser });
   } catch (err) {
     next(err);
@@ -237,7 +301,7 @@ async function setUserStatus(req, res, next, override = {}) {
       return res.status(400).json({ error: 'You cannot disable your own account' });
     }
 
-    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    const target = await query('SELECT id, scope_code, status FROM users WHERE id = $1', [id]);
     if (target.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
@@ -263,6 +327,12 @@ async function setUserStatus(req, res, next, override = {}) {
     );
 
     const updatedUser = formatUserRow(fresh.rows[0]);
+    await recordAuditLog(req.user.id, 'status_changed', 'user', id, {
+      previous_status: target.rows[0].status,
+      new_status: status,
+      disabled_reason: finalReason
+    }, req.ip);
+
     res.json({ success: true, user: updatedUser, administrator: updatedUser });
   } catch (err) {
     next(err);
@@ -319,7 +389,7 @@ router.delete('/:id', requireAuth, requireCanManageUsers, async (req, res, next)
       return res.status(400).json({ error: 'Cannot delete your own account' });
     }
 
-    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    const target = await query('SELECT id, scope_code, email FROM users WHERE id = $1', [id]);
     if (target.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
@@ -329,6 +399,11 @@ router.delete('/:id', requireAuth, requireCanManageUsers, async (req, res, next)
     }
 
     await query('DELETE FROM users WHERE id = $1', [id]);
+    await recordAuditLog(req.user.id, 'user_deleted', 'user', id, {
+      email: target.rows[0].email,
+      scope_code: target.rows[0].scope_code
+    }, req.ip);
+
     res.json({ success: true });
   } catch (err) {
     next(err);
