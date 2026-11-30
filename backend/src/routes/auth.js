@@ -5,6 +5,9 @@ import { requireAuth, signAuthToken } from '../middleware/auth.js';
 import { normalizeScope } from '../utils/scope.js';
 
 const router = express.Router();
+
+// Pre-computed dummy bcrypt hash to maintain constant-time comparison when email is not found
+const DUMMY_HASH = '$2a$10$wT0XkL44xY39kPqqrG5g8O5uF7wYgXm3oN7X9XyG3w5hF0Vb5rDqm';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INSTITUTIONAL_DOMAIN = '@wmsu.edu.ph';
 
@@ -64,6 +67,8 @@ router.post('/login', async (req, res, next) => {
     );
 
     if (result.rows.length === 0) {
+      // Defeat timing side-channel attacks by running a dummy bcrypt compare
+      await bcrypt.compare(password.trim(), DUMMY_HASH);
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 

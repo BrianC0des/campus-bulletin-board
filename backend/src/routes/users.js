@@ -60,6 +60,20 @@ function canCallerAccessUser(caller, targetScopeCode) {
 
 const CAPABILITY_KEYS = ['can_submit', 'can_publish', 'can_manage_displays', 'can_manage_users', 'can_manage_facebook'];
 
+// Validate that capability values are strict booleans to defeat coercion bypasses (e.g. 1, "true", "false")
+function parseAndValidateCapabilities(body) {
+  const caps = {};
+  for (const key of CAPABILITY_KEYS) {
+    if (body[key] !== undefined) {
+      if (typeof body[key] !== 'boolean') {
+        return { error: `Capability flag '${key}' must be a strict boolean (true or false)` };
+      }
+      caps[key] = body[key];
+    }
+  }
+  return { caps };
+}
+
 // Invariant: A user manager can only delegate capabilities that they themselves possess
 function checkCapabilityCeiling(caller, requestedCaps) {
   if (caller.scope_code === 'ALL' && caller.can_manage_users) return null; // Unrestricted Lead Admin
@@ -148,12 +162,17 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
       return res.status(400).json({ error: `Invalid organizational unit '${targetScope}'` });
     }
 
+    const parsedCaps = parseAndValidateCapabilities(req.body || {});
+    if (parsedCaps.error) {
+      return res.status(400).json({ error: parsedCaps.error });
+    }
+
     const requestedCaps = {
-      can_submit: can_submit !== undefined ? Boolean(can_submit) : true,
-      can_publish: Boolean(can_publish),
-      can_manage_displays: Boolean(can_manage_displays),
-      can_manage_users: Boolean(can_manage_users),
-      can_manage_facebook: Boolean(can_manage_facebook),
+      can_submit: parsedCaps.caps.can_submit !== undefined ? parsedCaps.caps.can_submit : true,
+      can_publish: Boolean(parsedCaps.caps.can_publish),
+      can_manage_displays: Boolean(parsedCaps.caps.can_manage_displays),
+      can_manage_users: Boolean(parsedCaps.caps.can_manage_users),
+      can_manage_facebook: Boolean(parsedCaps.caps.can_manage_facebook),
     };
 
     const ceilingError = checkCapabilityCeiling(req.user, requestedCaps);
@@ -216,30 +235,26 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
 router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const {
-      can_submit,
-      can_publish,
-      can_manage_displays,
-      can_manage_users,
-      can_manage_facebook
-    } = req.body || {};
-
     if (id === req.user.id) {
       return res.status(400).json({ error: 'Cannot modify your own capability permissions.' });
     }
 
-    const ceilingError = checkCapabilityCeiling(req.user, {
-      can_submit,
-      can_publish,
-      can_manage_displays,
-      can_manage_users,
-      can_manage_facebook,
-    });
+    const parsed = parseAndValidateCapabilities(req.body || {});
+    if (parsed.error) {
+      return res.status(400).json({ error: parsed.error });
+    }
+    const { caps } = parsed;
+
+    const ceilingError = checkCapabilityCeiling(req.user, caps);
     if (ceilingError) {
       return res.status(403).json({ error: ceilingError });
     }
 
-    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
+    const target = await query(
+      `SELECT id, scope_code, can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook
+       FROM users WHERE id = $1`,
+      [id]
+    );
     if (target.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
@@ -247,6 +262,14 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
     if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
       return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
     }
+
+    const prevCaps = {
+      can_submit: target.rows[0].can_submit,
+      can_publish: target.rows[0].can_publish,
+      can_manage_displays: target.rows[0].can_manage_displays,
+      can_manage_users: target.rows[0].can_manage_users,
+      can_manage_facebook: target.rows[0].can_manage_facebook,
+    };
 
     await query(
       `UPDATE users
@@ -258,11 +281,11 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $6`,
       [
-        can_submit !== undefined ? Boolean(can_submit) : null,
-        can_publish !== undefined ? Boolean(can_publish) : null,
-        can_manage_displays !== undefined ? Boolean(can_manage_displays) : null,
-        can_manage_users !== undefined ? Boolean(can_manage_users) : null,
-        can_manage_facebook !== undefined ? Boolean(can_manage_facebook) : null,
+        caps.can_submit !== undefined ? caps.can_submit : null,
+        caps.can_publish !== undefined ? caps.can_publish : null,
+        caps.can_manage_displays !== undefined ? caps.can_manage_displays : null,
+        caps.can_manage_users !== undefined ? caps.can_manage_users : null,
+        caps.can_manage_facebook !== undefined ? caps.can_manage_facebook : null,
         id
       ]
     );
@@ -274,7 +297,14 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
 
     const updatedUser = formatUserRow(fresh.rows[0]);
     await recordAuditLog(req.user.id, 'capabilities_updated', 'user', id, {
-      can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook
+      previous_capabilities: prevCaps,
+      new_capabilities: {
+        can_submit: updatedUser.can_submit,
+        can_publish: updatedUser.can_publish,
+        can_manage_displays: updatedUser.can_manage_displays,
+        can_manage_users: updatedUser.can_manage_users,
+        can_manage_facebook: updatedUser.can_manage_facebook,
+      }
     }, req.ip);
 
     res.json({ success: true, user: updatedUser });
@@ -375,6 +405,11 @@ router.patch('/:id/scopes', requireAuth, requireCanManageUsers, async (req, res,
     );
 
     const updatedUser = formatUserRow(fresh.rows[0]);
+    await recordAuditLog(req.user.id, 'scope_reassigned', 'user', id, {
+      previous_scope: target.rows[0].scope_code,
+      new_scope: newScope
+    }, req.ip);
+
     res.json({ success: true, user: updatedUser, administrator: updatedUser });
   } catch (err) {
     next(err);
@@ -466,6 +501,12 @@ router.post('/import', requireAuth, requireCanManageUsers, async (req, res, next
         fail('Database error saving user');
       }
     }
+
+    await recordAuditLog(req.user.id, 'users_bulk_imported', 'user_batch', null, {
+      created,
+      skipped,
+      error_count: errors.length
+    }, req.ip);
 
     res.status(created > 0 ? 201 : 200).json({ success: true, created, skipped, errors });
   } catch (err) {
