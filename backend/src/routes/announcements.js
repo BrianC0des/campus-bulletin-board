@@ -1,7 +1,13 @@
 import express from 'express';
 import { query } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
-import { allowedColleges, canAccessCollege, normalizeCollege, scopeSqlValues } from '../utils/scope.js';
+import {
+  requireAuth,
+  requireCanSubmit,
+  requireCanPublish,
+  requireCanManageFacebook,
+  requireAdmin
+} from '../middleware/auth.js';
+import { allowedScopes, canAccessScope, normalizeScope, scopeSqlValues, allowedColleges, canAccessCollege, normalizeCollege } from '../utils/scope.js';
 import { upload } from '../middleware/upload.js';
 import { saveAnnouncementWithDisplays, updateAnnouncementWithDisplays } from '../services/dbService.js';
 import {
@@ -362,24 +368,30 @@ router.delete('/facebook/config', requireAdmin, async (req, res, next) => {
   }
 });
 
-// GET /api/announcements - List announcements with computed status and assigned screens
-router.get('/', requireAdmin, async (req, res, next) => {
+// GET /api/announcements - List announcements with 3NF status and assigned screens
+router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const allowed = scopeSqlValues(req.user);
+    const isLead = req.user.scope_code === 'ALL';
     const params = [];
     let where = '';
-    if (allowed) {
-      params.push(['ALL', 'CAMPUS-WIDE', ...allowed.filter((c) => c !== 'ALL' && c !== 'CAMPUS-WIDE')]);
-      where = `WHERE UPPER(COALESCE(a.target_college, 'ALL')) = ANY($1)`;
+
+    if (!isLead) {
+      params.push(req.user.scope_code, req.user.id);
+      where = `WHERE (UPPER(COALESCE(a.target_scope, 'ALL')) = $1 OR UPPER(COALESCE(a.target_scope, 'ALL')) = 'ALL' OR a.author_id = $2)`;
     }
 
     const result = await query(
       `SELECT
-         a.id, a.title, a.body, a.publish_status, a.status, a.starts_at, a.ends_at,
-         a.image_url, a.image_urls, a.target_college, a.category, a.template_id, a.template_data,
-         a.daily_start_time, a.daily_end_time, a.recurrence_days, a.playback_duration, a.priority,
-         a.fb_post_id, a.fb_post_url, a.auto_match_displays,
-         a.created_by, a.author_name, a.author_department, a.author_position, a.created_at,
+         a.id, a.title, a.body, a.publish_status, a.display_status, a.fb_status, a.status,
+         a.starts_at, a.ends_at, a.target_scope, a.target_college, a.category,
+         a.template_id, a.template_data, a.daily_start_time, a.daily_end_time,
+         a.recurrence_days, a.playback_duration, a.priority, a.fb_post_id, a.fb_post_url,
+         a.auto_match_displays, a.image_url, a.image_urls, a.media_urls,
+         a.author_id, a.created_by, a.author_name, a.author_department, a.author_position,
+         a.organization_id, a.organization_code, a.organization_name,
+         a.adviser_id, a.adviser_name, a.adviser_email,
+         a.endorsed_by, a.endorsed_at, a.takedown_by, a.takedown_at,
+         a.takedown_reason, a.rejection_reason, a.created_at, a.updated_at,
          COALESCE(
            (SELECT json_agg(json_build_object('id', d.id, 'name', d.name))
             FROM announcement_displays ad
@@ -399,35 +411,36 @@ router.get('/', requireAdmin, async (req, res, next) => {
 });
 
 // GET /api/announcements/:id - Get single announcement
-router.get('/:id', requireAdmin, async (req, res, next) => {
+router.get('/:id', requireAuth, async (req, res, next) => {
   try {
     const result = await query('SELECT * FROM v_announcements WHERE id = $1', [req.params.id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Announcement not found' });
     }
-    if (!canReadAnnouncement(req.user, result.rows[0].target_college)) {
+    const ann = result.rows[0];
+    if (ann.author_id !== req.user.id && !canReadAnnouncement(req.user, ann.target_scope)) {
       return res.status(403).json({ error: 'You do not have access to this announcement' });
     }
-    res.json({ announcement: result.rows[0] });
+    res.json({ announcement: ann });
   } catch (err) {
     next(err);
   }
 });
 
-// POST /api/announcements - Create new announcement with optional image and screen targeting
-router.post('/', requireAdmin, uploadImages, async (req, res, next) => {
+// POST /api/announcements - Create new announcement with capability checking and scope targeting
+router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, next) => {
   try {
-    const { title, body } = req.body;
+    const { title, body, organization_id } = req.body;
     const uploaded = uploadedUrls(req);
     const imageUrls = (uploaded.length > 0 ? uploaded : (parseImageUrls(req.body.image_urls) || [])).slice(0, MAX_IMAGES);
     const imageUrl = imageUrls[0] || req.body.image_url || null;
 
-    const targetCollege = parseCollege(req.body.target_college);
-    if (targetCollege === null) {
-      return res.status(400).json({ error: 'Invalid target college' });
-    }
-    if (!canAccessCollege(req.user, targetCollege || 'ALL')) {
-      return res.status(403).json({ error: 'You can only post to your own college or campus-wide' });
+    // Scope check: Scope Coordinators and Students default to their scope; Lead Admins can specify any scope
+    let targetScope = req.body.target_scope || req.body.target_college;
+    if (req.user.scope_code !== 'ALL') {
+      targetScope = req.user.scope_code;
+    } else {
+      targetScope = normalizeScope(targetScope || 'ALL');
     }
 
     const parsed = parseAnnouncementFields(req.body);
@@ -447,10 +460,17 @@ router.post('/', requireAdmin, uploadImages, async (req, res, next) => {
     }
     const displayIds = await filterDisplayIdsForUser(req.user, parsedDisplayIds.ids || []);
 
-    // ends_at: explicit null = indefinite; missing = default 7-day window
     const endsAt = fields.ends_at === undefined
       ? new Date(Date.now() + 7 * 86400000).toISOString()
       : fields.ends_at;
+
+    // Dual-track moderation:
+    // If author has can_publish = true, display_status is 'approved' (unless drafted).
+    // If author lacks can_publish (student officer), display_status is 'pending' review!
+    const isDraft = fields.publish_status === 'draft' || req.body.is_draft === 'true' || req.body.is_draft === true;
+    const initialDisplayStatus = isDraft
+      ? 'pending'
+      : (req.user.can_publish ? 'approved' : 'pending');
 
     const announcement = await saveAnnouncementWithDisplays(
       {
@@ -461,7 +481,12 @@ router.post('/', requireAdmin, uploadImages, async (req, res, next) => {
         ends_at: endsAt,
         image_url: imageUrl,
         image_urls: imageUrls,
-        target_college: targetCollege || 'ALL',
+        target_scope: targetScope,
+        target_college: targetScope,
+        author_id: req.user.id,
+        organization_id: organization_id || null,
+        display_status: initialDisplayStatus,
+        publish_status: isDraft ? 'draft' : 'published',
       },
       displayIds,
       req.user.id
@@ -474,22 +499,23 @@ router.post('/', requireAdmin, uploadImages, async (req, res, next) => {
 });
 
 // PUT /api/announcements/:id - Update existing announcement
-router.put('/:id', requireAdmin, uploadImages, async (req, res, next) => {
+router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res, next) => {
   try {
     const existing = await findAnnouncement(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Announcement not found' });
     }
-    if (!canAccessCollege(req.user, existing.target_college)) {
-      return res.status(403).json({ error: 'You do not have access to this announcement' });
+
+    const isAuthor = existing.author_id === req.user.id || existing.created_by === req.user.id;
+    const canPublishInScope = req.user.can_publish && canAccessCollege(req.user, existing.target_college);
+
+    if (!isAuthor && !canPublishInScope) {
+      return res.status(403).json({ error: 'Permission denied: Cannot edit this announcement' });
     }
 
     const { title, body } = req.body;
     const uploaded = uploadedUrls(req);
 
-    // Photo editing: keep the retained existing photos (only ones this announcement already owns),
-    // then append any new uploads, capped at MAX_IMAGES. Without retained_image_urls the legacy
-    // behaviour applies (new uploads replace the gallery, or image_urls is taken as sent).
     let imageUrls;
     const retained = parseImageUrls(req.body.retained_image_urls);
     if (req.body.retained_image_urls !== undefined && retained !== undefined) {
@@ -503,7 +529,7 @@ router.put('/:id', requireAdmin, uploadImages, async (req, res, next) => {
     }
     const imageUrl = imageUrls !== undefined ? (imageUrls[0] || null) : req.body.image_url;
 
-    const targetCollege = parseCollege(req.body.target_college);
+    const targetCollege = parseCollege(req.body.target_college || req.body.target_scope);
     if (targetCollege === null) {
       return res.status(400).json({ error: 'Invalid target college' });
     }
@@ -536,6 +562,7 @@ router.put('/:id', requireAdmin, uploadImages, async (req, res, next) => {
         body: resolvedBody,
         image_url: imageUrl,
         image_urls: imageUrls,
+        target_scope: targetCollege,
         target_college: targetCollege,
       },
       displayIds,
@@ -548,8 +575,96 @@ router.put('/:id', requireAdmin, uploadImages, async (req, res, next) => {
   }
 });
 
+// PATCH /api/announcements/:id/approve - Approve announcement for display (requireCanPublish)
+router.patch('/:id/approve', requireAuth, requireCanPublish, async (req, res, next) => {
+  try {
+    const existing = await findAnnouncement(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
+    if (!canAccessCollege(req.user, existing.target_college)) {
+      return res.status(403).json({ error: 'Cannot approve announcement outside your scope' });
+    }
+
+    const updated = await updateAnnouncementWithDisplays(
+      req.params.id,
+      {
+        display_status: 'approved',
+        endorsed_by: req.user.id,
+        endorsed_at: new Date().toISOString()
+      },
+      undefined,
+      req.user.id
+    );
+
+    res.json({ success: true, announcement: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/announcements/:id/takedown - Emergency takedown / revoke from displays (requireCanPublish)
+router.patch('/:id/takedown', requireAuth, requireCanPublish, async (req, res, next) => {
+  try {
+    const existing = await findAnnouncement(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
+    if (!canAccessCollege(req.user, existing.target_college)) {
+      return res.status(403).json({ error: 'Cannot take down announcement outside your scope' });
+    }
+
+    const takedown_reason = String(req.body?.reason || req.body?.takedown_reason || 'Administrative takedown').trim().slice(0, 500);
+
+    const updated = await updateAnnouncementWithDisplays(
+      req.params.id,
+      {
+        display_status: 'taken_down',
+        takedown_by: req.user.id,
+        takedown_at: new Date().toISOString(),
+        takedown_reason
+      },
+      undefined,
+      req.user.id
+    );
+
+    res.json({ success: true, announcement: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/announcements/:id/reject - Reject pending announcement (requireCanPublish)
+router.patch('/:id/reject', requireAuth, requireCanPublish, async (req, res, next) => {
+  try {
+    const existing = await findAnnouncement(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
+    if (!canAccessCollege(req.user, existing.target_college)) {
+      return res.status(403).json({ error: 'Cannot reject announcement outside your scope' });
+    }
+
+    const rejection_reason = String(req.body?.reason || req.body?.rejection_reason || 'Rejected by administrator').trim().slice(0, 500);
+
+    const updated = await updateAnnouncementWithDisplays(
+      req.params.id,
+      {
+        display_status: 'rejected',
+        rejection_reason
+      },
+      undefined,
+      req.user.id
+    );
+
+    res.json({ success: true, announcement: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // PATCH /api/announcements/:id/priority - Lightweight 1-click priority toggle
-router.patch('/:id/priority', requireAdmin, async (req, res, next) => {
+router.patch('/:id/priority', requireAuth, requireCanPublish, async (req, res, next) => {
   try {
     const existing = await findAnnouncement(req.params.id);
     if (!existing) {
@@ -578,7 +693,7 @@ router.patch('/:id/priority', requireAdmin, async (req, res, next) => {
 });
 
 // POST /api/announcements/:id/facebook - Confirm & publish announcement to its college's Facebook Page
-router.post('/:id/facebook', requireAdmin, async (req, res, next) => {
+router.post('/:id/facebook', requireAuth, requireCanManageFacebook, async (req, res, next) => {
   try {
     const result = await query('SELECT * FROM v_announcements WHERE id = $1', [req.params.id]);
     if (result.rows.length === 0) {
@@ -586,7 +701,7 @@ router.post('/:id/facebook', requireAdmin, async (req, res, next) => {
     }
     const ann = result.rows[0];
     const targetCollege = normalizeCollege(ann.target_college);
-    if (req.user.role === 'lead_admin') {
+    if (req.user.scope_code === 'ALL') {
       if (targetCollege !== 'ALL') {
         return res.status(403).json({ error: 'College-scoped notices are bulletin-board only for Lead Admins' });
       }
@@ -654,14 +769,17 @@ router.post('/:id/facebook', requireAdmin, async (req, res, next) => {
 });
 
 // DELETE /api/announcements/:id - Soft-delete announcement
-router.delete('/:id', requireAdmin, async (req, res, next) => {
+router.delete('/:id', requireAuth, async (req, res, next) => {
   try {
     const existing = await findAnnouncement(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Announcement not found' });
     }
-    if (!canAccessCollege(req.user, existing.target_college)) {
-      return res.status(403).json({ error: 'You do not have access to this announcement' });
+    const isAuthor = existing.author_id === req.user.id || existing.created_by === req.user.id;
+    const canPublishInScope = req.user.can_publish && canAccessCollege(req.user, existing.target_college);
+
+    if (!isAuthor && !canPublishInScope) {
+      return res.status(403).json({ error: 'Permission denied: Cannot delete this announcement' });
     }
     await query('UPDATE announcements SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1', [req.params.id]);
     res.json({ success: true, message: 'Announcement deleted' });

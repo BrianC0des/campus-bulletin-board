@@ -16,7 +16,8 @@ export async function runMigration() {
   const migrations = [
     { file: '001_overhaul_3nf.sql', name: 'Phase 1: 3NF Database Migration' },
     { file: '002_takedown_and_audit.sql', name: 'Phase 2: Takedown and Audit Migration' },
-    { file: '003_audit_logs.sql', name: 'Phase 2: Operational Security & Audit Logging' }
+    { file: '003_audit_logs.sql', name: 'Phase 2: Operational Security & Audit Logging' },
+    { file: '004_retire_administrator_profiles.sql', name: 'Phase 3: Retire Administrator Profiles & Decouple Announcements' }
   ];
 
   const client = await pool.connect();
@@ -112,6 +113,18 @@ export async function runMigration() {
     console.log(`  Assertion 7 (audit_logs table exists): ${auditRes.rows[0].exists}`);
     if (!auditRes.rows[0].exists) {
       throw new Error('Assertion failed: audit_logs table was not created');
+    }
+
+    // Assertion 8: Verify announcements.created_by references users, not administrator_profiles
+    const fkRes = await client.query(`
+      SELECT confrelid::regclass::text AS ref_table 
+      FROM pg_constraint 
+      WHERE conname = 'announcements_created_by_fkey'
+    `);
+    const refTable = fkRes.rows[0]?.ref_table;
+    console.log(`  Assertion 8 (announcements.created_by references): ${refTable} (expected: users)`);
+    if (refTable !== 'users') {
+      throw new Error(`Assertion failed: announcements_created_by_fkey points to ${refTable}, expected 'users'`);
     }
 
     console.log('✨ All migration assertions passed successfully!');

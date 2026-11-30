@@ -8,7 +8,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "migrate": "node src/config/migrate.js",
-    "test": "node test/phase2_auth_verification.test.js && node test/phase2_edge_case_audit.test.js && node test/phase2_operational_security.test.js && node test/server_boot_e2e.test.js"
+    "test": "node test/phase2_auth_verification.test.js && node test/phase2_edge_case_audit.test.js && node test/phase2_operational_security.test.js && node test/server_boot_e2e.test.js && node test/phase3a_announcements_3nf.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",

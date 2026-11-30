@@ -178,14 +178,34 @@ export async function saveAnnouncementWithDisplays(announcementData, displayIds,
   try {
     await client.query('BEGIN');
 
-    const { title, body, starts_at, ends_at, image_url, image_urls, target_college, publish_status } = announcementData;
+    const {
+      title, body, starts_at, ends_at, image_url, image_urls,
+      target_college, target_scope, publish_status, display_status,
+      fb_status, organization_id, author_id
+    } = announcementData;
     const urls = Array.isArray(image_urls) ? image_urls : [];
 
-    const columns = ['title', 'body', 'starts_at', 'ends_at', 'image_url', 'image_urls', 'target_college', 'created_by', 'publish_status'];
+    const resolvedAuthorId = author_id || actorId;
+    const rawScope = target_scope || target_college || 'ALL';
+    const resolvedScope = String(rawScope).trim().toUpperCase() === 'CAMPUS-WIDE' ? 'ALL' : String(rawScope).trim().toUpperCase() || 'ALL';
+    const resolvedDisplayStatus = display_status || 'pending';
+    const resolvedFbStatus = fb_status || 'none';
+
+    const columns = [
+      'title', 'body', 'starts_at', 'ends_at', 'image_url', 'image_urls',
+      'target_college', 'target_scope', 'author_id', 'created_by',
+      'publish_status', 'display_status', 'fb_status'
+    ];
     const params = [
       title, body || null, starts_at, ends_at ?? null, image_url || urls[0] || null, urls,
-      target_college || 'ALL', actorId, publish_status || 'published',
+      resolvedScope, resolvedScope, resolvedAuthorId, resolvedAuthorId,
+      publish_status || 'published', resolvedDisplayStatus, resolvedFbStatus
     ];
+
+    if (organization_id) {
+      columns.push('organization_id');
+      params.push(organization_id);
+    }
 
     for (const [column, key] of OPTIONAL_COLUMNS) {
       if (announcementData[key] !== undefined) {
@@ -230,7 +250,12 @@ export async function updateAnnouncementWithDisplays(id, announcementData, displ
   try {
     await client.query('BEGIN');
 
-    const { title, body, starts_at, ends_at, image_url, image_urls, target_college, publish_status } = announcementData;
+    const {
+      title, body, starts_at, ends_at, image_url, image_urls,
+      target_college, target_scope, publish_status, display_status,
+      fb_status, endorsed_by, endorsed_at, takedown_by, takedown_at,
+      takedown_reason, rejection_reason
+    } = announcementData;
 
     const params = [];
     let updateQuery = 'UPDATE announcements SET updated_at = CURRENT_TIMESTAMP';
@@ -246,8 +271,23 @@ export async function updateAnnouncementWithDisplays(id, announcementData, displ
     setIfDefined('ends_at', ends_at);
     setIfDefined('image_url', image_url);
     setIfDefined('image_urls', image_urls);
-    setIfDefined('target_college', target_college === undefined ? undefined : (target_college || 'ALL'));
+
+    if (target_scope !== undefined || target_college !== undefined) {
+      const rawScope = target_scope !== undefined ? target_scope : target_college;
+      const resolvedScope = String(rawScope || '').trim().toUpperCase() === 'CAMPUS-WIDE' ? 'ALL' : String(rawScope || '').trim().toUpperCase() || 'ALL';
+      setIfDefined('target_scope', resolvedScope);
+      setIfDefined('target_college', resolvedScope);
+    }
+
     setIfDefined('publish_status', publish_status);
+    setIfDefined('display_status', display_status);
+    setIfDefined('fb_status', fb_status);
+    setIfDefined('endorsed_by', endorsed_by);
+    setIfDefined('endorsed_at', endorsed_at);
+    setIfDefined('takedown_by', takedown_by);
+    setIfDefined('takedown_at', takedown_at);
+    setIfDefined('takedown_reason', takedown_reason);
+    setIfDefined('rejection_reason', rejection_reason);
 
     for (const [column, key] of OPTIONAL_COLUMNS) {
       const value = announcementData[key];
