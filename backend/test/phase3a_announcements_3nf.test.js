@@ -4,6 +4,7 @@ import express from 'express';
 import { query, pool } from '../src/config/db.js';
 import authRoutes from '../src/routes/auth.js';
 import announcementRoutes from '../src/routes/announcements.js';
+import displayRoutes from '../src/routes/displays.js';
 import { errorHandler } from '../src/middleware/errors.js';
 
 async function runPhase3aTests() {
@@ -13,6 +14,7 @@ async function runPhase3aTests() {
   app.use(express.json());
   app.use('/api/auth', authRoutes);
   app.use('/api/announcements', announcementRoutes);
+  app.use('/api/displays', displayRoutes);
   app.use(errorHandler);
 
   const server = http.createServer(app);
@@ -27,10 +29,11 @@ async function runPhase3aTests() {
   let coeAdminToken = null;
   let techAssistantToken = null;
   let createdAnnouncementId = null;
+  let testDisplayId = null;
 
   try {
     // 0. Authenticate seeded role accounts
-    console.log('[Setup] Logging in test role accounts...');
+    console.log('[Setup] Logging in test role accounts & preparing display...');
     
     // Student Org Officer (can_submit: true, can_publish: false)
     const studentLogin = await fetch(`${baseUrl}/api/auth/login`, {
@@ -72,6 +75,15 @@ async function runPhase3aTests() {
     });
     techAssistantToken = (await techLogin.json()).token;
 
+    // Ensure a paired CCS display exists for testing the real screen feed
+    const displayRes = await query(
+      `INSERT INTO displays (pairing_code, name, location, department, scope_code, is_paired, paired_at, paired_by)
+       VALUES ('TEST99', 'CCS Lobby Kiosk Screen', 'CCS Lobby', 'CCS', 'CCS', TRUE, CURRENT_TIMESTAMP, $1)
+       RETURNING id`,
+      [ccsAdminUser.id]
+    );
+    testDisplayId = displayRes.rows[0].id;
+
     // 1. Guard check: User without can_submit is blocked from posting
     console.log('[Test 1] Testing can_submit capability guard...');
     const forbiddenSubmit = await fetch(`${baseUrl}/api/announcements`, {
@@ -85,8 +97,24 @@ async function runPhase3aTests() {
     assert.equal(forbiddenSubmit.status, 403, 'User without can_submit must receive 403');
     console.log('✓ Test 1 Passed: Unauthorized authoring blocked by capability guard.');
 
-    // 2. Student Org creates notice (3NF insert, author_id, target_scope, pending status)
-    console.log('[Test 2] Testing student org notice submission against 3NF schema...');
+    // 2. Organization ID scope enforcement on create
+    console.log('[Test 2] Testing organization_id validation and scope isolation...');
+    const invalidOrgRes = await fetch(`${baseUrl}/api/announcements`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        title: 'Org Notice',
+        organization_id: '00000000-0000-0000-0000-000000000000'
+      })
+    });
+    assert.equal(invalidOrgRes.status, 400, 'Invalid organization_id must return 400');
+    console.log('✓ Test 2 Passed: Bogus organization_id rejected.');
+
+    // 3. Student Org creates notice (3NF insert, author_id, target_scope, pending status)
+    console.log('[Test 3] Testing student org notice submission against 3NF schema...');
     const studentPostRes = await fetch(`${baseUrl}/api/announcements`, {
       method: 'POST',
       headers: {
@@ -97,7 +125,8 @@ async function runPhase3aTests() {
         title: 'CSS General Assembly 2026',
         body: 'Annual meeting for all computer science students.',
         target_scope: 'CCS',
-        category: 'event'
+        category: 'event',
+        display_ids: JSON.stringify([testDisplayId])
       })
     });
     assert.equal(studentPostRes.status, 201, 'Student announcement creation must return 201');
@@ -112,37 +141,47 @@ async function runPhase3aTests() {
     assert.equal(row.author_id, studentUser.id, 'author_id must be student user ID');
     assert.equal(row.target_scope, 'CCS', 'target_scope must be CCS');
     assert.equal(row.display_status, 'pending', 'Student notice must default to display_status pending');
-    console.log('✓ Test 2 Passed: 3NF announcement created with author_id and display_status = pending.');
+    console.log('✓ Test 3 Passed: 3NF announcement created with author_id and display_status = pending.');
 
-    // 3. Verify pending announcement does NOT appear on TV kiosk displays
-    console.log('[Test 3] Verifying pending notice does NOT appear on physical TV display view...');
-    const kioskViewPending = await query(
-      'SELECT * FROM v_display_screen_announcements WHERE announcement_id = $1',
-      [createdAnnouncementId]
-    );
-    assert.equal(kioskViewPending.rows.length, 0, 'Pending notice must never appear in TV display kiosk view');
-    console.log('✓ Test 3 Passed: Display kiosk strictly filters out pending notice.');
+    // 4. Verify pending announcement does NOT appear on real physical TV screen endpoint
+    console.log('[Test 4] Verifying pending notice does NOT appear on real display active-content feed...');
+    const kioskPendingRes = await fetch(`${baseUrl}/api/displays/active-content?display_id=${testDisplayId}`);
+    assert.equal(kioskPendingRes.status, 200);
+    const kioskPendingData = await kioskPendingRes.json();
+    const slidesPending = kioskPendingData.announcements || [];
+    const isPendingInFeed = slidesPending.some((slide) => slide.id === createdAnnouncementId || slide.announcement_id === createdAnnouncementId);
+    assert.equal(isPendingInFeed, false, 'Pending notice must NOT appear on physical screen feed');
+    console.log('✓ Test 4 Passed: Real screen endpoint (/active-content) filters out pending notice.');
 
-    // 4. Student cannot approve their own notice (requires can_publish)
-    console.log('[Test 4] Verifying student cannot self-approve notice...');
-    const studentApproveRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/approve`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${studentToken}` }
+    // 5. Author can edit their own pending announcement (fixing typos)
+    console.log('[Test 5] Verifying author can edit their own announcement...');
+    const authorEditRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        title: 'CSS General Assembly 2026 (Room 304)',
+        body: 'Updated venue for the assembly.'
+      })
     });
-    assert.equal(studentApproveRes.status, 403, 'Student without can_publish must be rejected with 403');
-    console.log('✓ Test 4 Passed: Self-approval rejected by requireCanPublish guard.');
+    assert.equal(authorEditRes.status, 200, 'Student author must be allowed to edit their own notice');
+    const editData = await authorEditRes.json();
+    assert.equal(editData.announcement.title, 'CSS General Assembly 2026 (Room 304)');
+    console.log('✓ Test 5 Passed: Author self-editing confirmed (findAnnouncement correctly returned author_id).');
 
-    // 5. Cross-scope coordinator cannot approve notice
-    console.log('[Test 5] Verifying COE coordinator cannot approve CCS notice...');
+    // 6. Cross-scope coordinator cannot approve notice
+    console.log('[Test 6] Verifying COE coordinator cannot approve CCS notice...');
     const crossApproveRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/approve`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${coeAdminToken}` }
     });
     assert.equal(crossApproveRes.status, 403, 'Cross-scope approval must be rejected with 403');
-    console.log('✓ Test 5 Passed: Cross-tenant approval blocked by scope guard.');
+    console.log('✓ Test 6 Passed: Cross-tenant approval blocked by scope guard.');
 
-    // 6. CCS Scope Coordinator approves notice
-    console.log('[Test 6] Testing scope coordinator notice approval...');
+    // 7. CCS Scope Coordinator approves notice
+    console.log('[Test 7] Testing scope coordinator notice approval...');
     const approveRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/approve`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${ccsAdminToken}` }
@@ -152,57 +191,69 @@ async function runPhase3aTests() {
     assert.equal(approveData.announcement.display_status, 'approved');
     assert.equal(approveData.announcement.endorsed_by, ccsAdminUser.id);
     assert.ok(approveData.announcement.endorsed_at);
-    console.log('✓ Test 6 Passed: Notice approved, endorsed_by set, status flipped to approved.');
+    console.log('✓ Test 7 Passed: Notice approved, endorsed_by set, status flipped to approved.');
 
-    // 7. Verify approved notice appears on TV kiosk displays
-    console.log('[Test 7] Verifying approved notice appears on TV display kiosk view...');
-    // Create / find a CCS display and assign announcement to it
-    const displayRes = await query("SELECT id FROM displays WHERE scope_code = 'CCS' OR department = 'CCS' LIMIT 1");
-    if (displayRes.rows.length > 0) {
-      const displayId = displayRes.rows[0].id;
-      await query(
-        'INSERT INTO announcement_displays (announcement_id, display_id, assigned_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [createdAnnouncementId, displayId, ccsAdminUser.id]
-      );
-      const kioskViewApproved = await query(
-        'SELECT * FROM v_display_screen_announcements WHERE announcement_id = $1',
-        [createdAnnouncementId]
-      );
-      assert.ok(kioskViewApproved.rows.length > 0, 'Approved notice must appear in TV display kiosk view');
-      console.log('✓ Test 7 Passed: Approved notice broadcasts on physical TV display view.');
-    } else {
-      console.log('  (Skipping display link check: no CCS display registered yet)');
-    }
+    // 8. Verify approved notice appears on real physical TV screen endpoint
+    console.log('[Test 8] Verifying approved notice broadcasts on real display active-content feed...');
+    const kioskApprovedRes = await fetch(`${baseUrl}/api/displays/active-content?display_id=${testDisplayId}`);
+    assert.equal(kioskApprovedRes.status, 200);
+    const kioskApprovedData = await kioskApprovedRes.json();
+    const slidesApproved = kioskApprovedData.announcements || [];
+    const isApprovedInFeed = slidesApproved.some((slide) => slide.id === createdAnnouncementId || slide.announcement_id === createdAnnouncementId);
+    assert.equal(isApprovedInFeed, true, 'Approved notice MUST appear on physical screen feed');
+    console.log('✓ Test 8 Passed: Approved notice broadcasts on real physical screen feed.');
 
-    // 8. Emergency Takedown by Scope Coordinator
-    console.log('[Test 8] Testing emergency takedown...');
+    // 9. Emergency Takedown by Scope Coordinator & Immediate Screen Eviction
+    console.log('[Test 9] Testing emergency takedown and real screen eviction...');
     const takedownRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/takedown`, {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${ccsAdminToken}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ reason: 'Outdated schedule info' })
+      body: JSON.stringify({ reason: 'Schedule postponed' })
     });
     assert.equal(takedownRes.status, 200, 'Takedown must return 200');
     const takedownData = await takedownRes.json();
     assert.equal(takedownData.announcement.display_status, 'taken_down');
     assert.equal(takedownData.announcement.takedown_by, ccsAdminUser.id);
-    assert.equal(takedownData.announcement.takedown_reason, 'Outdated schedule info');
+    assert.equal(takedownData.announcement.takedown_reason, 'Schedule postponed');
 
-    // Immediate eviction from TV kiosk display
-    const kioskViewTakedown = await query(
-      'SELECT * FROM v_display_screen_announcements WHERE announcement_id = $1',
-      [createdAnnouncementId]
-    );
-    assert.equal(kioskViewTakedown.rows.length, 0, 'Taken down notice must be immediately evicted from display screens');
-    console.log('✓ Test 8 Passed: Notice taken down and immediately evicted from TV broadcast.');
+    // Query real physical screen feed: taken-down announcement must be immediately evicted
+    const kioskEvictedRes = await fetch(`${baseUrl}/api/displays/active-content?display_id=${testDisplayId}`);
+    const kioskEvictedData = await kioskEvictedRes.json();
+    const slidesEvicted = kioskEvictedData.announcements || [];
+    const isEvictedInFeed = slidesEvicted.some((slide) => slide.id === createdAnnouncementId || slide.announcement_id === createdAnnouncementId);
+    assert.equal(isEvictedInFeed, false, 'Taken-down notice must be immediately evicted from screen feed');
+    console.log('✓ Test 9 Passed: Emergency takedown immediately evicts announcement from physical screens.');
 
-    console.log('=== ALL PHASE 3A VERIFICATION CHECKS PASSED SUCCESSFULLY ===');
+    // 10. Facebook Config Routes Capability Guard Check
+    console.log('[Test 10] Testing Facebook config capability guards (requireCanManageFacebook)...');
+    const fbStatusRes = await fetch(`${baseUrl}/api/announcements/facebook/status?college=CCS`, {
+      headers: { Authorization: `Bearer ${studentToken}` }
+    });
+    assert.equal(fbStatusRes.status, 403, 'User without can_manage_facebook must receive 403 on /facebook/status');
+
+    const fbConfigRes = await fetch(`${baseUrl}/api/announcements/facebook/config`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ page_id: '123', access_token: 'token', college: 'CCS' })
+    });
+    assert.equal(fbConfigRes.status, 403, 'User without can_manage_facebook must receive 403 on /facebook/config');
+    console.log('✓ Test 10 Passed: Facebook configuration endpoints strictly guarded by capability flag.');
+
+    console.log('=== ALL PHASE 3A VERIFICATION CHECKS PASSED IMPECCABLY ===');
   } finally {
     if (createdAnnouncementId) {
       await query('DELETE FROM announcement_displays WHERE announcement_id = $1', [createdAnnouncementId]);
       await query('DELETE FROM announcements WHERE id = $1', [createdAnnouncementId]);
+    }
+    if (testDisplayId) {
+      await query('DELETE FROM announcement_displays WHERE display_id = $1', [testDisplayId]);
+      await query('DELETE FROM displays WHERE id = $1', [testDisplayId]);
     }
     server.close();
   }

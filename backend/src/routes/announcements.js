@@ -321,7 +321,7 @@ function resolveFacebookScope(user, requested) {
 }
 
 // GET /api/announcements/facebook/status?college=... - Check whether the college's Facebook Page is connected
-router.get('/facebook/status', requireAdmin, async (req, res, next) => {
+router.get('/facebook/status', requireAuth, requireCanManageFacebook, async (req, res, next) => {
   try {
     const scope = resolveFacebookScope(req.user, req.query.college);
     if (scope.error) return res.status(scope.status).json({ error: scope.error });
@@ -332,7 +332,7 @@ router.get('/facebook/status', requireAdmin, async (req, res, next) => {
 });
 
 // POST /api/announcements/facebook/config - Verify and save a college's FB Page ID & Access Token
-router.post('/facebook/config', requireAdmin, async (req, res, next) => {
+router.post('/facebook/config', requireAuth, requireCanManageFacebook, async (req, res, next) => {
   try {
     const { page_id, access_token, college } = req.body || {};
     const scope = resolveFacebookScope(req.user, college);
@@ -351,14 +351,16 @@ router.post('/facebook/config', requireAdmin, async (req, res, next) => {
 
 async function findAnnouncement(id) {
   const result = await query(
-    'SELECT id, target_college, image_url, image_urls FROM announcements WHERE id = $1 AND deleted_at IS NULL',
+    `SELECT id, author_id, created_by, display_status, publish_status,
+            target_scope, target_college, image_url, image_urls
+     FROM announcements WHERE id = $1 AND deleted_at IS NULL`,
     [id]
   );
   return result.rows[0];
 }
 
 // DELETE /api/announcements/facebook/config?college=... - Disconnect a college's Facebook Page (back to demo mode)
-router.delete('/facebook/config', requireAdmin, async (req, res, next) => {
+router.delete('/facebook/config', requireAuth, requireCanManageFacebook, async (req, res, next) => {
   try {
     const scope = resolveFacebookScope(req.user, req.query.college ?? req.body?.college);
     if (scope.error) return res.status(scope.status).json({ error: scope.error });
@@ -472,6 +474,18 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
       ? 'pending'
       : (req.user.can_publish ? 'approved' : 'pending');
 
+    let resolvedOrgId = null;
+    if (organization_id) {
+      const orgCheck = await query('SELECT id, scope_code FROM student_organizations WHERE id = $1', [organization_id]);
+      if (orgCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Invalid organization_id' });
+      }
+      if (req.user.scope_code !== 'ALL' && orgCheck.rows[0].scope_code !== req.user.scope_code) {
+        return res.status(403).json({ error: 'Cannot post on behalf of an organization outside your scope' });
+      }
+      resolvedOrgId = orgCheck.rows[0].id;
+    }
+
     const announcement = await saveAnnouncementWithDisplays(
       {
         ...fields,
@@ -484,7 +498,7 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
         target_scope: targetScope,
         target_college: targetScope,
         author_id: req.user.id,
-        organization_id: organization_id || null,
+        organization_id: resolvedOrgId,
         display_status: initialDisplayStatus,
         publish_status: isDraft ? 'draft' : 'published',
       },
@@ -554,17 +568,28 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
     }
     const displayIds = await resolveDisplayLinksForUpdate(req.user, req.params.id, parsedDisplayIds.ids);
 
+    const isNowPublishing = fields.publish_status === 'published';
+    const shouldAutoApprove = req.user.can_publish && (isNowPublishing || existing.display_status === 'pending');
+
+    const updatePayload = {
+      ...fields,
+      title: resolvedTitle,
+      body: resolvedBody,
+      image_url: imageUrl,
+      image_urls: imageUrls,
+      target_scope: targetCollege,
+      target_college: targetCollege,
+    };
+
+    if (shouldAutoApprove && existing.display_status === 'pending') {
+      updatePayload.display_status = 'approved';
+      updatePayload.endorsed_by = req.user.id;
+      updatePayload.endorsed_at = new Date().toISOString();
+    }
+
     const announcement = await updateAnnouncementWithDisplays(
       req.params.id,
-      {
-        ...fields,
-        title: resolvedTitle,
-        body: resolvedBody,
-        image_url: imageUrl,
-        image_urls: imageUrls,
-        target_scope: targetCollege,
-        target_college: targetCollege,
-      },
+      updatePayload,
       displayIds,
       req.user.id
     );

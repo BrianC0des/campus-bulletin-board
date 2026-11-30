@@ -88,17 +88,18 @@ router.get('/active-content', requireDisplayCredential, async (req, res, next) =
            a.starts_at, a.ends_at,
            a.target_college, a.category, a.template_id, a.template_data,
            a.playback_duration, a.priority, a.created_at,
-           p.full_name AS author_name,
-           p.department AS author_department,
+           u.full_name AS author_name,
+           u.department AS author_department,
            COALESCE(d.rotation_speed, ${DEFAULT_ROTATION_SECONDS}) AS "rotationSeconds",
            d.orientation,
            BOOL_OR(a.priority = 'emergency') OVER (PARTITION BY d.id) AS display_has_emergency
          FROM announcements a
          CROSS JOIN displays d
-         LEFT JOIN administrator_profiles p ON a.created_by = p.id
+         LEFT JOIN users u ON a.author_id = u.id
          LEFT JOIN announcement_displays ad ON a.id = ad.announcement_id AND ad.display_id = d.id
          WHERE a.deleted_at IS NULL
            AND a.publish_status = 'published'
+           AND a.display_status = 'approved'
            AND d.is_paired = TRUE
            AND (
              ad.display_id IS NOT NULL
