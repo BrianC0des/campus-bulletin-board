@@ -52,8 +52,8 @@ export default function LiveScreen() {
     if (pairingCode && pairingCode !== '--------' && pairingCode !== 'OFFLINE') {
       const pairUrl = `${window.location.origin}/displays?pair=${encodeURIComponent(pairingCode)}`;
       QRCode.toDataURL(pairUrl, {
-        width: 260,
-        margin: 1,
+        width: 800,
+        margin: 2,
         color: {
           dark: '#0f172a',
           light: '#ffffff',
@@ -279,19 +279,35 @@ export default function LiveScreen() {
         <div
           className="public-screen unregistered-screen"
           style={{
-            width: 'min(980px, 92vw)',
-            height: 'min(640px, 90vh)',
+            width: 'min(1280px, 95vw)',
+            height: 'min(880px, 94vh)',
             background: 'linear-gradient(180deg, #131c31 0%, #0d1527 100%)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: '16px',
-            boxShadow: '0 25px 60px rgba(0, 0, 0, 0.6)',
+            border: '2px solid rgba(255, 255, 255, 0.16)',
+            borderRadius: '24px',
+            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.75)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden'
           }}
         >
-          <div className="pairing-display-header" style={{ letterSpacing: '0.12em', padding: '14px 24px', background: 'rgba(0, 0, 0, 0.25)', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-            PASKIL / UNREGISTERED DISPLAY
+          <div
+            className="pairing-display-header"
+            style={{
+              letterSpacing: '0.14em',
+              padding: '16px 32px',
+              fontSize: '15px',
+              fontWeight: 700,
+              background: 'rgba(0, 0, 0, 0.35)',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between'
+            }}
+          >
+            <span>PASKIL / UNREGISTERED DISPLAY</span>
+            <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500, letterSpacing: '0.08em' }}>
+              HARDWARE SETUP MODE
+            </span>
           </div>
 
           <div
@@ -302,8 +318,9 @@ export default function LiveScreen() {
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '20px 24px',
-              textAlign: 'center'
+              padding: '24px 32px',
+              textAlign: 'center',
+              overflowY: 'auto'
             }}
           >
             {pairingCode === 'OFFLINE' ? (
@@ -313,122 +330,124 @@ export default function LiveScreen() {
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '30px 20px',
-                  minHeight: '300px'
+                  padding: '40px 24px',
+                  minHeight: '360px'
                 }}
               >
                 <div
                   style={{
-                    width: '64px',
-                    height: '64px',
+                    width: '80px',
+                    height: '80px',
                     borderRadius: '50%',
                     background: 'rgba(239, 68, 68, 0.15)',
                     border: '1px solid rgba(239, 68, 68, 0.35)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    marginBottom: '16px'
+                    marginBottom: '20px'
                   }}
                 >
-                  <span style={{ fontSize: '28px', color: '#ef4444' }}>⚡</span>
+                  <span style={{ fontSize: '36px', color: '#ef4444' }}>⚡</span>
                 </div>
-                <div style={{ fontSize: '22px', fontWeight: 700, color: '#f8fafc', marginBottom: '8px', letterSpacing: '-0.02em' }}>
+                <div style={{ fontSize: '26px', fontWeight: 700, color: '#f8fafc', marginBottom: '10px', letterSpacing: '-0.02em' }}>
                   Connecting to PASKIL Network...
                 </div>
-                <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#94a3b8', maxWidth: '380px', lineHeight: 1.5 }}>
+                <p style={{ margin: '0 0 20px', fontSize: '15px', color: '#94a3b8', maxWidth: '440px', lineHeight: 1.6 }}>
                   Display cannot reach the backend API server. Once the server connects, your pairing QR code and PIN will display automatically.
                 </p>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#94a3b8' }}>
-                  <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444' }} />
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#94a3b8' }}>
+                  <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: '#ef4444' }} />
                   Auto-reconnecting every 5s...
                 </div>
               </div>
             ) : (
               <>
-                <div className="pairing-state" style={{ fontSize: '11px', letterSpacing: '0.16em', color: 'var(--lime)', fontWeight: 700, marginBottom: '12px' }}>
+                <div className="pairing-state" style={{ fontSize: '13px', letterSpacing: '0.18em', color: 'var(--lime)', fontWeight: 800, marginBottom: '14px' }}>
                   NEW DISPLAY DETECTION
                 </div>
 
-                {/* QR Code at the Top */}
+                {/* High-visibility QR Code Card */}
                 {qrDataUrl ? (
                   <div
                     style={{
                       display: 'inline-flex',
-                      padding: '12px',
+                      padding: '18px',
                       background: '#ffffff',
-                      borderRadius: '16px',
-                      boxShadow: '0 12px 36px rgba(0, 0, 0, 0.45)',
-                      marginBottom: '8px'
+                      borderRadius: '24px',
+                      boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.2)',
+                      marginBottom: '12px'
                     }}
                   >
                     <img
                       src={qrDataUrl}
                       alt={`Pairing QR Code for ${pairingCode}`}
-                      style={{ width: '160px', height: '160px', display: 'block', borderRadius: '8px' }}
+                      style={{ width: '280px', height: '280px', display: 'block', borderRadius: '12px' }}
                     />
                   </div>
                 ) : (
                   <div
                     style={{
-                      width: '184px',
-                      height: '184px',
-                      borderRadius: '16px',
+                      width: '316px',
+                      height: '316px',
+                      borderRadius: '24px',
                       background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px dashed rgba(255, 255, 255, 0.2)',
+                      border: '2px dashed rgba(255, 255, 255, 0.25)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      marginBottom: '8px'
+                      marginBottom: '12px'
                     }}
                   >
-                    <span style={{ fontSize: '12px', color: '#94a3b8' }}>Generating QR...</span>
+                    <span style={{ fontSize: '16px', color: '#94a3b8' }}>Generating QR Code...</span>
                   </div>
                 )}
-                <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#e2e8f0', fontWeight: 500 }}>
-                  Scan with mobile camera to pair instantly
+                <p style={{ margin: '0 0 16px', fontSize: '17px', color: '#f1f5f9', fontWeight: 600, letterSpacing: '0.01em' }}>
+                  Point mobile camera at QR code to pair display
                 </p>
 
-                {/* Pairing Code at the Bottom */}
-                <div style={{ padding: '0 20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', width: '100%', maxWidth: '420px', paddingTop: '12px' }}>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '2px' }}>
+                {/* Ultra-High Contrast Monospace Pairing Code */}
+                <div style={{ padding: '0 24px', borderTop: '1px solid rgba(255, 255, 255, 0.12)', width: '100%', maxWidth: '640px', paddingTop: '16px' }}>
+                  <div style={{ fontSize: '13px', color: '#94a3b8', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: '4px', fontWeight: 600 }}>
                     Or enter code manually
                   </div>
                   <strong
                     style={{
-                      letterSpacing: '0.16em',
-                      fontFamily: 'monospace',
-                      fontSize: '38px',
+                      letterSpacing: '0.22em',
+                      fontFamily: '"Space Grotesk", monospace',
+                      fontSize: '64px',
+                      fontWeight: 800,
                       color: 'var(--ink)',
                       display: 'block',
-                      margin: '6px auto',
-                      padding: '4px 16px',
-                      borderRadius: '8px',
-                      maxWidth: '300px',
-                      textShadow: 'none'
+                      margin: '10px auto',
+                      padding: '8px 28px',
+                      borderRadius: '16px',
+                      maxWidth: '520px',
+                      textShadow: 'none',
+                      lineHeight: 1.15
                     }}
                   >
                     {pairingCode}
                   </strong>
-                  <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                    In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 600 }}>Displays → + Register display</span>
+                  <div style={{ fontSize: '15px', color: '#cbd5e1', marginTop: '6px' }}>
+                    In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 700 }}>Displays → + Register display</span>
                   </div>
                 </div>
 
                 {/* Hands-free Auto-Rotation Progress Bar */}
-                <div style={{ width: '100%', maxWidth: '320px', marginTop: '14px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
+                <div style={{ width: '100%', maxWidth: '480px', marginTop: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#94a3b8', marginBottom: '6px' }}>
                     <span>Hands-free auto-rotation</span>
-                    <span style={{ color: secondsLeft <= 10 ? '#f87171' : '#94a3b8', fontWeight: 600 }}>
+                    <span style={{ color: secondsLeft <= 10 ? '#f87171' : '#94a3b8', fontWeight: 700 }}>
                       Rotates in {secondsLeft}s
                     </span>
                   </div>
-                  <div style={{ width: '100%', height: '4px', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '2px', overflow: 'hidden' }}>
+                  <div style={{ width: '100%', height: '8px', background: 'rgba(255, 255, 255, 0.12)', borderRadius: '4px', overflow: 'hidden' }}>
                     <div
                       style={{
                         width: `${(secondsLeft / 60) * 100}%`,
                         height: '100%',
                         background: secondsLeft <= 10 ? '#ef4444' : 'var(--lime)',
-                        borderRadius: '2px',
+                        borderRadius: '4px',
                         transition: 'width 1s linear, background-color 0.3s ease'
                       }}
                     />
@@ -437,7 +456,7 @@ export default function LiveScreen() {
               </>
             )}
 
-            <div className="waiting-line" style={{ marginTop: '14px', fontSize: '11px', color: '#64748b', letterSpacing: '0.08em' }}>
+            <div className="waiting-line" style={{ marginTop: '18px', fontSize: '13px', color: '#64748b', letterSpacing: '0.1em' }}>
               {currentTime} • WAITING FOR REGISTRATION CONFIRMATION...
             </div>
           </div>
