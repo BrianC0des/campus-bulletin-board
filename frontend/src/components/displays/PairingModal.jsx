@@ -269,54 +269,68 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
 
         <div className="registration-fields">
           <label>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-              <span>PAIRING CODE</span>
+            PAIRING CODE
+            <div style={{ position: 'relative', marginTop: '6px' }}>
+              <input
+                className="field"
+                style={{
+                  width: '100%',
+                  paddingRight: '105px',
+                  fontFamily: '"Space Grotesk", monospace',
+                  letterSpacing: '0.08em',
+                  fontWeight: 600,
+                  textTransform: 'uppercase'
+                }}
+                value={pairingCode}
+                onChange={(e) => setPairingCode(e.target.value.toUpperCase())}
+                placeholder="7K4P-92QM"
+              />
               <button
                 type="button"
-                className="wire-button"
                 onClick={scanning ? stopScanner : startScanner}
                 style={{
+                  position: 'absolute',
+                  right: '5px',
+                  top: '5px',
+                  bottom: '5px',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '5px',
-                  padding: '3px 8px',
+                  gap: '6px',
+                  padding: '0 12px',
                   fontSize: '11px',
-                  lineHeight: '1.2',
+                  fontWeight: 600,
+                  borderRadius: '5px',
+                  border: scanning ? '1px solid #ef4444' : '1px solid #b8c0cc',
+                  background: scanning ? '#ef4444' : 'var(--white)',
+                  color: scanning ? '#ffffff' : 'var(--ink)',
                   cursor: 'pointer',
-                  background: scanning ? 'rgba(239, 68, 68, 0.15)' : 'rgba(226, 248, 75, 0.15)',
-                  color: scanning ? '#ef4444' : 'var(--ink)',
-                  borderColor: scanning ? '#ef4444' : 'var(--line)',
-                  borderRadius: '6px'
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease'
                 }}
+                title={scanning ? 'Cancel camera scan' : 'Scan pairing QR code with camera'}
               >
-                <Camera size={13} />
-                {scanning ? 'Cancel Scan' : 'Scan TV QR'}
+                <Camera size={14} />
+                <span>{scanning ? 'Cancel' : 'Scan'}</span>
               </button>
             </div>
-            <input
-              className="field"
-              value={pairingCode}
-              onChange={(e) => setPairingCode(e.target.value.toUpperCase())}
-              placeholder="7K4P-92QM"
-            />
           </label>
 
-          {/* Live In-Modal QR Camera Scanner Viewfinder */}
+          {/* Integrated Scanner Drawer */}
           {scanning && (
             <div
               style={{
                 position: 'relative',
                 width: '100%',
-                borderRadius: '12px',
+                borderRadius: '8px',
                 overflow: 'hidden',
-                background: '#0b1120',
-                border: '2px solid var(--lime)',
-                marginTop: '4px',
-                marginBottom: '10px',
+                background: '#0a0f1d',
+                border: '2px solid var(--ink)',
+                marginTop: '10px',
+                marginBottom: '16px',
                 aspectRatio: '16/9',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center'
+                justifyContent: 'center',
+                boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.4)'
               }}
             >
               <video
@@ -327,32 +341,30 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
               />
               <canvas ref={canvasRef} style={{ display: 'none' }} />
 
-              {/* Scanning Reticle Frame */}
+              {/* Viewfinder Reticle Overlay */}
               <div
                 style={{
                   position: 'absolute',
                   inset: '16px',
-                  border: '2px dashed rgba(226, 248, 75, 0.8)',
-                  borderRadius: '12px',
+                  border: '2px solid rgba(255, 255, 255, 0.4)',
+                  borderRadius: '8px',
                   pointerEvents: 'none',
                   display: 'flex',
-                  alignItems: 'flex-end',
-                  justifyContent: 'center',
-                  paddingBottom: '8px'
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  padding: '8px'
                 }}
               >
-                <div
-                  style={{
-                    color: '#ffffff',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    background: 'rgba(0, 0, 0, 0.65)',
-                    padding: '3px 8px',
-                    borderRadius: '4px',
-                    backdropFilter: 'blur(4px)'
-                  }}
-                >
-                  Align TV QR code inside frame
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ width: '12px', height: '12px', borderTop: '3px solid var(--lime)', borderLeft: '3px solid var(--lime)' }} />
+                  <span style={{ width: '12px', height: '12px', borderTop: '3px solid var(--lime)', borderRight: '3px solid var(--lime)' }} />
+                </div>
+                <div style={{ alignSelf: 'center', color: '#ffffff', fontSize: '11px', fontWeight: 600, background: 'rgba(0, 0, 0, 0.7)', padding: '4px 10px', borderRadius: '4px', letterSpacing: '0.04em' }}>
+                  Hold camera up to screen QR code
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ width: '12px', height: '12px', borderBottom: '3px solid var(--lime)', borderLeft: '3px solid var(--lime)' }} />
+                  <span style={{ width: '12px', height: '12px', borderBottom: '3px solid var(--lime)', borderRight: '3px solid var(--lime)' }} />
                 </div>
               </div>
 
@@ -361,8 +373,8 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
                   style={{
                     position: 'absolute',
                     inset: 0,
-                    background: 'rgba(11, 17, 32, 0.95)',
-                    padding: '16px',
+                    background: 'rgba(10, 15, 29, 0.95)',
+                    padding: '20px',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
@@ -372,18 +384,18 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
                     zIndex: 2
                   }}
                 >
-                  <CameraOff size={26} color="#ef4444" style={{ marginBottom: '8px' }} />
-                  <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                    Camera Access Unavailable
+                  <CameraOff size={28} color="#ef4444" style={{ marginBottom: '10px' }} />
+                  <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '6px' }}>
+                    Camera Not Available
                   </div>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '12px', maxWidth: '240px', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '11px', color: '#94a3b8', marginBottom: '14px', maxWidth: '260px', lineHeight: 1.4 }}>
                     {cameraError}
                   </div>
                   <button
                     type="button"
                     className="wire-button"
                     onClick={stopScanner}
-                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    style={{ padding: '6px 14px', fontSize: '11px' }}
                   >
                     Enter Code Manually
                   </button>
