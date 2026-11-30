@@ -451,6 +451,11 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
     }
     const fields = parsed.data;
 
+    // Invariant: Submitters without can_publish cannot elevate notice priority
+    if (!req.user.can_publish) {
+      fields.priority = 'normal';
+    }
+
     const resolvedTitle = (title && title.trim()) || (imageUrl ? 'Graphic Poster' : '');
     if (!resolvedTitle && !body && !imageUrl) {
       return res.status(400).json({ error: 'Please provide a title, content, or upload an image.' });
@@ -527,6 +532,11 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       return res.status(403).json({ error: 'Permission denied: Cannot edit this announcement' });
     }
 
+    // Invariant: Submitters cannot edit or resurrect taken-down announcements
+    if (!req.user.can_publish && existing.display_status === 'taken_down') {
+      return res.status(403).json({ error: 'Taken-down announcements cannot be edited by submitters.' });
+    }
+
     const { title, body } = req.body;
     const uploaded = uploadedUrls(req);
 
@@ -557,6 +567,11 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
     }
     const fields = parsed.data;
 
+    // Invariant: Submitters without can_publish cannot elevate notice priority
+    if (!req.user.can_publish) {
+      fields.priority = 'normal';
+    }
+
     const resolvedTitle = title === undefined
       ? undefined
       : ((title && title.trim()) || (imageUrl ? 'Graphic Poster' : 'Campus Notice'));
@@ -568,8 +583,8 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
     }
     const displayIds = await resolveDisplayLinksForUpdate(req.user, req.params.id, parsedDisplayIds.ids);
 
+    const isOwner = existing.author_id === req.user.id || existing.created_by === req.user.id;
     const isNowPublishing = fields.publish_status === 'published';
-    const shouldAutoApprove = req.user.can_publish && (isNowPublishing || existing.display_status === 'pending');
 
     const updatePayload = {
       ...fields,
@@ -581,7 +596,16 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       target_college: targetCollege,
     };
 
-    if (shouldAutoApprove && existing.display_status === 'pending') {
+    if (!req.user.can_publish) {
+      // Invariant: If a submitter edits an approved or rejected post, it MUST return to pending review
+      if (existing.display_status === 'approved' || existing.display_status === 'rejected') {
+        updatePayload.display_status = 'pending';
+        updatePayload.endorsed_by = null;
+        updatePayload.endorsed_at = null;
+        updatePayload.rejection_reason = null;
+      }
+    } else if (isOwner && isNowPublishing && existing.display_status === 'pending') {
+      // Publisher explicitly publishing their own draft
       updatePayload.display_status = 'approved';
       updatePayload.endorsed_by = req.user.id;
       updatePayload.endorsed_at = new Date().toISOString();

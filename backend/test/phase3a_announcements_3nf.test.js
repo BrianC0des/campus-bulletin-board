@@ -245,6 +245,101 @@ async function runPhase3aTests() {
     assert.equal(fbConfigRes.status, 403, 'User without can_manage_facebook must receive 403 on /facebook/config');
     console.log('✓ Test 10 Passed: Facebook configuration endpoints strictly guarded by capability flag.');
 
+    // 11. Student priority elevation blocked
+    console.log('[Test 11] Verifying student cannot elevate notice to emergency priority...');
+    const emergencyAttemptRes = await fetch(`${baseUrl}/api/announcements`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        title: 'Student Attempted Emergency Notice',
+        priority: 'emergency',
+        target_scope: 'CCS'
+      })
+    });
+    assert.equal(emergencyAttemptRes.status, 201);
+    const emergencyAnn = (await emergencyAttemptRes.json()).announcement;
+    assert.equal(emergencyAnn.priority, 'normal', 'Student priority must be downgraded to normal');
+    await query('DELETE FROM announcements WHERE id = $1', [emergencyAnn.id]);
+    console.log('✓ Test 11 Passed: Emergency priority escalation prevented on submit.');
+
+    // 12. Student editing an approved post forces it back to pending review
+    console.log('[Test 12] Testing anti-tampering: student editing approved post returns to pending...');
+    // Create new student notice and approve it
+    const postRes = await fetch(`${baseUrl}/api/announcements`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        title: 'Harmless CSS Notice',
+        target_scope: 'CCS',
+        display_ids: JSON.stringify([testDisplayId])
+      })
+    });
+    const harmlessAnnId = (await postRes.json()).announcement.id;
+
+    // Approve it as coordinator
+    await fetch(`${baseUrl}/api/announcements/${harmlessAnnId}/approve`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${ccsAdminToken}` }
+    });
+
+    // Student tampers / edits approved post
+    const tamperRes = await fetch(`${baseUrl}/api/announcements/${harmlessAnnId}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ title: 'Tampered Notice Title After Approval' })
+    });
+    assert.equal(tamperRes.status, 200);
+
+    // Verify it returned to pending in the database
+    const tamperedCheck = await query('SELECT display_status, endorsed_by FROM announcements WHERE id = $1', [harmlessAnnId]);
+    assert.equal(tamperedCheck.rows[0].display_status, 'pending', 'Tampered notice must return to pending review');
+    assert.equal(tamperedCheck.rows[0].endorsed_by, null, 'Endorsement must be cleared on student edit');
+
+    // Verify it is immediately evicted from the screen feed
+    const tamperScreenRes = await fetch(`${baseUrl}/api/displays/active-content?display_id=${testDisplayId}`);
+    const tamperScreenData = await tamperScreenRes.json();
+    const isTamperedInFeed = (tamperScreenData.announcements || []).some((s) => s.id === harmlessAnnId);
+    assert.equal(isTamperedInFeed, false, 'Tampered notice must not be shown on physical screens');
+    console.log('✓ Test 12 Passed: Post-approval student edit safely reverts to pending & leaves screen feed.');
+
+    // 13. Student cannot resurrect taken-down post
+    console.log('[Test 13] Verifying student cannot edit or resurrect taken-down announcement...');
+    // Approve and then takedown
+    await fetch(`${baseUrl}/api/announcements/${harmlessAnnId}/approve`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${ccsAdminToken}` }
+    });
+    await fetch(`${baseUrl}/api/announcements/${harmlessAnnId}/takedown`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${ccsAdminToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ reason: 'Admin emergency takedown' })
+    });
+
+    // Student attempts to edit taken-down notice
+    const resurrectRes = await fetch(`${baseUrl}/api/announcements/${harmlessAnnId}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ title: 'Trying to resurrect' })
+    });
+    assert.equal(resurrectRes.status, 403, 'Editing taken-down notice must be rejected with 403');
+    await query('DELETE FROM announcements WHERE id = $1', [harmlessAnnId]);
+    console.log('✓ Test 13 Passed: Taken-down announcement is locked against submitter edits.');
+
     console.log('=== ALL PHASE 3A VERIFICATION CHECKS PASSED IMPECCABLY ===');
   } finally {
     if (createdAnnouncementId) {
