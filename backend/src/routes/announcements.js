@@ -684,8 +684,9 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
       : (req.user.can_publish ? 'approved' : 'pending');
 
     let resolvedOrgId = null;
-    if (organization_id) {
-      const orgCheck = await query('SELECT id, scope_code FROM student_organizations WHERE id = $1', [organization_id]);
+    const candidateOrgId = organization_id || req.user?.organization_id;
+    if (candidateOrgId) {
+      const orgCheck = await query('SELECT id, scope_code FROM student_organizations WHERE id = $1', [candidateOrgId]);
       if (orgCheck.rows.length === 0) {
         return res.status(400).json({ error: 'Invalid organization_id' });
       }

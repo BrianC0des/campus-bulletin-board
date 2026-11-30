@@ -200,7 +200,18 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
 
     // Resolve or upsert student organization & faculty adviser
     let resolvedOrgId = organization_id || null;
-    if (adviser_email && (org_name || org_code)) {
+    if (organization_id && adviser_email) {
+      const cleanAdvEmail = String(adviser_email).trim().toLowerCase();
+      const cleanAdvName = adviser_name ? String(adviser_name).trim() : null;
+      await query(
+        `UPDATE student_organizations 
+         SET adviser_email = $1,
+             adviser_name = COALESCE($2, adviser_name)
+         WHERE id = $3`,
+        [cleanAdvEmail, cleanAdvName, organization_id]
+      );
+      resolvedOrgId = organization_id;
+    } else if (adviser_email && (org_name || org_code)) {
       const cleanOrgCode = String(org_code || org_name.slice(0, 8)).trim().toUpperCase();
       const cleanOrgName = String(org_name || org_code).trim();
       const cleanAdvEmail = String(adviser_email).trim().toLowerCase();

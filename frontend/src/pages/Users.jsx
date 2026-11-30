@@ -112,11 +112,11 @@ export default function Users() {
   const [newOrgCode, setNewOrgCode] = useState('');
   const [newAdviserName, setNewAdviserName] = useState('');
   const [newAdviserEmail, setNewAdviserEmail] = useState('');
-  const [newUserPreset, setNewUserPreset] = useState('moderator');
+  const [newUserPreset, setNewUserPreset] = useState('author');
   const [newUserCaps, setNewUserCaps] = useState({
     can_submit: true,
-    can_publish: true,
-    can_manage_displays: true,
+    can_publish: false,
+    can_manage_displays: false,
     can_manage_users: false,
     can_manage_facebook: false,
   });
@@ -427,6 +427,28 @@ export default function Users() {
     }
   };
 
+  const openAddUserModal = () => {
+    setUserError('');
+    setAddUserStep(1);
+    setNewUserPreset('author');
+    setNewRole('admin');
+    setNewCollege('');
+    setSelectedOrgId('');
+    setNewOrgName('');
+    setNewOrgCode('');
+    setNewAdviserName('');
+    setNewAdviserEmail('');
+    setNewUserCaps({
+      can_submit: true,
+      can_publish: false,
+      can_manage_displays: false,
+      can_manage_users: false,
+      can_manage_facebook: false,
+    });
+    fetchOrganizations();
+    setShowAddUser(true);
+  };
+
   const handleAdvanceToStep2 = () => {
     if (!newFirstName.trim() || !newLastName.trim() || !newEmail.trim()) {
       setUserError('First name, last name, and email are required.');
@@ -440,14 +462,22 @@ export default function Users() {
       setUserError('Please select an assigned unit.');
       return;
     }
+    if (newUserPreset === 'author' && orgsList.length > 0 && !selectedOrgId) {
+      const match = orgsList.find((o) => o.scope_code === newCollege) || orgsList[0];
+      if (match) {
+        setSelectedOrgId(match.id);
+        if (!newAdviserName) setNewAdviserName(match.adviser_name || '');
+        if (!newAdviserEmail) setNewAdviserEmail(match.adviser_email || '');
+      }
+    }
     setUserError('');
     setAddUserStep(2);
   };
 
   const handleAddUser = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
 
-    // Prevent premature submission if still on Step 1 (e.g. Enter pressed in an input field)
+    // Prevent premature submission if still on Step 1
     if (addUserStep === 1) {
       handleAdvanceToStep2();
       return;
@@ -479,7 +509,7 @@ export default function Users() {
         setUserError('Please enter the Faculty Adviser full name.');
         return;
       }
-      if ((selectedOrgId === 'new' || orgsList.length === 0) && !newOrgName.trim()) {
+      if ((selectedOrgId === 'new' || (!selectedOrgId && orgsList.length === 0)) && !newOrgName.trim()) {
         setUserError('Please provide the Student Organization name.');
         return;
       }
@@ -522,11 +552,11 @@ export default function Users() {
       setNewOrgCode('');
       setNewAdviserName('');
       setNewAdviserEmail('');
-      setNewUserPreset('moderator');
+      setNewUserPreset('author');
       setNewUserCaps({
         can_submit: true,
-        can_publish: true,
-        can_manage_displays: true,
+        can_publish: false,
+        can_manage_displays: false,
         can_manage_users: false,
         can_manage_facebook: false,
       });
@@ -743,12 +773,7 @@ export default function Users() {
             <button
               type="button"
               className="wire-button dark"
-              onClick={() => {
-                setUserError('');
-                setAddUserStep(1);
-                fetchOrganizations();
-                setShowAddUser(true);
-              }}
+              onClick={openAddUserModal}
             >
               Add user <span>+</span>
             </button>
@@ -956,14 +981,7 @@ export default function Users() {
                 : 'Add an administrator account or import multiple accounts from a CSV file.'
             }
             actionLabel={hasActiveFilters ? 'Clear filters' : 'Add user +'}
-            onAction={
-              hasActiveFilters
-                ? clearFilters
-                : () => {
-                    setUserError('');
-                    setShowAddUser(true);
-                  }
-            }
+            onAction={hasActiveFilters ? clearFilters : openAddUserModal}
           />
         ) : (
           pagedUsers.map((u) => {
@@ -1137,6 +1155,14 @@ export default function Users() {
             aria-labelledby={addUserTitleId}
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleAddUser}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (addUserStep === 1) {
+                  handleAdvanceToStep2();
+                }
+              }
+            }}
           >
             <div className="modal-head">
               <div>
@@ -1165,22 +1191,63 @@ export default function Users() {
               <button
                 type="button"
                 className={`wizard-modal-step-btn ${addUserStep === 2 ? 'active' : ''}`}
-                onClick={() => {
-                  if (!newFirstName.trim() || !newLastName.trim() || !newEmail.trim()) {
-                    setUserError('Please provide first name, last name, and email first.');
-                    return;
-                  }
-                  setUserError('');
-                  setAddUserStep(2);
-                }}
+                onClick={handleAdvanceToStep2}
               >
                 <span className="wizard-modal-step-badge">2</span>
-                <span>Role &amp; Faculty Adviser</span>
+                <span>{newUserPreset === 'author' ? 'Faculty Adviser & Org' : 'Capabilities'}</span>
               </button>
             </div>
 
             {addUserStep === 1 && (
               <div className="registration-fields" style={{ padding: '4px 0' }}>
+                <div style={{ marginBottom: 12 }}>
+                  <div className="field-caption" style={{ marginBottom: 6, fontWeight: 700, fontSize: 10, letterSpacing: '0.04em' }}>
+                    SELECT ACCOUNT TYPE
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: 6 }}>
+                    {[
+                      { id: 'author', label: '🎓 Student Author', role: 'admin', desc: 'Needs Adviser', caps: { can_submit: true, can_publish: false, can_manage_displays: false, can_manage_users: false, can_manage_facebook: false } },
+                      { id: 'moderator', label: '🛡️ Unit Moderator', role: 'admin', desc: 'Can Publish Live', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
+                      { id: 'admin', label: '🏛️ Campus Admin', role: 'lead_admin', desc: 'Full Campus Access', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true } },
+                      { id: 'tech', label: '🖥️ Hardware Tech', role: 'admin', desc: 'Displays Only', caps: { can_submit: false, can_publish: false, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
+                    ].map((p) => {
+                      const isSelected = newUserPreset === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={`perm-preset-chip ${isSelected ? 'active' : ''}`}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            padding: '8px 4px',
+                            textAlign: 'center',
+                            borderRadius: 8,
+                            border: isSelected ? '2px solid #0f172a' : '1px solid #e2e8f0',
+                            background: isSelected ? '#0f172a' : '#f8fafc',
+                            color: isSelected ? '#ffffff' : '#334155',
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => {
+                            setNewUserPreset(p.id);
+                            setNewUserCaps({ ...p.caps });
+                            setNewRole(p.role);
+                            if (p.role === 'lead_admin') {
+                              setNewCollege('ALL');
+                            } else if (newCollege === 'ALL') {
+                              setNewCollege('');
+                            }
+                          }}
+                        >
+                          <span style={{ fontSize: 11, fontWeight: 700 }}>{p.label}</span>
+                          <span style={{ fontSize: 9.5, opacity: 0.85, marginTop: 2 }}>{p.desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="composite-name-fields">
                   <label>
                     FIRST NAME
@@ -1260,44 +1327,7 @@ export default function Users() {
 
             {addUserStep === 2 && (
               <div className="registration-fields" style={{ padding: '4px 0' }}>
-                <div className="perm-presets" style={{ marginBottom: 12 }}>
-                  <span className="perm-preset-label">Select Role Archetype</span>
-                  <div className="perm-preset-bar">
-                    {[
-                      { id: 'author', name: 'Student Author', role: 'admin', caps: { can_submit: true, can_publish: false, can_manage_displays: false, can_manage_users: false, can_manage_facebook: false } },
-                      { id: 'tech', name: 'Hardware Tech', role: 'admin', caps: { can_submit: false, can_publish: false, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
-                      { id: 'moderator', name: 'Unit Moderator', role: 'admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
-                      { id: 'admin', name: 'Campus Admin', role: 'lead_admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true } },
-                    ].map((p) => {
-                      const isSelected = newUserPreset === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className={`perm-preset-chip ${isSelected ? 'active' : ''}`}
-                          onClick={() => {
-                            setNewUserPreset(p.id);
-                            setNewUserCaps({ ...p.caps });
-                            setNewRole(p.role);
-                            if (p.id === 'author' && orgsList.length > 0 && !selectedOrgId) {
-                              const match = orgsList.find((o) => o.scope_code === newCollege) || orgsList[0];
-                              if (match) {
-                                setSelectedOrgId(match.id);
-                                setNewAdviserName(match.adviser_name || '');
-                                setNewAdviserEmail(match.adviser_email || '');
-                              }
-                            }
-                          }}
-                        >
-                          {p.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Faculty Adviser & Student Org Section (Visible when Student Author is active) */}
-                {newUserPreset === 'author' && (
+                {newUserPreset === 'author' ? (
                   <div className="adviser-card">
                     <div className="adviser-card-header">
                       <div className="adviser-card-title">
@@ -1305,9 +1335,9 @@ export default function Users() {
                       </div>
                     </div>
 
-                    <label style={{ display: 'block', marginBottom: 8 }}>
-                      <span className="field-caption" style={{ fontSize: 10, color: '#166534' }}>
-                        AFFILIATED STUDENT ORGANIZATION
+                    <label style={{ display: 'block', marginBottom: 10 }}>
+                      <span className="field-caption" style={{ fontSize: 10, color: '#166534', fontWeight: 700 }}>
+                        AFFILIATED STUDENT ORGANIZATION *
                       </span>
                       <select
                         className="field"
@@ -1326,7 +1356,7 @@ export default function Users() {
                             setNewAdviserEmail('');
                           }
                         }}
-                        style={{ fontSize: 12, padding: '6px 10px' }}
+                        style={{ fontSize: 12, padding: '7px 10px', width: '100%' }}
                       >
                         <option value="">Select accredited organization...</option>
                         {orgsList.map((org) => (
@@ -1338,8 +1368,8 @@ export default function Users() {
                       </select>
                     </label>
 
-                    {(selectedOrgId === 'new' || orgsList.length === 0) && (
-                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8, marginBottom: 8 }}>
+                    {(selectedOrgId === 'new' || (!selectedOrgId && orgsList.length === 0)) && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8, marginBottom: 10 }}>
                         <label>
                           <span className="field-caption" style={{ fontSize: 9 }}>ORG NAME</span>
                           <input
@@ -1363,10 +1393,10 @@ export default function Users() {
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
                       <label>
-                        <span className="field-caption" style={{ fontSize: 10, color: '#166534' }}>
-                          ADVISER FULL NAME
+                        <span className="field-caption" style={{ fontSize: 10, color: '#166534', fontWeight: 700 }}>
+                          ADVISER FULL NAME *
                         </span>
                         <input
                           className="field"
@@ -1377,8 +1407,8 @@ export default function Users() {
                         />
                       </label>
                       <label>
-                        <span className="field-caption" style={{ fontSize: 10, color: '#166534' }}>
-                          ADVISER EMAIL (RECEIVES 1-CLICK ACTIONS)
+                        <span className="field-caption" style={{ fontSize: 10, color: '#166534', fontWeight: 700 }}>
+                          ADVISER EMAIL (RECEIVES 1-CLICK ACTIONS) *
                         </span>
                         <input
                           className="field"
@@ -1391,61 +1421,86 @@ export default function Users() {
                       </label>
                     </div>
 
-                    <p style={{ margin: '8px 0 0', fontSize: 10, color: '#15803d', lineHeight: 1.35 }}>
-                      ⚡ <strong>1-Click Approval:</strong> When this student authors a notice, Paskil automatically emails this faculty adviser with approval tokens.
+                    <p style={{ margin: '6px 0 0', fontSize: 10.5, color: '#15803d', lineHeight: 1.4 }}>
+                      ⚡ <strong>1-Click Action Tokens:</strong> When this student authors a notice, Paskil automatically emails this faculty adviser with single-use cryptographic approve/reject links.
                     </p>
                   </div>
-                )}
-
-                {/* Granular switches */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 6, marginTop: 10 }}>
-                  {[
-                    { key: 'can_submit', label: 'Submit Content' },
-                    { key: 'can_publish', label: 'Publish Live' },
-                    { key: 'can_manage_displays', label: 'Manage Displays' },
-                    { key: 'can_manage_users', label: 'Manage Users' },
-                    { key: 'can_manage_facebook', label: 'Facebook Meta' },
-                  ].map(({ key, label }) => {
-                    const checked = Boolean(newUserCaps[key]);
-                    return (
-                      <div
-                        key={key}
-                        className={`perm-row ${checked ? 'is-active' : ''}`}
-                        style={{ padding: '6px 10px', margin: 0 }}
-                        onClick={() => {
-                          setNewUserPreset('custom');
-                          setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
-                        }}
-                      >
-                        <span style={{ fontSize: 11, fontWeight: 600, color: '#0f172a' }}>{label}</span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={checked}
-                          aria-label={`Toggle ${label}`}
-                          className="ios-switch"
-                          style={{ width: 30, height: 18 }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setNewUserPreset('custom');
-                            setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
-                          }}
-                        >
-                          <span
-                            className="ios-switch-thumb"
-                            style={{
-                              width: 14,
-                              height: 14,
-                              top: 2,
-                              left: 2,
-                              transform: checked ? 'translateX(12px)' : 'none',
+                ) : (
+                  <div>
+                    <div className="perm-presets" style={{ marginBottom: 12 }}>
+                      <span className="perm-preset-label">Role Archetype</span>
+                      <div className="perm-preset-bar">
+                        {[
+                          { id: 'moderator', name: 'Unit Moderator', role: 'admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
+                          { id: 'admin', name: 'Campus Admin', role: 'lead_admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true } },
+                          { id: 'tech', name: 'Hardware Tech', role: 'admin', caps: { can_submit: false, can_publish: false, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
+                        ].map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className={`perm-preset-chip ${newUserPreset === p.id ? 'active' : ''}`}
+                            onClick={() => {
+                              setNewUserPreset(p.id);
+                              setNewUserCaps({ ...p.caps });
+                              setNewRole(p.role);
                             }}
-                          />
-                        </button>
+                          >
+                            {p.name}
+                          </button>
+                        ))}
                       </div>
-                    );
-                  })}
-                </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 6, marginTop: 10 }}>
+                      {[
+                        { key: 'can_submit', label: 'Submit Content' },
+                        { key: 'can_publish', label: 'Publish Live' },
+                        { key: 'can_manage_displays', label: 'Manage Displays' },
+                        { key: 'can_manage_users', label: 'Manage Users' },
+                        { key: 'can_manage_facebook', label: 'Facebook Meta' },
+                      ].map(({ key, label }) => {
+                        const checked = Boolean(newUserCaps[key]);
+                        return (
+                          <div
+                            key={key}
+                            className={`perm-row ${checked ? 'is-active' : ''}`}
+                            style={{ padding: '6px 10px', margin: 0 }}
+                            onClick={() => {
+                              setNewUserPreset('custom');
+                              setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
+                            }}
+                          >
+                            <span style={{ fontSize: 11, fontWeight: 600, color: '#0f172a' }}>{label}</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={checked}
+                              aria-label={`Toggle ${label}`}
+                              className="ios-switch"
+                              style={{ width: 30, height: 18 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setNewUserPreset('custom');
+                                setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
+                              }}
+                            >
+                              <span
+                                className="ios-switch-thumb"
+                                style={{
+                                  width: 14,
+                                  height: 14,
+                                  top: 2,
+                                  left: 2,
+                                  transform: checked ? 'translateX(12px)' : 'none',
+                                }}
+                              />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1470,7 +1525,7 @@ export default function Users() {
                     className="wire-button dark"
                     onClick={handleAdvanceToStep2}
                   >
-                    Next: Role &amp; Adviser →
+                    {newUserPreset === 'author' ? 'Next: Faculty Adviser & Org →' : 'Next: Review & Capabilities →'}
                   </button>
                 </>
               ) : (
@@ -1480,14 +1535,14 @@ export default function Users() {
                     className="wire-button"
                     onClick={() => setAddUserStep(1)}
                   >
-                    ← Back
+                    ← Back to Step 1
                   </button>
                   <button
                     type="submit"
                     className="wire-button dark"
                     disabled={submittingUser}
                   >
-                    {submittingUser ? 'Creating...' : 'Create user'}
+                    {submittingUser ? 'Creating user...' : (newUserPreset === 'author' ? 'Create Student Author' : 'Create User Account')}
                   </button>
                 </>
               )}
