@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS student_organizations (
 CREATE TABLE IF NOT EXISTS displays (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     pairing_code VARCHAR(10) UNIQUE,
+    previous_pairing_code VARCHAR(16),
     name VARCHAR(100),
     location VARCHAR(200),
     scope_code VARCHAR(30) NOT NULL REFERENCES org_units(code) ON UPDATE CASCADE,

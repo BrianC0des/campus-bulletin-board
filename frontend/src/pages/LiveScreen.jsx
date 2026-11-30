@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import QRCode from 'qrcode';
 import api from '../services/api.js';
 import TemplateRenderer, { ScaledStage } from '../components/announcements/templates/TemplateRenderer.jsx';
 import { useSignageSettings } from '../utils/signageSettings.js';
@@ -29,6 +30,8 @@ export default function LiveScreen() {
   const [currentTime, setCurrentTime] = useState(manilaTime());
   const [currentIndex, setCurrentIndex] = useState(0);
   const [pairingCode, setPairingCode] = useState('--------');
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(60);
   const [isPaired, setIsPaired] = useState(false);
   const [displayName, setDisplayName] = useState('CAMPUS DISPLAY');
   const [layoutMode, setLayoutMode] = useState('carousel');
@@ -42,6 +45,24 @@ export default function LiveScreen() {
   const slidesRef = useRef([]);
   const indexRef = useRef(0);
   const pairedRef = useRef(false);
+  const pairingCodeRef = useRef(pairingCode);
+
+  useEffect(() => {
+    pairingCodeRef.current = pairingCode;
+    if (pairingCode && pairingCode !== '--------' && pairingCode !== 'OFFLINE') {
+      const pairUrl = `${window.location.origin}/displays?pair=${encodeURIComponent(pairingCode)}`;
+      QRCode.toDataURL(pairUrl, {
+        width: 260,
+        margin: 1,
+        color: {
+          dark: '#0f172a',
+          light: '#ffffff',
+        },
+      })
+        .then((url) => setQrDataUrl(url))
+        .catch(() => {});
+    }
+  }, [pairingCode]);
 
   useEffect(() => {
     indexRef.current = currentIndex;
@@ -103,25 +124,19 @@ export default function LiveScreen() {
     [applyContent]
   );
 
-  const getValidStoredCode = () => {
-    const storedCode = localStorage.getItem('live_pairing_code');
-    const expiresAt = Number(localStorage.getItem('live_pairing_expires_at') || 0);
-    if (!storedCode || (expiresAt && Date.now() >= expiresAt)) {
-      localStorage.removeItem('live_pairing_code');
-      localStorage.removeItem('live_pairing_expires_at');
-      return null;
-    }
-    return storedCode;
-  };
-
-  const requestNewPairingCode = useCallback(async () => {
+  const requestNewPairingCode = useCallback(async (prevCode = null) => {
     try {
-      const fresh = await api.post('/pairing/code');
+      const codeToSend = prevCode || (pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE' ? pairingCodeRef.current : null);
+      const fresh = await api.post('/pairing/code', { previousCode: codeToSend });
+      if (fresh?.isPaired) {
+        setIsPaired(true);
+        if (fresh.displayId) displayIdRef.current = fresh.displayId;
+        if (fresh.name) setDisplayName(fresh.name);
+        return null;
+      }
       if (fresh?.pairingCode) {
-        const ttlSeconds = fresh.expiresInSeconds || 600;
-        localStorage.setItem('live_pairing_code', fresh.pairingCode);
-        localStorage.setItem('live_pairing_expires_at', String(Date.now() + (ttlSeconds - 10) * 1000));
         setPairingCode(fresh.pairingCode);
+        setSecondsLeft(60);
         setConnectionError(false);
         return fresh.pairingCode;
       }
@@ -143,8 +158,6 @@ export default function LiveScreen() {
           setIsPaired(false);
           setSlides([]);
           setOverrideActive(false);
-          localStorage.removeItem('live_pairing_code');
-          localStorage.removeItem('live_pairing_expires_at');
           await requestNewPairingCode();
           return;
         }
@@ -172,18 +185,29 @@ export default function LiveScreen() {
     [fetchActiveContent, requestNewPairingCode]
   );
 
+  // 60-Second Auto-Rotation countdown
+  useEffect(() => {
+    if (isPaired) return undefined;
+    const ticker = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          requestNewPairingCode(pairingCodeRef.current);
+          return 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(ticker);
+  }, [isPaired, requestNewPairingCode]);
+
   useEffect(() => {
     let cancelled = false;
 
     const initCode = async () => {
-      let code = getValidStoredCode();
-      if (!code) {
-        code = await requestNewPairingCode();
-      }
+      const freshCode = await requestNewPairingCode();
       if (cancelled) return;
-      if (code) {
-        setPairingCode(code);
-        await checkPairingStatus(code);
+      if (freshCode) {
+        await checkPairingStatus(freshCode);
       } else {
         setPairingCode('OFFLINE');
       }
@@ -191,11 +215,8 @@ export default function LiveScreen() {
     initCode();
 
     const pairPoll = setInterval(() => {
-      const storedCode = getValidStoredCode();
-      if (storedCode) {
-        checkPairingStatus(storedCode);
-      } else {
-        requestNewPairingCode();
+      if (!pairedRef.current && pairingCodeRef.current && pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE') {
+        checkPairingStatus(pairingCodeRef.current);
       }
     }, PAIRING_POLL_MS);
 
@@ -223,7 +244,7 @@ export default function LiveScreen() {
       clearInterval(clockInterval);
       window.removeEventListener('pagehide', notifyOffline);
     };
-  }, [checkPairingStatus, fetchActiveContent, signageSettings.pollIntervalSeconds]);
+  }, [checkPairingStatus, fetchActiveContent, requestNewPairingCode, signageSettings.pollIntervalSeconds]);
 
   const safeIndex = slides.length ? currentIndex % slides.length : 0;
   const currentSlide = slides[safeIndex];
@@ -250,42 +271,111 @@ export default function LiveScreen() {
 
   if (!isPaired) {
     return (
-      <div className="public-page" style={{ width: '100vw', height: '100vh', padding: 0, justifyContent: 'center' }}>
-        <div className="public-screen unregistered-screen" style={{ width: 'min(980px, 92vw)', height: 'min(580px, 85vh)' }}>
-          <div className="pairing-display-header">PASKIL / UNREGISTERED DISPLAY</div>
-          <div className="pairing-display-body">
-            <div className="pairing-state">NEW DISPLAY DETECTION</div>
-            <div className="pairing-label">PAIRING CODE</div>
-            <strong style={{ letterSpacing: '0.12em', fontFamily: 'monospace' }}>{pairingCode}</strong>
-            <p>
-              Open the <span style={{ color: '#fff', fontWeight: 700 }}>PASKIL Admin Portal</span> on your computer.<br />
-              Navigate to <span style={{ color: 'var(--lime)', fontWeight: 700 }}>Displays → + Register display</span> and enter this code.
-            </p>
-            <div className="pairing-expiry">
-              {connectionError
-                ? 'Cannot reach PASKIL server — retrying automatically...'
-                : 'Pairing codes expire after 10 minutes. Automatically refreshes.'}
+      <div className="public-page" style={{ width: '100vw', height: '100vh', padding: 0, justifyContent: 'center', background: '#0b1120' }}>
+        <div
+          className="public-screen unregistered-screen"
+          style={{
+            width: 'min(980px, 92vw)',
+            height: 'min(640px, 90vh)',
+            background: 'linear-gradient(180deg, #131c31 0%, #0d1527 100%)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            borderRadius: '16px',
+            boxShadow: '0 25px 60px rgba(0, 0, 0, 0.6)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden'
+          }}
+        >
+          <div className="pairing-display-header" style={{ letterSpacing: '0.12em', padding: '14px 24px', background: 'rgba(0, 0, 0, 0.25)', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
+            PASKIL / UNREGISTERED DISPLAY
+          </div>
+
+          <div
+            className="pairing-display-body"
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px 24px',
+              textAlign: 'center'
+            }}
+          >
+            <div className="pairing-state" style={{ fontSize: '11px', letterSpacing: '0.16em', color: 'var(--lime)', fontWeight: 700, marginBottom: '12px' }}>
+              NEW DISPLAY DETECTION
             </div>
-            <div>
-              <button
-                type="button"
-                onClick={requestNewPairingCode}
+
+            {/* QR Code at the Top */}
+            {qrDataUrl && (
+              <div
                 style={{
-                  marginTop: '12px',
-                  cursor: 'pointer',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  color: '#fff',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
-                  borderRadius: '6px',
-                  padding: '6px 14px',
-                  fontSize: '12px',
-                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  padding: '12px',
+                  background: '#ffffff',
+                  borderRadius: '16px',
+                  boxShadow: '0 12px 36px rgba(0, 0, 0, 0.45)',
+                  marginBottom: '8px'
                 }}
               >
-                Generate new pairing code ↻
-              </button>
+                <img
+                  src={qrDataUrl}
+                  alt={`Pairing QR Code for ${pairingCode}`}
+                  style={{ width: '160px', height: '160px', display: 'block', borderRadius: '8px' }}
+                />
+              </div>
+            )}
+            <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#e2e8f0', fontWeight: 500 }}>
+              Scan with mobile camera to pair instantly
+            </p>
+
+            {/* Pairing Code at the Bottom */}
+            <div style={{ padding: '0 20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', width: '100%', maxWidth: '420px', paddingTop: '12px' }}>
+              <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '2px' }}>
+                Or enter code manually
+              </div>
+              <strong
+                style={{
+                  letterSpacing: '0.16em',
+                  fontFamily: 'monospace',
+                  fontSize: '38px',
+                  color: '#ffffff',
+                  display: 'block',
+                  margin: '4px 0',
+                  textShadow: '0 2px 10px rgba(0, 0, 0, 0.5)'
+                }}
+              >
+                {pairingCode}
+              </strong>
+              <div style={{ fontSize: '12px', color: '#94a3b8' }}>
+                In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 600 }}>Displays → + Register display</span>
+              </div>
             </div>
-            <div className="waiting-line">{currentTime} • WAITING FOR REGISTRATION CONFIRMATION...</div>
+
+            {/* Hands-free Auto-Rotation Progress Bar */}
+            <div style={{ width: '100%', maxWidth: '320px', marginTop: '14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
+                <span>Hands-free auto-rotation</span>
+                <span style={{ color: secondsLeft <= 10 ? '#f87171' : '#94a3b8', fontWeight: 600 }}>
+                  Rotates in {secondsLeft}s
+                </span>
+              </div>
+              <div style={{ width: '100%', height: '4px', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '2px', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${(secondsLeft / 60) * 100}%`,
+                    height: '100%',
+                    background: secondsLeft <= 10 ? '#ef4444' : 'var(--lime)',
+                    borderRadius: '2px',
+                    transition: 'width 1s linear, background-color 0.3s ease'
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="waiting-line" style={{ marginTop: '14px', fontSize: '11px', color: '#64748b', letterSpacing: '0.08em' }}>
+              {currentTime} • WAITING FOR REGISTRATION CONFIRMATION...
+            </div>
           </div>
         </div>
       </div>

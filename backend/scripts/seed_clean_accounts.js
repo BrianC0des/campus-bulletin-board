@@ -174,7 +174,7 @@ async function seedCleanAccounts() {
 
     // Re-attach FK constraints
     await client.query('ALTER TABLE announcements ADD CONSTRAINT announcements_author_id_fkey FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT');
-    await client.query('ALTER TABLE announcements ADD CONSTRAINT announcements_created_by_fkey FOREIGN KEY (created_by) REFERENCES administrator_profiles(id) ON DELETE RESTRICT');
+    await client.query('ALTER TABLE announcements ADD CONSTRAINT announcements_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL');
 
     // 5. Link Student Orgs to Adviser on Record
     const adviserId = '44444444-4444-4444-4444-444444444444';

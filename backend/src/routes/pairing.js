@@ -17,17 +17,52 @@ router.post('/code', async (req, res, next) => {
       if (i === 4) code += '-';
       code += chars.charAt(Math.floor(Math.random() * chars.length));
     }
+    const previousCode = req.body?.previousCode ? String(req.body.previousCode).trim().toUpperCase() : null;
+
     // Clean up old unclaimed pairing codes older than 10 minutes
     await query("DELETE FROM displays WHERE is_paired = FALSE AND created_at < NOW() - INTERVAL '10 minutes'");
 
-    // Save the code in DB so the live screen can later check pairing status
-    await query(
-      `INSERT INTO displays (pairing_code, is_paired, scope_code)
-       VALUES ($1, FALSE, 'ALL')
-       ON CONFLICT (pairing_code) DO NOTHING`,
-      [code]
-    );
-    res.json({ pairingCode: code, expiresInSeconds: 600 });
+    // If screen is refreshing an existing unpaired display code:
+    // Update that same row rather than inserting duplicate orphan records
+    let updated = null;
+    if (previousCode) {
+      // First check if previousCode was already claimed by an admin
+      const checkPaired = await query(
+        'SELECT id, name, location, is_paired FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1',
+        [previousCode]
+      );
+      if (checkPaired.rows.length > 0 && checkPaired.rows[0].is_paired) {
+        const d = checkPaired.rows[0];
+        return res.json({
+          isPaired: true,
+          displayId: d.id,
+          name: d.name,
+          displayName: d.name
+        });
+      }
+
+      const updateRes = await query(
+        `UPDATE displays
+         SET previous_pairing_code = $1, pairing_code = $2, created_at = NOW()
+         WHERE pairing_code = $1 AND is_paired = FALSE
+         RETURNING id`,
+        [previousCode, code]
+      );
+      if (updateRes.rows.length > 0) {
+        updated = updateRes.rows[0];
+      }
+    }
+
+    if (!updated) {
+      await query(
+        `INSERT INTO displays (pairing_code, is_paired, scope_code)
+         VALUES ($1, FALSE, 'ALL')
+         ON CONFLICT (pairing_code) DO NOTHING`,
+        [code]
+      );
+    }
+
+    res.json({ pairingCode: code, expiresInSeconds: 60 });
   } catch (err) {
     next(err);
   }
@@ -41,14 +76,14 @@ router.get('/status', async (req, res, next) => {
     const cleanCode = String(code).trim().toUpperCase();
     const result = await query(
       `SELECT id, name, location, is_paired, created_at,
-              (created_at > NOW() - INTERVAL '10 minutes') AS is_valid
-       FROM displays WHERE pairing_code = $1`,
+              (created_at > NOW() - INTERVAL '3 minutes') AS is_valid
+       FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1`,
       [cleanCode]
     );
     if (result.rows.length === 0) return res.json({ found: false, isPaired: false });
     const display = result.rows[0];
 
-    // If an unpaired code has expired (>10 minutes), purge it and inform the screen
+    // If an unpaired code has expired (>3 minutes without rotation), purge it and inform the screen
     if (!display.is_paired && !display.is_valid) {
       await query('DELETE FROM displays WHERE id = $1 AND is_paired = FALSE', [display.id]);
       return res.json({ found: false, expired: true, isPaired: false });
@@ -116,12 +151,16 @@ router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, nex
       return res.status(400).json({ error: `Unknown unit '${scopeCode}'` });
     }
 
-    // Only an unclaimed, unexpired code can be paired; never create or overwrite a row here.
+    // Only an unclaimed, unexpired code can be paired (matching current code or previous rollover code);
+    // never create or overwrite a row here.
     const result = await query(
       `UPDATE displays
        SET name = $1, location = $2, department = $3, scope_code = $5, paired_by = $6,
-           is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-       WHERE pairing_code = $4 AND is_paired = FALSE AND created_at > NOW() - INTERVAL '10 minutes'
+           is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
+           previous_pairing_code = NULL
+       WHERE (pairing_code = $4 OR previous_pairing_code = $4)
+         AND is_paired = FALSE
+         AND created_at > NOW() - INTERVAL '3 minutes'
        RETURNING *`,
       [displayName, location ? String(location).trim() || null : null, requestedDept, pairingCode, scopeCode, req.user.id]
     );

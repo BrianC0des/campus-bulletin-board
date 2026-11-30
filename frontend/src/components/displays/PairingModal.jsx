@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useColleges } from '../../utils/colleges.js';
 import api from '../../services/api.js';
 
-export default function PairingModal({ onClose, onPaired }) {
+export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
   const titleId = useId();
   const { user } = useAuth();
   const { getOptions: getCollegeOptions } = useColleges();
@@ -47,7 +47,7 @@ export default function PairingModal({ onClose, onPaired }) {
 
   const isDepartmentLocked = !isLeadAdmin && departmentOptions.length <= 1;
 
-  const [pairingCode, setPairingCode] = useState('');
+  const [pairingCode, setPairingCode] = useState(() => initialCode);
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [department, setDepartment] = useState(() => departmentOptions[0]?.value || 'Campus-Wide');

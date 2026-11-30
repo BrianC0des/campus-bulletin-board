@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Monitor, Unplug, PlusCircle, Megaphone, Tv } from 'lucide-react';
 import PairingModal from '../components/displays/PairingModal.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
@@ -36,8 +36,20 @@ export default function Displays() {
   const [displayPage, setDisplayPage] = useState(1);
   const { getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [showPairingModal, setShowPairingModal] = useState(false);
+  const [initialPairCode, setInitialPairCode] = useState('');
   const [removeDisplayTarget, setRemoveDisplayTarget] = useState(null);
   const [alertModal, setAlertModal] = useState(null);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    const pairParam = searchParams.get('pair');
+    if (pairParam) {
+      setInitialPairCode(pairParam.trim().toUpperCase());
+      setShowPairingModal(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const fetchDisplays = async ({ silent = false } = {}) => {
     try {
@@ -382,9 +394,14 @@ export default function Displays() {
 
       {showPairingModal && (
         <PairingModal
-          onClose={() => setShowPairingModal(false)}
+          initialCode={initialPairCode}
+          onClose={() => {
+            setShowPairingModal(false);
+            setInitialPairCode('');
+          }}
           onPaired={() => {
             setShowPairingModal(false);
+            setInitialPairCode('');
             fetchDisplays({ silent: true });
           }}
         />
