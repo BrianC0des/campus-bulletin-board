@@ -4,6 +4,7 @@ import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
+import CapabilitiesModal from '../components/users/CapabilitiesModal.jsx';
 import { useColleges } from '../utils/colleges.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
@@ -104,6 +105,14 @@ export default function Users() {
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState('admin');
   const [newCollege, setNewCollege] = useState('');
+  const [newUserPreset, setNewUserPreset] = useState('moderator');
+  const [newUserCaps, setNewUserCaps] = useState({
+    can_submit: true,
+    can_publish: true,
+    can_manage_displays: true,
+    can_manage_users: false,
+    can_manage_facebook: false,
+  });
   const [userError, setUserError] = useState('');
   const [submittingUser, setSubmittingUser] = useState(false);
   const [userSearch, setUserSearch] = useState('');
@@ -125,22 +134,15 @@ export default function Users() {
   const [savingScopes, setSavingScopes] = useState(false);
 
   const [capabilitiesTarget, setCapabilitiesTarget] = useState(null);
-  const [capabilitiesState, setCapabilitiesState] = useState({
-    can_submit: false,
-    can_publish: false,
-    can_manage_displays: false,
-    can_manage_users: false,
-    can_manage_facebook: false,
-  });
   const [capError, setCapError] = useState('');
   const [savingCaps, setSavingCaps] = useState(false);
 
-  const handleSaveCapabilities = async () => {
+  const handleSaveCapabilities = async (newCaps) => {
     if (!capabilitiesTarget) return;
     try {
       setSavingCaps(true);
       setCapError('');
-      await api.patch(`/users/${capabilitiesTarget.id}/capabilities`, capabilitiesState);
+      await api.patch(`/users/${capabilitiesTarget.id}/capabilities`, newCaps);
       await fetchUsers();
       setCapabilitiesTarget(null);
       setAlertModal({
@@ -438,8 +440,10 @@ export default function Users() {
         password: newPassword.trim(),
         role: newRole,
         college: newRole === 'lead_admin' ? 'ALL' : newCollege,
+        scope_code: newRole === 'lead_admin' ? 'ALL' : newCollege,
         allowed_colleges: newRole === 'lead_admin' ? [] : [newCollege],
         department: newRole === 'lead_admin' ? 'Campus-Wide' : newCollege,
+        ...newUserCaps,
       });
       await fetchUsers();
       setNewFirstName('');
@@ -449,6 +453,14 @@ export default function Users() {
       setNewPassword('');
       setNewRole('admin');
       setNewCollege('');
+      setNewUserPreset('moderator');
+      setNewUserCaps({
+        can_submit: true,
+        can_publish: true,
+        can_manage_displays: true,
+        can_manage_users: false,
+        can_manage_facebook: false,
+      });
       setShowAddUser(false);
       setAlertModal({
         title: 'User created',
@@ -942,12 +954,12 @@ export default function Users() {
                     </small>
                   )}
                   {isActive && (
-                    <div style={{ display: 'flex', gap: '3px', flexWrap: 'wrap', marginTop: '4px' }}>
-                      {u.can_submit && <span className="fleet-badge online" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Author & Submit">Submit</span>}
-                      {u.can_publish && <span className="fleet-badge online" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Publish & Moderate">Publish</span>}
-                      {u.can_manage_displays && <span className="fleet-badge standby" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Manage Displays">Screens</span>}
-                      {u.can_manage_users && <span className="fleet-badge standby" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Manage Users">Users</span>}
-                      {u.can_manage_facebook && <span className="fleet-badge standby" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Manage Facebook">FB</span>}
+                    <div className="perm-badge-row">
+                      {u.can_submit && <span className="perm-chip submit" title="Can Author & Submit Content">Submit</span>}
+                      {u.can_publish && <span className="perm-chip publish" title="Can Publish & Moderate Live">Publish</span>}
+                      {u.can_manage_displays && <span className="perm-chip screens" title="Can Manage Displays & Kiosks">Screens</span>}
+                      {u.can_manage_users && <span className="perm-chip users" title="Can Manage Users & Scopes">Users</span>}
+                      {u.can_manage_facebook && <span className="perm-chip fb" title="Can Syndicate to Facebook Meta">FB</span>}
                     </div>
                   )}
                 </span>
@@ -982,13 +994,6 @@ export default function Users() {
                           title="Configure capabilities & permissions"
                           onClick={() => {
                             setCapabilitiesTarget(u);
-                            setCapabilitiesState({
-                              can_submit: Boolean(u.can_submit),
-                              can_publish: Boolean(u.can_publish),
-                              can_manage_displays: Boolean(u.can_manage_displays),
-                              can_manage_users: Boolean(u.can_manage_users),
-                              can_manage_facebook: Boolean(u.can_manage_facebook),
-                            });
                             setCapError('');
                           }}
                         >
@@ -1149,6 +1154,85 @@ export default function Users() {
                   />
                 </label>
               )}
+
+              <div style={{ marginTop: 14 }}>
+                <span className="field-caption" style={{ display: 'block', marginBottom: 6 }}>
+                  INITIAL CAPABILITIES & ARCHETYPE
+                </span>
+                <div className="perm-preset-bar" style={{ marginBottom: 10 }}>
+                  {[
+                    { id: 'author', name: 'Student Author', role: 'admin', caps: { can_submit: true, can_publish: false, can_manage_displays: false, can_manage_users: false, can_manage_facebook: false } },
+                    { id: 'tech', name: 'Hardware Tech', role: 'admin', caps: { can_submit: false, can_publish: false, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
+                    { id: 'moderator', name: 'Unit Moderator', role: 'admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
+                    { id: 'admin', name: 'Campus Admin', role: 'lead_admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true } },
+                  ].map((p) => {
+                    const isSelected = newUserPreset === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`perm-preset-chip ${isSelected ? 'active' : ''}`}
+                        onClick={() => {
+                          setNewUserPreset(p.id);
+                          setNewUserCaps({ ...p.caps });
+                          setNewRole(p.role);
+                        }}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 6 }}>
+                  {[
+                    { key: 'can_submit', label: 'Submit Content' },
+                    { key: 'can_publish', label: 'Publish Live' },
+                    { key: 'can_manage_displays', label: 'Manage Displays' },
+                    { key: 'can_manage_users', label: 'Manage Users' },
+                    { key: 'can_manage_facebook', label: 'Facebook Meta' },
+                  ].map(({ key, label }) => {
+                    const checked = Boolean(newUserCaps[key]);
+                    return (
+                      <div
+                        key={key}
+                        className={`perm-row ${checked ? 'is-active' : ''}`}
+                        style={{ padding: '8px 10px', margin: 0 }}
+                        onClick={() => {
+                          setNewUserPreset('custom');
+                          setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
+                        }}
+                      >
+                        <span style={{ fontSize: 11, fontWeight: 600, color: '#0f172a' }}>{label}</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={checked}
+                          aria-label={`Toggle ${label}`}
+                          className="ios-switch"
+                          style={{ width: 32, height: 18 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewUserPreset('custom');
+                            setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
+                          }}
+                        >
+                          <span
+                            className="ios-switch-thumb"
+                            style={{
+                              width: 14,
+                              height: 14,
+                              top: 2,
+                              left: 2,
+                              transform: checked ? 'translateX(14px)' : 'none',
+                            }}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {userError && (
@@ -1368,76 +1452,16 @@ export default function Users() {
       )}
 
       {capabilitiesTarget && (
-        <div className="user-modal-wash" onClick={() => setCapabilitiesTarget(null)}>
-          <div
-            className="sketch-box confirm-modal"
-            style={{ maxWidth: '520px', width: '92vw' }}
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="eyebrow">ACCESS CONTROL • CAPABILITIES</div>
-            <h3>Permissions: {capabilitiesTarget.full_name || capabilitiesTarget.email}</h3>
-            <p style={{ margin: '0 0 16px', fontSize: '11px', color: '#64748b' }}>
-              Configure granular system capabilities for this institutional account.
-            </p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '18px' }}>
-              {[
-                { key: 'can_submit', label: 'Author & Submit Content', desc: 'Can design and submit announcements to moderation queue' },
-                { key: 'can_publish', label: 'Publish & Moderate Live', desc: 'Can approve and broadcast slides directly to screens' },
-                { key: 'can_manage_displays', label: 'Manage Displays & Kiosks', desc: 'Can pair, rename, and assign physical TV hardware' },
-                { key: 'can_manage_users', label: 'Manage Users & Onboarding', desc: 'Can approve accounts and grant/revoke capabilities' },
-                { key: 'can_manage_facebook', label: 'Facebook Meta Syndication', desc: 'Can link and broadcast to institutional Meta Page' },
-              ].map(({ key, label, desc }) => (
-                <label
-                  key={key}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                    padding: '8px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid #cfccc2',
-                    background: capabilitiesState[key] ? 'rgba(226, 248, 75, 0.15)' : '#ffffff',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={Boolean(capabilitiesState[key])}
-                    onChange={(e) => setCapabilitiesState((prev) => ({ ...prev, [key]: e.target.checked }))}
-                    style={{ marginTop: '2px' }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>{label}</div>
-                    <div style={{ fontSize: '10px', color: '#64748b' }}>{desc}</div>
-                  </div>
-                </label>
-              ))}
-            </div>
-
-            {capError && (
-              <div className="pairing-error" role="alert" style={{ marginBottom: '14px' }}>
-                {capError}
-              </div>
-            )}
-
-            <div className="confirm-actions">
-              <button type="button" className="wire-button" onClick={() => setCapabilitiesTarget(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="wire-button dark"
-                disabled={savingCaps}
-                onClick={handleSaveCapabilities}
-              >
-                {savingCaps ? 'Saving...' : 'Save Permissions'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CapabilitiesModal
+          user={capabilitiesTarget}
+          onClose={() => {
+            setCapabilitiesTarget(null);
+            setCapError('');
+          }}
+          onSave={handleSaveCapabilities}
+          saving={savingCaps}
+          error={capError}
+        />
       )}
 
       <ConfirmModal
