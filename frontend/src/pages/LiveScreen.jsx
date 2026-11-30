@@ -103,11 +103,24 @@ export default function LiveScreen() {
     [applyContent]
   );
 
+  const getValidStoredCode = () => {
+    const storedCode = localStorage.getItem('live_pairing_code');
+    const expiresAt = Number(localStorage.getItem('live_pairing_expires_at') || 0);
+    if (!storedCode || (expiresAt && Date.now() >= expiresAt)) {
+      localStorage.removeItem('live_pairing_code');
+      localStorage.removeItem('live_pairing_expires_at');
+      return null;
+    }
+    return storedCode;
+  };
+
   const requestNewPairingCode = useCallback(async () => {
     try {
       const fresh = await api.post('/pairing/code');
       if (fresh?.pairingCode) {
+        const ttlSeconds = fresh.expiresInSeconds || 600;
         localStorage.setItem('live_pairing_code', fresh.pairingCode);
+        localStorage.setItem('live_pairing_expires_at', String(Date.now() + (ttlSeconds - 10) * 1000));
         setPairingCode(fresh.pairingCode);
         setConnectionError(false);
         return fresh.pairingCode;
@@ -123,7 +136,7 @@ export default function LiveScreen() {
       try {
         const data = await api.get(`/pairing/status?code=${encodeURIComponent(code)}`);
         setConnectionError(false);
-        if (data?.found === false) {
+        if (data?.found === false || data?.expired === true) {
           pairedRef.current = false;
           displayIdRef.current = null;
           slidesRef.current = [];
@@ -131,6 +144,7 @@ export default function LiveScreen() {
           setSlides([]);
           setOverrideActive(false);
           localStorage.removeItem('live_pairing_code');
+          localStorage.removeItem('live_pairing_expires_at');
           await requestNewPairingCode();
           return;
         }
@@ -160,35 +174,28 @@ export default function LiveScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    let code = localStorage.getItem('live_pairing_code');
 
     const initCode = async () => {
+      let code = getValidStoredCode();
       if (!code) {
-        try {
-          const data = await api.post('/pairing/code');
-          if (data?.pairingCode) {
-            code = data.pairingCode;
-            localStorage.setItem('live_pairing_code', code);
-            setConnectionError(false);
-          }
-        } catch {
-          setConnectionError(true);
-          code = 'OFFLINE';
-        }
+        code = await requestNewPairingCode();
       }
       if (cancelled) return;
-      setPairingCode(code);
-      if (code && code !== 'OFFLINE') await checkPairingStatus(code);
+      if (code) {
+        setPairingCode(code);
+        await checkPairingStatus(code);
+      } else {
+        setPairingCode('OFFLINE');
+      }
     };
     initCode();
 
     const pairPoll = setInterval(() => {
-      const storedCode = localStorage.getItem('live_pairing_code');
+      const storedCode = getValidStoredCode();
       if (storedCode) {
         checkPairingStatus(storedCode);
       } else {
-        code = null;
-        initCode();
+        requestNewPairingCode();
       }
     }, PAIRING_POLL_MS);
 
@@ -257,7 +264,26 @@ export default function LiveScreen() {
             <div className="pairing-expiry">
               {connectionError
                 ? 'Cannot reach PASKIL server — retrying automatically...'
-                : 'Code bound exclusively to this physical screen. Refreshes on network change.'}
+                : 'Pairing codes expire after 10 minutes. Automatically refreshes.'}
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={requestNewPairingCode}
+                style={{
+                  marginTop: '12px',
+                  cursor: 'pointer',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  color: '#fff',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  borderRadius: '6px',
+                  padding: '6px 14px',
+                  fontSize: '12px',
+                  fontFamily: 'inherit',
+                }}
+              >
+                Generate new pairing code ↻
+              </button>
             </div>
             <div className="waiting-line">{currentTime} • WAITING FOR REGISTRATION CONFIRMATION...</div>
           </div>

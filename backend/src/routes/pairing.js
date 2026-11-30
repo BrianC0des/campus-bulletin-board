@@ -38,16 +38,33 @@ router.get('/status', async (req, res, next) => {
   try {
     const { code } = req.query;
     if (!code) return res.status(400).json({ error: 'code is required' });
+    const cleanCode = String(code).trim().toUpperCase();
     const result = await query(
-      'SELECT id, name, location, is_paired FROM displays WHERE pairing_code = $1',
-      [code]
+      `SELECT id, name, location, is_paired, created_at,
+              (created_at > NOW() - INTERVAL '10 minutes') AS is_valid
+       FROM displays WHERE pairing_code = $1`,
+      [cleanCode]
     );
     if (result.rows.length === 0) return res.json({ found: false, isPaired: false });
     const display = result.rows[0];
+
+    // If an unpaired code has expired (>10 minutes), purge it and inform the screen
+    if (!display.is_paired && !display.is_valid) {
+      await query('DELETE FROM displays WHERE id = $1 AND is_paired = FALSE', [display.id]);
+      return res.json({ found: false, expired: true, isPaired: false });
+    }
+
     if (display.is_paired) {
       await query('UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1', [display.id]);
     }
-    res.json({ found: true, isPaired: display.is_paired, displayId: display.id, name: display.name, displayName: display.name });
+    res.json({
+      found: true,
+      isPaired: display.is_paired,
+      displayId: display.id,
+      name: display.name,
+      displayName: display.name,
+      createdAt: display.created_at,
+    });
   } catch (err) {
     next(err);
   }

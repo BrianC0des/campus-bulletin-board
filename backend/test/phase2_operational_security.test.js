@@ -27,6 +27,15 @@ async function runSecurityAudit() {
     // 1. Login Enumeration & Constant-time Defenses Test
     console.log('[Audit 1] Testing login enumeration defenses (status masking on bad password + unknown user)...');
     
+    // Ensure an isolated pending user exists for testing
+    const pendingTestEmail = 'applicant.test@wmsu.edu.ph';
+    const testHash = await bcrypt.hash('admin123', 10);
+    await query(`
+      INSERT INTO users (email, password_hash, full_name, scope_code, status, can_submit)
+      VALUES ($1, $2, 'Pending Test Applicant', 'CCS', 'pending', true)
+      ON CONFLICT (email) DO UPDATE SET status = 'pending', password_hash = $2
+    `, [pendingTestEmail, testHash]);
+
     // 1a. Unknown email: must return 401
     const unknownUserRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -39,7 +48,7 @@ async function runSecurityAudit() {
     const badPassPendingRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'applicant@wmsu.edu.ph', password: 'wrongPassword999' })
+      body: JSON.stringify({ email: pendingTestEmail, password: 'wrongPassword999' })
     });
     assert.equal(badPassPendingRes.status, 401, 'Bad password on pending account must return 401');
     const badPassData = await badPassPendingRes.json();
@@ -49,9 +58,10 @@ async function runSecurityAudit() {
     const goodPassPendingRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'applicant@wmsu.edu.ph', password: 'admin123' })
+      body: JSON.stringify({ email: pendingTestEmail, password: 'admin123' })
     });
     assert.equal(goodPassPendingRes.status, 403, 'Correct password on pending account informs user of pending status');
+    await query('DELETE FROM users WHERE email = $1', [pendingTestEmail]);
     console.log('✓ Audit 1 Passed: Login enumeration leak plugged & constant-time hash executed.');
 
     // 2. Self-escalation prevention on capabilities
