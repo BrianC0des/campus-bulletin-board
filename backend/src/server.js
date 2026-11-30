@@ -12,6 +12,7 @@ import userRoutes from './routes/users.js';
 import collegeRoutes from './routes/colleges.js';
 import { errorHandler } from './middleware/errors.js';
 import { assertAuthConfig } from './middleware/auth.js';
+import { devMailbox, clearDevMailbox } from './services/emailService.js';
 
 dotenv.config();
 assertAuthConfig();
@@ -25,6 +26,7 @@ const PORT = process.env.PORT || 5000;
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 // 10mb: base64-encoded poster PNGs would otherwise hit 413
 app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // serve uploaded images as static files
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -32,6 +34,16 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 // health check endpoint
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', serverTime: new Date().toISOString() });
+});
+
+// dev mailbox endpoints for live testing
+app.get('/api/dev/mailbox', (req, res) => {
+  res.json({ emails: devMailbox });
+});
+
+app.delete('/api/dev/mailbox', (req, res) => {
+  clearDevMailbox();
+  res.json({ success: true, message: 'Dev mailbox cleared' });
 });
 
 // api routes

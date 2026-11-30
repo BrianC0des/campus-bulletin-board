@@ -3405,4 +3405,241 @@ h1, h2, h3, .page-heading h2, .modal-head h2, .summary > strong {
   border: 1px solid #bfdbfe;
 }
 
+/* ==========================================================================
+   DEV MAILBOX SIMULATOR DRAWER (PHASE 3B)
+   ========================================================================== */
+
+.dev-mailbox-trigger {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 990;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--ink, #101827);
+  color: #ffffff;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(16, 24, 39, 0.25);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.dev-mailbox-trigger:hover {
+  transform: translateY(-2px);
+  background: #1e293b;
+}
+
+.dev-mailbox-counter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--lime, #c9f23a);
+  color: #101827;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.dev-mailbox-wash {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 24, 39, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 1200;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dev-mailbox-drawer {
+  width: min(480px, 100vw);
+  height: 100vh;
+  background: #ffffff;
+  box-shadow: -8px 0 32px rgba(16, 24, 39, 0.25);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  animation: slideDrawer 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideDrawer {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.dev-mailbox-header {
+  background: #101827;
+  color: #ffffff;
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 2px solid var(--lime, #c9f23a);
+}
+
+.dev-mailbox-header h3 {
+  margin: 4px 0 2px;
+  font-size: 16px;
+  color: #ffffff;
+}
+
+.dev-mailbox-header p {
+  margin: 0;
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.dev-mailbox-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  background: #f8fafc;
+}
+
+.dev-mailbox-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: #64748b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dev-mailbox-empty strong {
+  color: #0f172a;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.dev-mailbox-empty p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 320px;
+}
+
+.dev-mail-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.dev-mail-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.dev-mail-to {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.dev-mail-subject {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+  margin-bottom: 12px;
+}
+
+.dev-mail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dev-mail-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.dev-mail-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dev-mail-btn.approve {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.dev-mail-btn.reject {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.dev-mail-btn.outline {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+.dev-mail-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dev-mail-result.approved {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.dev-mail-result.rejected {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.dev-mail-result.error {
+  background: #fff7ed;
+  color: #9a3412;
+  border: 1px solid #fed7aa;
+}
+
+.dev-mail-preview-pane {
+  margin-top: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  height: 320px;
+  overflow: hidden;
+}
+
+.dev-mail-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #ffffff;
+}
+
+
 

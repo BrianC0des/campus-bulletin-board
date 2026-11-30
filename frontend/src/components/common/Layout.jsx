@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx';
 import PaskilLogo from './PaskilLogo.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
+import DevMailboxDrawer from './DevMailboxDrawer.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -118,6 +119,8 @@ export default function Layout() {
           logout();
         }}
       />
+
+      <DevMailboxDrawer />
     </div>
   );
 }

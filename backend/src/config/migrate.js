@@ -21,7 +21,8 @@ export async function runMigration() {
     { file: '005_units_to_org_units.sql', name: 'Phase 3: Move Units to org_units' },
     { file: '006_pairing_grace_window.sql', name: 'Phase 3: Display Pairing Grace Window' },
     { file: '007_drop_created_by.sql', name: 'Phase 3: Drop Redundant created_by Column' },
-    { file: '008_pairing_code_prev2.sql', name: 'Phase 3: Extend Pairing Grace Window to 3 Minutes' }
+    { file: '008_pairing_code_prev2.sql', name: 'Phase 3: Extend Pairing Grace Window to 3 Minutes' },
+    { file: '009_action_tokens.sql', name: 'Phase 3b: Faculty Adviser 1-Click Action Tokens' }
   ];
 
   const client = await pool.connect();
@@ -138,6 +139,13 @@ export async function runMigration() {
     console.log(`  Assertion 8b (announcements.author_id references): ${authorRefTable} (expected: users)`);
     if (authorRefTable !== 'users') {
       throw new Error(`Assertion failed: announcements_author_id_fkey points to ${authorRefTable}, expected 'users'`);
+    }
+
+    // Assertion 9: Verify action_tokens table exists for Phase 3b
+    const tokenRes = await client.query("SELECT to_regclass('public.action_tokens') IS NOT NULL AS exists");
+    console.log(`  Assertion 9 (action_tokens table exists): ${tokenRes.rows[0].exists}`);
+    if (!tokenRes.rows[0].exists) {
+      throw new Error('Assertion failed: action_tokens table was not created');
     }
 
     console.log('✨ All migration assertions passed successfully!');

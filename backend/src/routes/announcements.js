@@ -17,6 +17,40 @@ import {
   verifyAndSaveFacebookConfig,
   disconnectFacebookConfig,
 } from '../services/facebookService.js';
+import { createActionToken, validateActionToken, consumeActionToken } from '../services/tokenService.js';
+import { sendAdviserActionEmail, devMailbox, clearDevMailbox } from '../services/emailService.js';
+
+function renderActionStatusHtml({ success, title, message }) {
+  const accentColor = success ? '#16a34a' : '#dc2626';
+  return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${title} • Paskil</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f4f1e8; margin: 0; padding: 24px; color: #101827; }
+    .card { max-width: 500px; margin: 60px auto; background: #ffffff; border-radius: 14px; border: 1px solid #d4d1c7; padding: 32px 28px; box-shadow: 0 12px 40px rgba(0,0,0,0.08); text-align: center; }
+    .badge { display: inline-block; width: 48px; height: 48px; border-radius: 50%; background: ${accentColor}; color: #ffffff; line-height: 48px; font-size: 24px; margin-bottom: 16px; }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
+    h2 { margin: 0 0 12px; font-size: 20px; color: #0f172a; }
+    p { font-size: 13px; line-height: 1.5; color: #64748b; margin: 0 0 24px; }
+    .btn { display: inline-block; padding: 10px 24px; background: #101827; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${success ? '✓' : '✕'}</div>
+    <div class="eyebrow">PASKIL • DIGITAL SIGNAGE NETWORK</div>
+    <h2>${title}</h2>
+    <p>${message}</p>
+    <a href="/" class="btn">Return to Control Room</a>
+  </div>
+</body>
+</html>
+  `.trim();
+}
 
 const router = express.Router();
 
@@ -412,6 +446,176 @@ router.get('/', requireAuth, async (req, res, next) => {
   }
 });
 
+// GET /api/announcements/action - Bot-safe faculty adviser token endorsement preview
+router.get('/action', async (req, res, next) => {
+  try {
+    const { token } = req.query;
+    if (!token) {
+      return res.status(400).send(renderActionStatusHtml({
+        success: false,
+        title: 'Action Token Missing',
+        message: 'No action token was provided in the link. Please use the complete link from your faculty endorsement email.',
+      }));
+    }
+
+    const check = await validateActionToken(token);
+    if (!check.valid) {
+      if (req.headers.accept?.includes('application/json') || req.query.format === 'json') {
+        return res.status(400).json({ error: check.error });
+      }
+      return res.status(400).send(renderActionStatusHtml({
+        success: false,
+        title: 'Action Token Invalid',
+        message: check.error || 'The link is invalid or has expired.',
+      }));
+    }
+
+    const { record } = check;
+    const isApprove = record.action === 'approve';
+
+    if (req.headers.accept?.includes('application/json') || req.query.format === 'json') {
+      return res.json({ valid: true, action: record.action, record });
+    }
+
+    // Render bot-safe confirmation screen
+    res.send(`
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${isApprove ? 'Confirm Approval' : 'Confirm Rejection'} • Paskil</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f4f1e8; margin: 0; padding: 24px; color: #101827; }
+    .card { max-width: 540px; margin: 40px auto; background: #ffffff; border-radius: 14px; border: 1px solid #d4d1c7; padding: 28px; box-shadow: 0 12px 40px rgba(0,0,0,0.08); }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
+    h2 { margin: 0 0 12px; font-size: 22px; color: #0f172a; }
+    .notice-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin: 18px 0; }
+    .btn { display: inline-block; width: 100%; padding: 14px; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; text-align: center; box-sizing: border-box; }
+    .btn-approve { background: #16a34a; color: #ffffff; }
+    .btn-reject { background: #dc2626; color: #ffffff; }
+    .note { font-size: 12px; color: #64748b; margin-top: 14px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="eyebrow">FACULTY ADVISER ENDORSEMENT</div>
+    <h2>${isApprove ? 'Approve Notice & Broadcast Live' : 'Reject Notice'}</h2>
+    <p style="font-size: 13px; color: #64748b; margin: 0 0 16px;">
+      You are reviewing this student announcement as the designated Faculty Adviser for <strong>${record.organization_name || 'Student Organization'}</strong>.
+    </p>
+
+    <div class="notice-box">
+      <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">${record.announcement_title}</div>
+      <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Submitted by: ${record.author_name} • Scope: ${record.target_scope || 'Campus-Wide'}</div>
+      ${record.announcement_body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 8px; line-height: 1.4;">${record.announcement_body}</p>` : ''}
+      ${record.image_url ? `<img src="${record.image_url}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+    </div>
+
+    <form method="POST" action="/api/announcements/action">
+      <input type="hidden" name="token" value="${token}">
+      <button type="submit" class="btn ${isApprove ? 'btn-approve' : 'btn-reject'}">
+        ${isApprove ? 'Confirm & Broadcast to Screens' : 'Confirm Rejection'}
+      </button>
+    </form>
+    <div class="note">This single-use action cannot be undone once confirmed.</div>
+  </div>
+</body>
+</html>
+    `);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/announcements/action - Consume token and execute state transition
+router.post('/action', async (req, res, next) => {
+  try {
+    const rawToken = req.body?.token || req.query?.token;
+    if (!rawToken) {
+      return res.status(400).json({ error: 'Action token is required' });
+    }
+
+    const check = await consumeActionToken(rawToken);
+    if (!check.valid) {
+      if (req.headers.accept?.includes('application/json') || req.body?.format === 'json') {
+        return res.status(400).json({ error: check.error });
+      }
+      return res.status(400).send(renderActionStatusHtml({
+        success: false,
+        title: 'Action Failed',
+        message: check.error,
+      }));
+    }
+
+    const { record } = check;
+    const isApprove = record.action === 'approve';
+
+    // Resolve adviser user UUID for 3NF foreign key integrity
+    let adviserId = record.adviser_id;
+    if (!adviserId && record.adviser_email) {
+      const uRes = await query('SELECT id FROM users WHERE email = $1', [record.adviser_email.toLowerCase().trim()]);
+      if (uRes.rows.length > 0) adviserId = uRes.rows[0].id;
+    }
+
+    if (isApprove) {
+      await query(
+        `UPDATE announcements
+         SET display_status = 'approved',
+             endorsed_by = $1,
+             endorsed_at = CURRENT_TIMESTAMP,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2`,
+        [adviserId, record.announcement_id]
+      );
+
+      await query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, 'announcement_approved_by_email', 'announcement', $2, $3, $4)`,
+        [adviserId, record.announcement_id, JSON.stringify({ adviser_email: record.adviser_email }), req.ip]
+      );
+    } else {
+      await query(
+        `UPDATE announcements
+         SET display_status = 'rejected',
+             rejection_reason = 'Notice rejected by faculty adviser via email endorsement',
+             endorsed_by = $1,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2`,
+        [adviserId, record.announcement_id]
+      );
+
+      await query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, 'announcement_rejected_by_email', 'announcement', $2, $3, $4)`,
+        [adviserId, record.announcement_id, JSON.stringify({ adviser_email: record.adviser_email }), req.ip]
+      );
+    }
+
+    if (req.headers.accept?.includes('application/json') || req.body?.format === 'json') {
+      return res.json({
+        success: true,
+        action: record.action,
+        announcement_id: record.announcement_id,
+        adviser_email: record.adviser_email,
+        message: isApprove
+          ? 'Announcement has been endorsed and approved for screen broadcast.'
+          : 'Announcement has been rejected.',
+      });
+    }
+
+    res.send(renderActionStatusHtml({
+      success: true,
+      title: isApprove ? 'Notice Approved & Broadcast Live' : 'Notice Rejected',
+      message: isApprove
+        ? `"${record.announcement_title}" has been endorsed by ${record.adviser_email} and scheduled for display.`
+        : `"${record.announcement_title}" has been rejected.`,
+    }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/announcements/:id - Get single announcement
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
@@ -510,6 +714,42 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
       displayIds,
       req.user.id
     );
+
+    // Phase 3b: If this is an unmoderated student org notice, dispatch 1-click action tokens to faculty adviser
+    if (resolvedOrgId && announcement.display_status === 'pending') {
+      try {
+        const orgRes = await query(
+          'SELECT name, adviser_email, adviser_name, adviser_id FROM student_organizations WHERE id = $1',
+          [resolvedOrgId]
+        );
+        const org = orgRes.rows[0];
+        if (org && org.adviser_email) {
+          const { rawToken: approveToken } = await createActionToken({
+            announcementId: announcement.id,
+            action: 'approve',
+            adviserEmail: org.adviser_email,
+            adviserId: org.adviser_id,
+          });
+          const { rawToken: rejectToken } = await createActionToken({
+            announcementId: announcement.id,
+            action: 'reject',
+            adviserEmail: org.adviser_email,
+            adviserId: org.adviser_id,
+          });
+          await sendAdviserActionEmail({
+            announcement,
+            organization: org,
+            author: req.user,
+            adviserEmail: org.adviser_email,
+            approveToken,
+            rejectToken,
+            baseUrl: `${req.protocol}://${req.get('host')}`,
+          });
+        }
+      } catch (emailErr) {
+        console.error('Failed to dispatch faculty adviser email:', emailErr);
+      }
+    }
 
     res.status(201).json({ success: true, announcement });
   } catch (err) {
