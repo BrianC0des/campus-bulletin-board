@@ -62,9 +62,19 @@ async function testRealServerBoot() {
     console.log(`✓ GET /api/colleges responded with 200 OK (${data.colleges.length} colleges returned).`);
     console.log('=== REAL SERVER SUBPROCESS BOOT TEST PASSED ===');
   } finally {
-    child.kill('SIGTERM');
-    await new Promise((r) => setTimeout(r, 500));
-    if (!child.killed) child.kill('SIGKILL');
+    if (child.exitCode === null && !child.killed) {
+      child.kill('SIGTERM');
+      await new Promise((resolve) => {
+        const timeout = setTimeout(() => {
+          try { child.kill('SIGKILL'); } catch {}
+          resolve();
+        }, 2000);
+        child.on('exit', () => {
+          clearTimeout(timeout);
+          resolve();
+        });
+      });
+    }
   }
 }
 

@@ -8,7 +8,11 @@ async function seedCleanAccounts() {
   try {
     await client.query('BEGIN');
 
-    const passwordHash = await bcrypt.hash('admin123', 10);
+    const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || 'admin123';
+    if (process.env.NODE_ENV === 'production' && !process.env.SEED_DEFAULT_PASSWORD) {
+      throw new Error('SEED_DEFAULT_PASSWORD environment variable must be explicitly defined in production.');
+    }
+    const passwordHash = await bcrypt.hash(defaultPassword, 10);
 
     const accounts = [
       {
