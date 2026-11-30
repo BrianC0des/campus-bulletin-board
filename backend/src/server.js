@@ -10,6 +10,7 @@ import displayRoutes from './routes/displays.js';
 import pairingRoutes from './routes/pairing.js';
 import userRoutes from './routes/users.js';
 import collegeRoutes from './routes/colleges.js';
+import organizationRoutes from './routes/organizations.js';
 import { errorHandler } from './middleware/errors.js';
 import { assertAuthConfig } from './middleware/auth.js';
 import { devMailbox, clearDevMailbox } from './services/emailService.js';
@@ -53,6 +54,7 @@ app.use('/api/displays', displayRoutes);
 app.use('/api/pairing', pairingRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/colleges', collegeRoutes);
+app.use('/api/organizations', organizationRoutes);
 
 app.use(errorHandler);
 

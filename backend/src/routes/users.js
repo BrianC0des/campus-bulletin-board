@@ -11,6 +11,11 @@ const USER_COLUMNS = `
   u.email, 
   u.full_name, 
   u.scope_code, 
+  u.organization_id,
+  so.name AS organization_name,
+  so.code AS organization_code,
+  so.adviser_name,
+  so.adviser_email,
   u.can_submit, 
   u.can_publish, 
   u.can_manage_displays, 
@@ -32,6 +37,11 @@ function formatUserRow(row) {
     email: row.email,
     full_name: row.full_name,
     scope_code: row.scope_code,
+    organization_id: row.organization_id || null,
+    organization_name: row.organization_name || null,
+    organization_code: row.organization_code || null,
+    adviser_name: row.adviser_name || null,
+    adviser_email: row.adviser_email || null,
     can_submit: Boolean(row.can_submit),
     can_publish: Boolean(row.can_publish),
     can_manage_displays: Boolean(row.can_manage_displays),
@@ -105,6 +115,7 @@ router.get('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
       SELECT ${USER_COLUMNS}
       FROM users u
       LEFT JOIN org_units o ON u.scope_code = o.code
+      LEFT JOIN student_organizations so ON u.organization_id = so.id
     `;
     const params = [];
 
@@ -134,6 +145,11 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
       full_name,
       scope_code,
       college,
+      organization_id,
+      org_name,
+      org_code,
+      adviser_name,
+      adviser_email,
       can_submit,
       can_publish,
       can_manage_displays,
@@ -182,25 +198,49 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(String(password).trim(), 10);
 
+    // Resolve or upsert student organization & faculty adviser
+    let resolvedOrgId = organization_id || null;
+    if (adviser_email && (org_name || org_code)) {
+      const cleanOrgCode = String(org_code || org_name.slice(0, 8)).trim().toUpperCase();
+      const cleanOrgName = String(org_name || org_code).trim();
+      const cleanAdvEmail = String(adviser_email).trim().toLowerCase();
+      const cleanAdvName = adviser_name ? String(adviser_name).trim() : 'Faculty Adviser';
+
+      const upsertOrg = await query(
+        `INSERT INTO student_organizations (code, name, scope_code, adviser_name, adviser_email)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (code) DO UPDATE SET
+           name = EXCLUDED.name,
+           scope_code = EXCLUDED.scope_code,
+           adviser_name = EXCLUDED.adviser_name,
+           adviser_email = EXCLUDED.adviser_email
+         RETURNING id`,
+        [cleanOrgCode, cleanOrgName, targetScope, cleanAdvName, cleanAdvEmail]
+      );
+      resolvedOrgId = upsertOrg.rows[0].id;
+    }
+
     const result = await query(
       `INSERT INTO users (
          email, 
          password_hash, 
          full_name, 
          scope_code, 
+         organization_id,
          can_submit, 
          can_publish, 
          can_manage_displays, 
          can_manage_users, 
          can_manage_facebook, 
          status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING id`,
       [
         cleanEmail,
         passwordHash,
         cleanName,
         targetScope,
+        resolvedOrgId,
         can_submit !== undefined ? Boolean(can_submit) : true,
         Boolean(can_publish),
         Boolean(can_manage_displays),
@@ -211,7 +251,7 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
     );
 
     const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
       [result.rows[0].id]
     );
 
@@ -291,7 +331,7 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
     );
 
     const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
       [id]
     );
 
@@ -352,7 +392,7 @@ async function setUserStatus(req, res, next, override = {}) {
     );
 
     const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
       [id]
     );
 
@@ -400,7 +440,7 @@ router.patch('/:id/scopes', requireAuth, requireCanManageUsers, async (req, res,
     );
 
     const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code WHERE u.id = $1`,
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
       [id]
     );
 

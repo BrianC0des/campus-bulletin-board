@@ -3641,5 +3641,82 @@ h1, h2, h3, .page-heading h2, .modal-head h2, .summary > strong {
   background: #ffffff;
 }
 
+/* ==========================================================================
+   GUIDED ADD USER WIZARD & ADVISER SECTION (FLOW & COMPACT HEIGHT)
+   ========================================================================== */
+
+.wizard-modal-steps {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 16px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 10px;
+}
+
+.wizard-modal-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.wizard-modal-step-btn.active {
+  color: var(--ink, #0f172a);
+  background: #f1f5f9;
+}
+
+.wizard-modal-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.wizard-modal-step-btn.active .wizard-modal-step-badge {
+  background: var(--ink, #0f172a);
+  color: #ffffff;
+}
+
+.adviser-card {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 12px 0;
+}
+
+.adviser-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.adviser-card-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #166534;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+
 
 
