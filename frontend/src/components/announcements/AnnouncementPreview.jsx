@@ -1,5 +1,6 @@
 import React from 'react';
 import TemplateRenderer, { ScaledStage } from './templates/TemplateRenderer.jsx';
+import { SlideControls, usePreviewSlides } from './templates/ImageSlideshow.jsx';
 
 export default function AnnouncementPreview({
   announcement,
@@ -16,6 +17,7 @@ export default function AnnouncementPreview({
     body: body || '',
     image_urls: activeImages,
   };
+  const { imageIndex, controls } = usePreviewSlides(resolved);
 
   return (
     <div>
@@ -44,9 +46,12 @@ export default function AnnouncementPreview({
             orientation="landscape"
             displayName="PREVIEW"
             itemLabel="01 / 01"
+            imageIndex={imageIndex}
           />
         </ScaledStage>
       </div>
+
+      <SlideControls {...controls} />
 
       <div className="preview-bottom">
         <button type="button" className="wire-button" onClick={onClose}>

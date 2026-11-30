@@ -32,7 +32,11 @@ async function loadScopedDisplay(req, res) {
   return result.rows[0];
 }
 
-// GET /api/displays - List all registered campus displays
+// Hardware policy (Fix 17.9): any signed-in author may SEE the paired displays inside their unit scope (needed to
+// choose where a notice airs), but pairing, reconfiguring or removing a screen requires can_manage_displays and
+// the display must sit inside the user's scope. Pairing codes are only revealed to display managers.
+
+// GET /api/displays - List paired campus displays visible to the user's scope
 router.get('/', requireAdmin, async (req, res, next) => {
   try {
     const allowed = scopeSqlValues(req.user);
@@ -53,7 +57,10 @@ router.get('/', requireAdmin, async (req, res, next) => {
        FROM displays WHERE is_paired = TRUE${scope} ORDER BY created_at DESC`,
       params
     );
-    res.json({ displays: result.rows });
+    const displays = req.user.can_manage_displays
+      ? result.rows
+      : result.rows.map(({ pairing_code, ...safe }) => safe);
+    res.json({ displays });
   } catch (err) {
     next(err);
   }

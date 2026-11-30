@@ -2416,15 +2416,9 @@ body {
 }
 
 .live-preview-pane {
-  position: sticky !important;
-  top: var(--space-4) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: var(--space-3) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 12px !important;
-  background: var(--white) !important;
-  padding: var(--space-4) !important;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .scheduler-panel {

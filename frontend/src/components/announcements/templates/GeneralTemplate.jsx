@@ -1,7 +1,8 @@
 import React from 'react';
-import { TemplateFrame, PhotoGrid, getImages, bigTitle, bodyText } from './SharedTemplates.jsx';
+import { TemplateFrame, getImages, bigTitle, bodyText } from './SharedTemplates.jsx';
+import ImageSlideshow from './ImageSlideshow.jsx';
 
-export default function GeneralTemplate({ announcement = {}, orientation = 'landscape', ...frame }) {
+export default function GeneralTemplate({ announcement = {}, orientation = 'landscape', slideDurationSeconds, imageIndex, ...frame }) {
   const images = getImages(announcement);
   const portrait = orientation === 'portrait';
   const theme = announcement?.template_data?.theme;
@@ -48,7 +49,14 @@ export default function GeneralTemplate({ announcement = {}, orientation = 'land
         </div>
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex' }}>
           {images.length > 0 ? (
-            <PhotoGrid images={images} alt={announcement.title || 'Announcement'} />
+            <ImageSlideshow
+              images={images}
+              alt={announcement.title || 'Announcement'}
+              slideSeconds={slideDurationSeconds ?? announcement.playback_duration}
+              imageIndex={imageIndex}
+              fit={images.length > 1 ? 'contain' : 'cover'}
+              framed
+            />
           ) : (
             <div
               className="bulletin-image"

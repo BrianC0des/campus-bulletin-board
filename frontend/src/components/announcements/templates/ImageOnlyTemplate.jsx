@@ -1,16 +1,21 @@
 import React from 'react';
-import { PhotoGrid, getImages, resolveSrc } from './SharedTemplates.jsx';
+import { getImages } from './SharedTemplates.jsx';
+import ImageSlideshow from './ImageSlideshow.jsx';
 
 /**
  * Full-bleed poster / image-only template (FIX 5.3).
- * Renders uploaded poster(s) edge-to-edge with zero intrusive overlays or watermarks.
+ * Renders posters edge-to-edge, one at a time; the only overlay is the slide indicator.
  */
-export default function ImageOnlyTemplate({ announcement = {}, orientation = 'landscape' }) {
+export default function ImageOnlyTemplate({
+  announcement = {},
+  orientation = 'landscape',
+  slideDurationSeconds,
+  imageIndex,
+}) {
   const images = getImages(announcement);
   const theme = announcement?.template_data?.theme;
-  const firstSrc = images[0] ? resolveSrc(images[0]) : '';
-  const bg = theme?.bg_color || '#101827';
-  const accent = theme?.accent_color || 'var(--lime, #c9f23a)';
+  const bg = theme?.bg_color || 'var(--ink)';
+  const accent = theme?.accent_color || 'var(--lime)';
 
   return (
     <div
@@ -36,8 +41,8 @@ export default function ImageOnlyTemplate({ announcement = {}, orientation = 'la
             alignItems: 'center',
             justifyContent: 'center',
             gap: 18,
-            background: theme?.bg_color || 'linear-gradient(135deg, #101827 0%, #1c2738 100%)',
-            color: theme?.text_color || '#fff',
+            background: bg,
+            color: theme?.text_color || 'var(--white)',
             padding: 80,
             textAlign: 'center',
           }}
@@ -47,7 +52,7 @@ export default function ImageOnlyTemplate({ announcement = {}, orientation = 'la
               padding: '8px 20px',
               borderRadius: 999,
               background: accent,
-              color: '#101827',
+              color: 'var(--ink)',
               fontSize: 20,
               fontWeight: 800,
               letterSpacing: '0.1em',
@@ -62,38 +67,13 @@ export default function ImageOnlyTemplate({ announcement = {}, orientation = 'la
             Your uploaded image fills the display screen cleanly edge-to-edge.
           </div>
         </div>
-      ) : images.length === 1 ? (
-        <>
-          <img
-            src={firstSrc}
-            alt=""
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              filter: 'blur(36px) brightness(0.45)',
-              transform: 'scale(1.12)',
-            }}
-          />
-          <img
-            src={firstSrc}
-            alt={announcement.title || 'Graphic poster'}
-            style={{
-              position: 'relative',
-              zIndex: 1,
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-            }}
-          />
-        </>
       ) : (
-        <div style={{ width: '100%', height: '100%', padding: 24, display: 'flex' }}>
-          <PhotoGrid images={images} alt={announcement.title || 'Graphic poster'} />
-        </div>
+        <ImageSlideshow
+          images={images}
+          alt={announcement.title || 'Graphic poster'}
+          slideSeconds={slideDurationSeconds ?? announcement.playback_duration}
+          imageIndex={imageIndex}
+        />
       )}
     </div>
   );

@@ -1,0 +1,82 @@
+.publish-requests {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.publish-requests ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+
+.publish-request-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.publish-request-row:first-child {
+  border-top: 0;
+}
+
+.publish-request-main {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.publish-request-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.publish-request-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.publish-request-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.publish-request-status.is-approved,
+.publish-request-status.is-pending {
+  color: var(--ink);
+}
+
+.publish-request-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.cross-unit-field {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 8px;
+}
+
+.cross-unit-field label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.cross-unit-field select {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .publish-request-row {
+    flex-wrap: wrap;
+  }
+}

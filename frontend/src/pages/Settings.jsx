@@ -19,7 +19,7 @@ export default function Settings() {
   const { user, login } = useAuth();
   const { colleges, formatLabel, reload: reloadColleges } = useColleges();
   const { settings, updateSettings, resetSettings } = useSignageSettings();
-  const isLeadAdmin = user?.role === 'lead_admin';
+  const isLeadAdmin = (Boolean(user?.can_manage_users) && user?.scope_code === 'ALL');
   const logoInputRef = useRef(null);
   const [savingLogo, setSavingLogo] = useState(false);
 
@@ -27,7 +27,7 @@ export default function Settings() {
     if (isLeadAdmin) return null;
     const raw = Array.isArray(user?.allowed_colleges) && user.allowed_colleges.length > 0
       ? user.allowed_colleges[0]
-      : user?.college;
+      : user?.scope_code;
     if (!raw || raw === 'ALL' || raw === 'Campus-Wide') return null;
     return String(raw).trim().toUpperCase();
   }, [isLeadAdmin, user]);
@@ -234,7 +234,7 @@ export default function Settings() {
 
   const assignedScopes = Array.isArray(user?.allowed_colleges) && user.allowed_colleges.length > 0
     ? user.allowed_colleges.map((c) => formatLabel(c)).join(', ')
-    : (user?.college ? formatLabel(user.college) : 'No unit assigned');
+    : (user?.scope_code ? formatLabel(user.scope_code) : 'No unit assigned');
 
   return (
     <div>

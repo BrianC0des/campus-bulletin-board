@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import QRCode from 'qrcode';
 import api from '../services/api.js';
 import TemplateRenderer, { ScaledStage } from '../components/announcements/templates/TemplateRenderer.jsx';
+import { getSlideDwellSeconds } from '../components/announcements/templates/ImageSlideshow.jsx';
 import { useSignageSettings } from '../utils/signageSettings.js';
 
 const PAIRING_POLL_MS = 5000;
@@ -262,16 +263,24 @@ export default function LiveScreen() {
         ? 2
         : 1;
 
+  // A group stays up long enough for every photo in it to get a turn.
+  const baseSeconds = currentSlide?.playback_duration || rotationSeconds || signageSettings.defaultSlideDuration || 15;
+  const dwellSeconds = currentSlide
+    ? Math.max(
+        ...Array.from({ length: groupSize }, (_, i) =>
+          getSlideDwellSeconds(slides[(safeIndex + i) % slides.length], baseSeconds))
+      )
+    : baseSeconds;
+
   // Per-slide (or per-group) rotation timer.
   useEffect(() => {
     if (slides.length <= groupSize || !currentSlide) return undefined;
-    const seconds = currentSlide.playback_duration || rotationSeconds || signageSettings.defaultSlideDuration || 15;
     const timer = setTimeout(
       () => setCurrentIndex((prev) => (prev + groupSize) % slides.length),
-      Math.max(MIN_SLIDE_MS, seconds * 1000)
+      Math.max(MIN_SLIDE_MS, dwellSeconds * 1000)
     );
     return () => clearTimeout(timer);
-  }, [safeIndex, slides.length, groupSize, currentSlide?.announcement_id, currentSlide?.playback_duration, rotationSeconds, signageSettings.defaultSlideDuration]);
+  }, [safeIndex, slides.length, groupSize, currentSlide?.announcement_id, dwellSeconds]);
 
   if (!isPaired) {
     return (
@@ -556,6 +565,7 @@ export default function LiveScreen() {
                   displayName={displayName}
                   currentTime={currentTime}
                   itemLabel={itemLabel}
+                  slideDurationSeconds={dwellSeconds}
                 />
               </ScaledStage>
             </div>

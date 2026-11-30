@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
-import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key } from 'lucide-react';
+import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key, PenLine, BadgeCheck, Landmark, Monitor } from 'lucide-react';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import CapabilitiesModal from '../components/users/CapabilitiesModal.jsx';
+import PermissionList from '../components/users/PermissionList.jsx';
+import { readCapabilities, isCampusAdminUser, getAccountLabel, CAPABILITIES } from '../components/users/capabilities.js';
 import { useColleges } from '../utils/colleges.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
@@ -18,12 +20,20 @@ const DISABLE_REASONS = [
 ];
 
 const DEFAULT_USERS = [
-  { id: 1, full_name: 'Admin User 1', email: 'admin1@campus.edu', role: 'lead_admin', department: 'Campus-Wide', is_active: true },
-  { id: 2, full_name: 'Admin User 2', email: 'admin2@campus.edu', role: 'college_admin', department: 'CCS', is_active: true },
-  { id: 3, full_name: 'Admin User 3', email: 'admin3@campus.edu', role: 'college_admin', department: 'COE', is_active: false },
+  { id: 1, full_name: 'Admin User 1', email: 'admin1@campus.edu', scope_code: 'ALL', department: 'Campus-Wide', is_active: true, can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true },
+  { id: 2, full_name: 'Admin User 2', email: 'admin2@campus.edu', scope_code: 'CCS', college: 'CCS', department: 'CCS', is_active: true, can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true },
+  { id: 3, full_name: 'Admin User 3', email: 'admin3@campus.edu', scope_code: 'COE', college: 'COE', department: 'COE', is_active: false, can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true },
 ];
 
 const IMPORT_HEADERS = ['full_name', 'email', 'password', 'role', 'college', 'department', 'position'];
+
+// Starting permission sets for new accounts. Every flag can be changed afterwards.
+const ACCOUNT_TYPES = [
+  { id: 'author', label: 'Student Author', desc: 'Needs an adviser', Icon: PenLine, caps: readCapabilities({ can_submit: true }) },
+  { id: 'moderator', label: 'Unit Moderator', desc: 'Can publish', Icon: BadgeCheck, caps: readCapabilities({ can_submit: true, can_publish: true, can_manage_displays: true }) },
+  { id: 'admin', label: 'Campus Admin', desc: 'All permissions', Icon: Landmark, campusWide: true, caps: readCapabilities(Object.fromEntries(CAPABILITIES.map(({ key }) => [key, true]))) },
+  { id: 'tech', label: 'Display Technician', desc: 'Displays only', Icon: Monitor, caps: readCapabilities({ can_manage_displays: true }) },
+];
 
 function parseCsvText(text) {
   const rows = [];
@@ -90,7 +100,7 @@ function downloadCsv(filename, csvContent) {
 
 export default function Users() {
   const { user: signedInUser } = useAuth();
-  const isCampusAdmin = signedInUser?.role === 'lead_admin';
+  const isCampusAdmin = isCampusAdminUser(signedInUser);
   const addUserTitleId = useId();
   const importTitleId = useId();
   const [users, setUsers] = useState([]);
@@ -99,11 +109,9 @@ export default function Users() {
   const [actionError, setActionError] = useState('');
   const [showAddUser, setShowAddUser] = useState(false);
   const [newFirstName, setNewFirstName] = useState('');
-  const [newMiddleName, setNewMiddleName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRole, setNewRole] = useState('admin');
   const [newCollege, setNewCollege] = useState('');
   const [addUserStep, setAddUserStep] = useState(1);
   const [orgsList, setOrgsList] = useState([]);
@@ -113,13 +121,7 @@ export default function Users() {
   const [newAdviserName, setNewAdviserName] = useState('');
   const [newAdviserEmail, setNewAdviserEmail] = useState('');
   const [newUserPreset, setNewUserPreset] = useState('author');
-  const [newUserCaps, setNewUserCaps] = useState({
-    can_submit: true,
-    can_publish: false,
-    can_manage_displays: false,
-    can_manage_users: false,
-    can_manage_facebook: false,
-  });
+  const [newUserCaps, setNewUserCaps] = useState(ACCOUNT_TYPES[0].caps);
 
   const fetchOrganizations = async () => {
     try {
@@ -132,7 +134,7 @@ export default function Users() {
   const [userError, setUserError] = useState('');
   const [submittingUser, setSubmittingUser] = useState(false);
   const [userSearch, setUserSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('All');
+  const [permissionFilter, setPermissionFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [userPage, setUserPage] = useState(1);
@@ -280,10 +282,7 @@ export default function Users() {
   const visibleUsers = users.filter((u) => {
     const name = u.full_name || u.name || '';
     const matchesSearch = `${name} ${u.email || ''}`.toLowerCase().includes(userSearch.toLowerCase());
-    const matchesRole =
-      roleFilter === 'All' ||
-      u.role === roleFilter ||
-      (roleFilter === 'admin' && u.role === 'college_admin');
+    const matchesPermission = permissionFilter === 'All' || Boolean(u[permissionFilter]);
     const isPending = isUserPending(u);
     const isActive = isUserActive(u);
     const matchesStatus =
@@ -293,27 +292,27 @@ export default function Users() {
       (statusFilter === 'Disabled' && !isActive && !isPending);
     const userColleges = Array.isArray(u.allowed_colleges) && u.allowed_colleges.length > 0
       ? u.allowed_colleges
-      : [u.college || u.department || (u.role === 'lead_admin' ? 'Campus-Wide' : 'CCS')];
+      : [u.college || u.department || (isCampusAdminUser(u) ? 'Campus-Wide' : 'CCS')];
     const normalizedUserColleges = userColleges.map((c) =>
       c === 'ALL' || c === 'Campus-Wide' ? 'Campus-Wide' : String(c).toUpperCase()
     );
     const matchesCollege =
       collegeFilter === 'All' ||
       (collegeFilter === 'Campus-Wide'
-        ? u.role === 'lead_admin' || normalizedUserColleges.includes('Campus-Wide')
+        ? isCampusAdminUser(u) || normalizedUserColleges.includes('Campus-Wide')
         : normalizedUserColleges.includes(String(collegeFilter).toUpperCase()));
-    return matchesSearch && matchesRole && matchesStatus && matchesCollege;
+    return matchesSearch && matchesPermission && matchesStatus && matchesCollege;
   });
 
   const hasActiveFilters =
     userSearch.trim() !== '' ||
-    roleFilter !== 'All' ||
+    permissionFilter !== 'All' ||
     statusFilter !== 'All' ||
     collegeFilter !== 'All';
 
   const clearFilters = () => {
     setUserSearch('');
-    setRoleFilter('All');
+    setPermissionFilter('All');
     setStatusFilter('All');
     setCollegeFilter('All');
     setUserPage(1);
@@ -331,12 +330,12 @@ export default function Users() {
 
   const activeCount = users.filter(isUserActive).length;
   const pendingCount = users.filter(isUserPending).length;
-  const activeLeadAdminCount = users.filter(
-    (u) => u.role === 'lead_admin' && isUserActive(u)
+  const activeCampusAdminCount = users.filter(
+    (u) => isCampusAdminUser(u) && isUserActive(u)
   ).length;
 
   const handleApprovePending = async (u) => {
-    const isLead = u.role === 'lead_admin';
+    const isLead = isCampusAdminUser(u);
     const assignedCollege = getSingleAdminCollege(u);
     if (!isLead && !assignedCollege) {
       setScopeError('');
@@ -431,20 +430,13 @@ export default function Users() {
     setUserError('');
     setAddUserStep(1);
     setNewUserPreset('author');
-    setNewRole('admin');
     setNewCollege('');
     setSelectedOrgId('');
     setNewOrgName('');
     setNewOrgCode('');
     setNewAdviserName('');
     setNewAdviserEmail('');
-    setNewUserCaps({
-      can_submit: true,
-      can_publish: false,
-      can_manage_displays: false,
-      can_manage_users: false,
-      can_manage_facebook: false,
-    });
+    setNewUserCaps(ACCOUNT_TYPES[0].caps);
     fetchOrganizations();
     setShowAddUser(true);
   };
@@ -458,7 +450,7 @@ export default function Users() {
       setUserError('Temporary password must be at least 6 characters.');
       return;
     }
-    if (newRole !== 'lead_admin' && !newCollege) {
+    if (!newCollege) {
       setUserError('Please select an assigned unit.');
       return;
     }
@@ -466,8 +458,8 @@ export default function Users() {
       const match = orgsList.find((o) => o.scope_code === newCollege) || orgsList[0];
       if (match) {
         setSelectedOrgId(match.id);
-        if (!newAdviserName) setNewAdviserName(match.adviser_name || '');
-        if (!newAdviserEmail) setNewAdviserEmail(match.adviser_email || '');
+        if (!newAdviserName) setNewAdviserName(match.adviser_name || 'Prof. Faculty Adviser');
+        if (!newAdviserEmail) setNewAdviserEmail(match.adviser_email || 'bryansaavedrab272@gmail.com');
       }
     }
     setUserError('');
@@ -493,7 +485,7 @@ export default function Users() {
       setAddUserStep(1);
       return;
     }
-    if (newRole !== 'lead_admin' && !newCollege) {
+    if (!newCollege) {
       setUserError('Please select an assigned unit.');
       setAddUserStep(1);
       return;
@@ -515,10 +507,7 @@ export default function Users() {
       }
     }
 
-    const fullName = [newFirstName, newMiddleName, newLastName]
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join(' ');
+    const fullName = `${newFirstName.trim()} ${newLastName.trim()}`;
 
     try {
       setSubmittingUser(true);
@@ -527,11 +516,10 @@ export default function Users() {
         full_name: fullName,
         email: newEmail.trim(),
         password: newPassword.trim(),
-        role: newRole,
-        college: newRole === 'lead_admin' ? 'ALL' : newCollege,
-        scope_code: newRole === 'lead_admin' ? 'ALL' : newCollege,
-        allowed_colleges: newRole === 'lead_admin' ? [] : [newCollege],
-        department: newRole === 'lead_admin' ? 'Campus-Wide' : newCollege,
+        college: newCollege === 'ALL' ? 'ALL' : newCollege,
+        scope_code: newCollege === 'ALL' ? 'ALL' : newCollege,
+        allowed_colleges: newCollege === 'ALL' ? [] : [newCollege],
+        department: newCollege === 'ALL' ? 'Campus-Wide' : newCollege,
         organization_id: selectedOrgId === 'new' ? null : (selectedOrgId || null),
         org_name: newOrgName.trim() || undefined,
         org_code: newOrgCode.trim() || undefined,
@@ -541,11 +529,9 @@ export default function Users() {
       });
       await fetchUsers();
       setNewFirstName('');
-      setNewMiddleName('');
       setNewLastName('');
       setNewEmail('');
       setNewPassword('');
-      setNewRole('admin');
       setNewCollege('');
       setSelectedOrgId('');
       setNewOrgName('');
@@ -553,13 +539,7 @@ export default function Users() {
       setNewAdviserName('');
       setNewAdviserEmail('');
       setNewUserPreset('author');
-      setNewUserCaps({
-        can_submit: true,
-        can_publish: false,
-        can_manage_displays: false,
-        can_manage_users: false,
-        can_manage_facebook: false,
-      });
+      setNewUserCaps(ACCOUNT_TYPES[0].caps);
       setAddUserStep(1);
       setShowAddUser(false);
       setAlertModal({
@@ -577,7 +557,7 @@ export default function Users() {
     if (!accountStatusTarget) return;
     const target = accountStatusTarget;
     const isCurrentlyActive = isUserActive(target);
-    if (isCurrentlyActive && target.role === 'lead_admin' && activeLeadAdminCount <= 1) {
+    if (isCurrentlyActive && isCampusAdminUser(target) && activeCampusAdminCount <= 1) {
       setAccountStatusTarget(null);
       setActionError('Cannot disable the last active Campus Admin.');
       return;
@@ -623,13 +603,13 @@ export default function Users() {
     const headers = ['Name', 'Email', 'Role', 'Unit', 'Status'];
     const rows = users.map((u) => {
       const name = u.full_name || u.name || '';
-      const role = u.role === 'lead_admin' ? 'Campus Admin' : 'Unit Admin';
+      const role = getAccountLabel(u);
       const status = isUserPending(u) ? 'Pending' : (isUserActive(u) ? 'Active' : 'Disabled');
       const assignedList = Array.isArray(u.allowed_colleges) && u.allowed_colleges.length > 0
         ? u.allowed_colleges
         : (u.college ? [u.college] : (u.department ? [u.department] : []));
       const collegeLabel =
-        u.role === 'lead_admin' || assignedList.some((c) => c === 'ALL' || c === 'Campus-Wide')
+        isCampusAdminUser(u) || assignedList.some((c) => c === 'ALL' || c === 'Campus-Wide')
           ? 'Campus-Wide'
           : (assignedList.length > 0 ? assignedList.join(', ') : 'Unassigned');
       return [name, u.email || '', role, collegeLabel, status].map(csvEscape);
@@ -917,16 +897,15 @@ export default function Users() {
         />
         <CustomSelect
           className="toolbar-filter"
-          value={roleFilter}
+          value={permissionFilter}
           onChange={(val) => {
-            setRoleFilter(val);
+            setPermissionFilter(val);
             setUserPage(1);
           }}
-          ariaLabel="Filter by role"
+          ariaLabel="Filter by permission"
           options={[
-            { value: 'All', label: 'All roles' },
-            { value: 'lead_admin', label: 'Campus Admin' },
-            { value: 'admin', label: 'Unit Admin' },
+            { value: 'All', label: 'All permissions' },
+            ...CAPABILITIES.map(({ key, label }) => ({ value: key, label })),
           ]}
         />
         <CustomSelect
@@ -964,7 +943,7 @@ export default function Users() {
         <div className="user-head">
           <span>USER</span>
           <span>CONTACT</span>
-          <span>ROLE</span>
+          <span>UNIT</span>
           <span>STATUS</span>
           <span>ACTIONS</span>
         </div>
@@ -994,8 +973,8 @@ export default function Users() {
               .toUpperCase();
             const isPending = isUserPending(u);
             const isActive = isUserActive(u);
-            const isLastLeadAdmin = u.role === 'lead_admin' && isActive && activeLeadAdminCount <= 1;
-            const roleLabel = u.role === 'lead_admin' ? 'Campus Admin' : 'Unit Admin';
+            const isLastCampusAdmin = isCampusAdminUser(u) && isActive && activeCampusAdminCount <= 1;
+            const isSelf = String(u.id) === String(signedInUser?.id);
             const assignedCollege = getSingleAdminCollege(u);
             const requestedCollege = u.college || u.requested_college || (Array.isArray(u.allowed_colleges) && u.allowed_colleges[0]) || 'Unassigned';
             const pendingMeta = [u.department, u.position].filter(Boolean).join(' • ');
@@ -1006,7 +985,6 @@ export default function Users() {
                 <strong>{name}</strong>
                 <span>{u.email}</span>
                 <span>
-                  {roleLabel}
                   {isPending ? (
                     <div className="pending-request-meta">
                       <span
@@ -1021,7 +999,7 @@ export default function Users() {
                         </small>
                       )}
                     </div>
-                  ) : u.role === 'lead_admin' ? (
+                  ) : u.scope_code === 'ALL' ? (
                     <small className="role-college">Campus-Wide</small>
                   ) : (
                     <span className="role-college-pills">
@@ -1042,15 +1020,6 @@ export default function Users() {
                     <small className="disabled-reason-note" title={u.disabled_reason}>
                       {u.disabled_reason}
                     </small>
-                  )}
-                  {isActive && (
-                    <div className="perm-badge-row">
-                      {u.can_submit && <span className="perm-chip submit" title="Can Author & Submit Content">Submit</span>}
-                      {u.can_publish && <span className="perm-chip publish" title="Can Publish & Moderate Live">Publish</span>}
-                      {u.can_manage_displays && <span className="perm-chip screens" title="Can Manage Displays & Kiosks">Screens</span>}
-                      {u.can_manage_users && <span className="perm-chip users" title="Can Manage Users & Scopes">Users</span>}
-                      {u.can_manage_facebook && <span className="perm-chip fb" title="Can Syndicate to Facebook Meta">FB</span>}
-                    </div>
                   )}
                 </span>
                 <span className="row-actions">
@@ -1081,7 +1050,7 @@ export default function Users() {
                         <button
                           type="button"
                           className="icon-action-btn"
-                          title="Configure capabilities & permissions"
+                          title={isSelf ? 'View your permissions' : 'View and edit permissions'}
                           onClick={() => {
                             setCapabilitiesTarget(u);
                             setCapError('');
@@ -1091,7 +1060,7 @@ export default function Users() {
                           <span className="btn-label">Perms</span>
                         </button>
                       )}
-                      {u.role !== 'lead_admin' && (
+                      {!isCampusAdminUser(u) && (
                         <button
                           type="button"
                           className="icon-action-btn"
@@ -1109,9 +1078,9 @@ export default function Users() {
                       <button
                         type="button"
                         className={`icon-action-btn ${isActive ? 'danger' : ''}`}
-                        disabled={isLastLeadAdmin}
+                        disabled={isLastCampusAdmin}
                         title={
-                          isLastLeadAdmin
+                          isLastCampusAdmin
                             ? 'Cannot disable the last active Campus Admin'
                             : isActive
                               ? 'Disable account'
@@ -1156,7 +1125,8 @@ export default function Users() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleAddUser}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              // Only text fields: buttons and switches keep their native Enter behaviour.
+              if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
                 e.preventDefault();
                 if (addUserStep === 1) {
                   handleAdvanceToStep2();
@@ -1194,78 +1164,49 @@ export default function Users() {
                 onClick={handleAdvanceToStep2}
               >
                 <span className="wizard-modal-step-badge">2</span>
-                <span>{newUserPreset === 'author' ? 'Faculty Adviser & Org' : 'Capabilities'}</span>
+                <span>{newUserPreset === 'author' ? 'Adviser & Organization' : 'Permissions'}</span>
               </button>
             </div>
 
             {addUserStep === 1 && (
               <div className="registration-fields" style={{ padding: '4px 0' }}>
-                <div style={{ marginBottom: 12 }}>
-                  <div className="field-caption" style={{ marginBottom: 6, fontWeight: 700, fontSize: 10, letterSpacing: '0.04em' }}>
-                    SELECT ACCOUNT TYPE
+                <div className="account-types">
+                  <div className="perm-group-title" id={`${addUserTitleId}-type`}>Account type</div>
+                  <div className="account-type-grid" role="group" aria-labelledby={`${addUserTitleId}-type`}>
+                    {ACCOUNT_TYPES.map(({ id, label, desc, Icon, caps, campusWide }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className="account-type"
+                        aria-pressed={newUserPreset === id}
+                        onClick={() => {
+                          setNewUserPreset(id);
+                          setNewUserCaps({ ...caps });
+                          if (campusWide) {
+                            setNewCollege('ALL');
+                          } else if (newCollege === 'ALL') {
+                            setNewCollege('');
+                          }
+                        }}
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                        <span className="account-type-label">{label}</span>
+                        <span className="account-type-desc">{desc}</span>
+                      </button>
+                    ))}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))', gap: 6 }}>
-                    {[
-                      { id: 'author', label: '🎓 Student Author', role: 'admin', desc: 'Needs Adviser', caps: { can_submit: true, can_publish: false, can_manage_displays: false, can_manage_users: false, can_manage_facebook: false } },
-                      { id: 'moderator', label: '🛡️ Unit Moderator', role: 'admin', desc: 'Can Publish Live', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
-                      { id: 'admin', label: '🏛️ Campus Admin', role: 'lead_admin', desc: 'Full Campus Access', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true } },
-                      { id: 'tech', label: '🖥️ Hardware Tech', role: 'admin', desc: 'Displays Only', caps: { can_submit: false, can_publish: false, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
-                    ].map((p) => {
-                      const isSelected = newUserPreset === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className={`perm-preset-chip ${isSelected ? 'active' : ''}`}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            padding: '8px 4px',
-                            textAlign: 'center',
-                            borderRadius: 8,
-                            border: isSelected ? '2px solid #0f172a' : '1px solid #e2e8f0',
-                            background: isSelected ? '#0f172a' : '#f8fafc',
-                            color: isSelected ? '#ffffff' : '#334155',
-                            cursor: 'pointer',
-                          }}
-                          onClick={() => {
-                            setNewUserPreset(p.id);
-                            setNewUserCaps({ ...p.caps });
-                            setNewRole(p.role);
-                            if (p.role === 'lead_admin') {
-                              setNewCollege('ALL');
-                            } else if (newCollege === 'ALL') {
-                              setNewCollege('');
-                            }
-                          }}
-                        >
-                          <span style={{ fontSize: 11, fontWeight: 700 }}>{p.label}</span>
-                          <span style={{ fontSize: 9.5, opacity: 0.85, marginTop: 2 }}>{p.desc}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="perm-note">Sets the starting permissions. You can change them later.</p>
                 </div>
 
-                <div className="composite-name-fields">
+                <div className="name-fields">
                   <label>
                     FIRST NAME
                     <input
                       className="field"
                       value={newFirstName}
                       onChange={(e) => setNewFirstName(e.target.value)}
-                      placeholder="First name"
+                      placeholder="Include middle name if used"
                       autoFocus
-                    />
-                  </label>
-                  <label>
-                    MIDDLE NAME
-                    <input
-                      className="field"
-                      value={newMiddleName}
-                      onChange={(e) => setNewMiddleName(e.target.value)}
-                      placeholder="Optional"
                     />
                   </label>
                   <label>
@@ -1305,19 +1246,11 @@ export default function Users() {
                   ASSIGNED UNIT
                   <CustomSelect
                     className="field"
-                    value={newRole === 'lead_admin' ? 'ALL' : newCollege}
-                    onChange={(val) => {
-                      if (val === 'ALL') {
-                        setNewRole('lead_admin');
-                        setNewCollege('ALL');
-                      } else {
-                        setNewRole('admin');
-                        setNewCollege(val);
-                      }
-                    }}
+                    value={newCollege}
+                    onChange={setNewCollege}
                     ariaLabel="Select unit"
                     options={[
-                      { value: 'ALL', label: 'Campus-Wide (Campus Admin)' },
+                      { value: 'ALL', label: 'Campus-Wide' },
                       ...adminCollegeOptions,
                     ]}
                   />
@@ -1328,15 +1261,11 @@ export default function Users() {
             {addUserStep === 2 && (
               <div className="registration-fields" style={{ padding: '4px 0' }}>
                 {newUserPreset === 'author' ? (
-                  <div className="adviser-card">
-                    <div className="adviser-card-header">
-                      <div className="adviser-card-title">
-                        <span>🎓 STUDENT ORGANIZATION &amp; FACULTY ADVISER</span>
-                      </div>
-                    </div>
+                  <div className="adviser-section">
+                    <div className="perm-group-title">Student organization and faculty adviser</div>
 
-                    <label style={{ display: 'block', marginBottom: 10 }}>
-                      <span className="field-caption" style={{ fontSize: 10, color: '#166534', fontWeight: 700 }}>
+                    <label>
+                      <span className="field-caption">
                         AFFILIATED STUDENT ORGANIZATION *
                       </span>
                       <select
@@ -1356,46 +1285,43 @@ export default function Users() {
                             setNewAdviserEmail('');
                           }
                         }}
-                        style={{ fontSize: 12, padding: '7px 10px', width: '100%' }}
                       >
                         <option value="">Select accredited organization...</option>
                         {orgsList.map((org) => (
                           <option key={org.id} value={org.id}>
-                            {org.name} ({org.code}) • {org.scope_code}
+                            {org.name} ({org.code}), {org.scope_code}
                           </option>
                         ))}
-                        <option value="new">+ Register New Student Organization...</option>
+                        <option value="new">Register a new student organization...</option>
                       </select>
                     </label>
 
                     {(selectedOrgId === 'new' || (!selectedOrgId && orgsList.length === 0)) && (
-                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8, marginBottom: 10 }}>
+                      <div className="name-fields org-fields">
                         <label>
-                          <span className="field-caption" style={{ fontSize: 9 }}>ORG NAME</span>
+                          <span className="field-caption">ORG NAME</span>
                           <input
                             className="field"
                             value={newOrgName}
                             onChange={(e) => setNewOrgName(e.target.value)}
                             placeholder="e.g. Computer Science Society"
-                            style={{ fontSize: 12 }}
                           />
                         </label>
                         <label>
-                          <span className="field-caption" style={{ fontSize: 9 }}>CODE</span>
+                          <span className="field-caption">CODE</span>
                           <input
                             className="field"
                             value={newOrgCode}
                             onChange={(e) => setNewOrgCode(e.target.value)}
                             placeholder="e.g. CSS"
-                            style={{ fontSize: 12 }}
                           />
                         </label>
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+                    <div className="name-fields">
                       <label>
-                        <span className="field-caption" style={{ fontSize: 10, color: '#166534', fontWeight: 700 }}>
+                        <span className="field-caption">
                           ADVISER FULL NAME *
                         </span>
                         <input
@@ -1403,103 +1329,35 @@ export default function Users() {
                           value={newAdviserName}
                           onChange={(e) => setNewAdviserName(e.target.value)}
                           placeholder="Prof. Manuel Roxas"
-                          style={{ fontSize: 12 }}
                         />
                       </label>
                       <label>
-                        <span className="field-caption" style={{ fontSize: 10, color: '#166534', fontWeight: 700 }}>
-                          ADVISER EMAIL (RECEIVES 1-CLICK ACTIONS) *
+                        <span className="field-caption">
+                          ADVISER EMAIL *
                         </span>
                         <input
                           className="field"
                           type="email"
                           value={newAdviserEmail}
                           onChange={(e) => setNewAdviserEmail(e.target.value)}
-                          placeholder="adviser@gmail.com"
-                          style={{ fontSize: 12 }}
+                          placeholder="bryansaavedrab272@gmail.com"
                         />
                       </label>
                     </div>
 
-                    <p style={{ margin: '6px 0 0', fontSize: 10.5, color: '#15803d', lineHeight: 1.4 }}>
-                      ⚡ <strong>1-Click Action Tokens:</strong> When this student authors a notice, Paskil automatically emails this faculty adviser with single-use cryptographic approve/reject links.
+                    <p className="perm-note">
+                      When this student submits an announcement, Paskil emails the adviser single-use approve and reject links.
                     </p>
                   </div>
                 ) : (
-                  <div>
-                    <div className="perm-presets" style={{ marginBottom: 12 }}>
-                      <span className="perm-preset-label">Role Archetype</span>
-                      <div className="perm-preset-bar">
-                        {[
-                          { id: 'moderator', name: 'Unit Moderator', role: 'admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
-                          { id: 'admin', name: 'Campus Admin', role: 'lead_admin', caps: { can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true, can_manage_facebook: true } },
-                          { id: 'tech', name: 'Hardware Tech', role: 'admin', caps: { can_submit: false, can_publish: false, can_manage_displays: true, can_manage_users: false, can_manage_facebook: false } },
-                        ].map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className={`perm-preset-chip ${newUserPreset === p.id ? 'active' : ''}`}
-                            onClick={() => {
-                              setNewUserPreset(p.id);
-                              setNewUserCaps({ ...p.caps });
-                              setNewRole(p.role);
-                            }}
-                          >
-                            {p.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 6, marginTop: 10 }}>
-                      {[
-                        { key: 'can_submit', label: 'Submit Content' },
-                        { key: 'can_publish', label: 'Publish Live' },
-                        { key: 'can_manage_displays', label: 'Manage Displays' },
-                        { key: 'can_manage_users', label: 'Manage Users' },
-                        { key: 'can_manage_facebook', label: 'Facebook Meta' },
-                      ].map(({ key, label }) => {
-                        const checked = Boolean(newUserCaps[key]);
-                        return (
-                          <div
-                            key={key}
-                            className={`perm-row ${checked ? 'is-active' : ''}`}
-                            style={{ padding: '6px 10px', margin: 0 }}
-                            onClick={() => {
-                              setNewUserPreset('custom');
-                              setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
-                            }}
-                          >
-                            <span style={{ fontSize: 11, fontWeight: 600, color: '#0f172a' }}>{label}</span>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={checked}
-                              aria-label={`Toggle ${label}`}
-                              className="ios-switch"
-                              style={{ width: 30, height: 18 }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setNewUserPreset('custom');
-                                setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
-                              }}
-                            >
-                              <span
-                                className="ios-switch-thumb"
-                                style={{
-                                  width: 14,
-                                  height: 14,
-                                  top: 2,
-                                  left: 2,
-                                  transform: checked ? 'translateX(12px)' : 'none',
-                                }}
-                              />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <PermissionList
+                    value={newUserCaps}
+                    disabled={submittingUser}
+                    onToggle={(key) => {
+                      setNewUserPreset('custom');
+                      setNewUserCaps((prev) => ({ ...prev, [key]: !prev[key] }));
+                    }}
+                  />
                 )}
               </div>
             )}
@@ -1512,7 +1370,7 @@ export default function Users() {
 
             <div className="modal-actions" style={{ marginTop: 16 }}>
               {addUserStep === 1 ? (
-                <>
+                <React.Fragment key="step-1">
                   <button
                     type="button"
                     className="wire-button"
@@ -1525,17 +1383,17 @@ export default function Users() {
                     className="wire-button dark"
                     onClick={handleAdvanceToStep2}
                   >
-                    {newUserPreset === 'author' ? 'Next: Faculty Adviser & Org →' : 'Next: Review & Capabilities →'}
+                    {newUserPreset === 'author' ? 'Next: Adviser & Organization' : 'Next: Permissions'}
                   </button>
-                </>
+                </React.Fragment>
               ) : (
-                <>
+                <React.Fragment key="step-2">
                   <button
                     type="button"
                     className="wire-button"
                     onClick={() => setAddUserStep(1)}
                   >
-                    ← Back to Step 1
+                    Back
                   </button>
                   <button
                     type="submit"
@@ -1544,7 +1402,7 @@ export default function Users() {
                   >
                     {submittingUser ? 'Creating user...' : (newUserPreset === 'author' ? 'Create Student Author' : 'Create User Account')}
                   </button>
-                </>
+                </React.Fragment>
               )}
             </div>
           </form>
@@ -1747,7 +1605,27 @@ export default function Users() {
 
       {capabilitiesTarget && (
         <CapabilitiesModal
+          key={capabilitiesTarget.id}
           user={capabilitiesTarget}
+          unitLabel={
+            capabilitiesTarget.scope_code === 'ALL'
+              ? 'Campus-Wide'
+              : getSingleAdminCollege(capabilitiesTarget)
+                ? formatLabel(getSingleAdminCollege(capabilitiesTarget))
+                : ''
+          }
+          readOnly={String(capabilitiesTarget.id) === String(signedInUser?.id)}
+          onChangeUnit={
+            isCampusAdminUser(capabilitiesTarget)
+              ? undefined
+              : () => {
+                  setScopeError('');
+                  setEditScopeCollege(getSingleAdminCollege(capabilitiesTarget));
+                  setEditScopeTarget(capabilitiesTarget);
+                  setCapabilitiesTarget(null);
+                  setCapError('');
+                }
+          }
           onClose={() => {
             setCapabilitiesTarget(null);
             setCapError('');

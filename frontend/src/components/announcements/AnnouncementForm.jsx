@@ -143,7 +143,7 @@ function FieldInput({ field, value, onChange }) {
 export default function AnnouncementForm({ initialData, displays = [], onSuccess, onCancel, onPreview }) {
   const isEditing = Boolean(initialData?.id);
   const currentUser = useMemo(() => readCurrentUser(), []);
-  const isLeadAdmin = currentUser?.role === 'lead_admin';
+  const isLeadAdmin = (Boolean(currentUser?.can_manage_users) && currentUser?.scope_code === 'ALL');
   const assignedColleges = useMemo(() => {
     if (isLeadAdmin) return [];
     const raw = Array.isArray(currentUser?.allowed_colleges) && currentUser.allowed_colleges.length > 0

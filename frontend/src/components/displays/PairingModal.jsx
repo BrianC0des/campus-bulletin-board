@@ -31,12 +31,12 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
   const { user } = useAuth();
   const { getOptions: getCollegeOptions } = useColleges();
 
-  const isLeadAdmin = user?.role === 'lead_admin';
+  const isLeadAdmin = (Boolean(user?.can_manage_users) && user?.scope_code === 'ALL');
   const assignedColleges = useMemo(() => {
     if (isLeadAdmin) return [];
     const raw = Array.isArray(user?.allowed_colleges) && user.allowed_colleges.length > 0
       ? user.allowed_colleges
-      : (user?.college ? [user.college] : []);
+      : (user?.scope_code ? [user.scope_code] : []);
     return raw.filter((c) => c && !['ALL', 'CAMPUS-WIDE'].includes(String(c).trim().toUpperCase()));
   }, [isLeadAdmin, user]);
 

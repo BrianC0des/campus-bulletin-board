@@ -46,6 +46,7 @@ export async function sendAdviserActionEmail({
   rejectToken,
   baseUrl = 'http://localhost:5000',
 }) {
+  const recipient = process.env.DEMO_ADVISER_EMAIL || adviserEmail;
   const approveUrl = `${baseUrl}/api/announcements/action?token=${approveToken}`;
   const rejectUrl = `${baseUrl}/api/announcements/action?token=${rejectToken}`;
 
@@ -122,7 +123,7 @@ export async function sendAdviserActionEmail({
 
   const emailRecord = {
     id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    to: adviserEmail,
+    to: recipient,
     subject,
     html,
     announcement_id: announcement.id,
@@ -140,7 +141,7 @@ export async function sendAdviserActionEmail({
     try {
       await transporter.sendMail({
         from: process.env.FROM_EMAIL || `"Paskil Signage" <${process.env.SMTP_USER}>`,
-        to: adviserEmail,
+        to: recipient,
         subject,
         html,
       });

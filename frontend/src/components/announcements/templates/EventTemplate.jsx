@@ -1,5 +1,6 @@
 import React from 'react';
-import { TemplateFrame, PhotoGrid, getImages, formatDate, formatTimeRange, bigTitle, bodyText } from './SharedTemplates.jsx';
+import { TemplateFrame, getImages, formatDate, formatTimeRange, bigTitle, bodyText } from './SharedTemplates.jsx';
+import ImageSlideshow from './ImageSlideshow.jsx';
 
 function Anchor({ label, value, wide }) {
   return (
@@ -10,7 +11,7 @@ function Anchor({ label, value, wide }) {
   );
 }
 
-export default function EventTemplate({ announcement = {}, orientation = 'landscape', ...frame }) {
+export default function EventTemplate({ announcement = {}, orientation = 'landscape', slideDurationSeconds, imageIndex, ...frame }) {
   const data = announcement.template_data || {};
   const theme = data.theme;
   const images = getImages(announcement);
@@ -56,7 +57,14 @@ export default function EventTemplate({ announcement = {}, orientation = 'landsc
           </div>
           {images.length > 0 && (
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex' }}>
-              <PhotoGrid images={images} alt={announcement.title || 'Event'} />
+              <ImageSlideshow
+              images={images}
+              alt={announcement.title || 'Event'}
+              slideSeconds={slideDurationSeconds ?? announcement.playback_duration}
+              imageIndex={imageIndex}
+              fit={images.length > 1 ? 'contain' : 'cover'}
+              framed
+            />
             </div>
           )}
         </div>

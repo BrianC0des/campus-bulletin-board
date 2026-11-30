@@ -17,7 +17,7 @@ import LiveScreen from './pages/LiveScreen.jsx';
 
 function RequireLeadAdmin({ children }) {
   const { user } = useAuth();
-  if (user?.role !== 'lead_admin') {
+  if (!(Boolean(user?.can_manage_users) && user?.scope_code === 'ALL')) {
     return <Navigate to="/dashboard" replace />;
   }
   return children;

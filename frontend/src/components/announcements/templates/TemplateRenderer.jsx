@@ -22,6 +22,8 @@ export default function TemplateRenderer({
   displayName,
   currentTime,
   itemLabel,
+  slideDurationSeconds,
+  imageIndex,
 }) {
   const props = {
     announcement,
@@ -29,6 +31,8 @@ export default function TemplateRenderer({
     displayName,
     currentTime,
     itemLabel,
+    slideDurationSeconds,
+    imageIndex,
   };
   switch (announcement?.template_id) {
     case 'image_only':

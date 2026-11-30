@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, ShieldAlert, Send } from 'lucide-react';
 import AnnouncementForm from '../components/announcements/AnnouncementForm.jsx';
 import AnnouncementPreview from '../components/announcements/AnnouncementPreview.jsx';
 import AssignDisplayModal from '../components/announcements/AssignDisplayModal.jsx';
 import FacebookShareModal from '../components/announcements/FacebookShareModal.jsx';
+import CrossUnitRequestModal from '../components/announcements/CrossUnitRequestModal.jsx';
+import PublishRequestsPanel from '../components/announcements/PublishRequestsPanel.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import LayoutToggle from '../components/common/LayoutToggle.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
@@ -31,33 +33,21 @@ function scheduleBadgeText(item) {
     parts.push(`${String(item.daily_start_time).slice(0, 5)}–${String(item.daily_end_time).slice(0, 5)}`);
   }
   if (item.playback_duration) parts.push(`${item.playback_duration}s`);
-  return parts.join(' • ');
+  return parts.join(' · ');
 }
 
-function getExpiryBadge(endsAt, rawStatus) {
-  if (rawStatus === 'draft') return null;
-  if (!endsAt) {
-    return { text: 'Permanent', detail: 'Until unassigned', tone: 'permanent' };
-  }
+// Only an upcoming or already-passed end date is worth showing; "permanent" is the default.
+function getExpiryNote(endsAt, rawStatus) {
+  if (!endsAt || ['draft', 'expired', 'rejected', 'taken_down'].includes(rawStatus)) return null;
   const endMs = new Date(endsAt).getTime();
   if (Number.isNaN(endMs)) return null;
-  const shortDate = new Date(endMs).toLocaleDateString();
+  const detail = new Date(endMs).toLocaleDateString();
   const diff = endMs - Date.now();
-  if (diff <= 0 || rawStatus === 'expired') {
-    return { text: 'Expired', detail: shortDate, tone: 'expired' };
-  }
-  if (diff < 3600000) {
-    return { text: 'Exp in <1h', detail: shortDate, tone: 'soon' };
-  }
-  if (diff < 86400000) {
-    return { text: `Exp in ${Math.max(1, Math.ceil(diff / 3600000))}h`, detail: shortDate, tone: 'soon' };
-  }
+  if (diff <= 0) return { text: 'End date passed', detail, soon: true };
+  if (diff < 3600000) return { text: 'Expires in under 1h', detail, soon: true };
+  if (diff < 86400000) return { text: `Expires in ${Math.ceil(diff / 3600000)}h`, detail, soon: true };
   const days = Math.ceil(diff / 86400000);
-  return {
-    text: `Exp in ${days}d`,
-    detail: shortDate,
-    tone: days <= 3 ? 'soon' : 'normal',
-  };
+  return { text: `Expires in ${days}d`, detail, soon: days <= 3 };
 }
 
 function readCampusUser() {
@@ -77,13 +67,13 @@ const READ_ONLY_TITLE = 'Only Campus Admins can modify Campus-Wide announcements
 
 function canModerateAnnouncement(user, item) {
   if (!user || !item) return false;
-  const isLead = user.role === 'lead_admin' || user.scope_code === 'ALL' || user.college === 'ALL';
+  const isLead = user.scope_code === 'ALL';
   const canPublish = Boolean(user.can_publish || isLead);
   if (!canPublish) return false;
   if (isLead) return true;
   const target = String(item?.target_scope || item?.target_college || '').trim().toUpperCase();
   if (!target || target === 'ALL' || target === 'CAMPUS-WIDE') return false;
-  const userScope = String(user.scope_code || user.college || '').trim().toUpperCase();
+  const userScope = String(user.scope_code || '').trim().toUpperCase();
   const allowed = Array.isArray(user.allowed_colleges) && user.allowed_colleges.length > 0
     ? user.allowed_colleges.map((c) => String(c).toUpperCase())
     : [userScope];
@@ -98,7 +88,7 @@ export default function Announcements() {
     window.addEventListener('campus_user_updated', sync);
     return () => window.removeEventListener('campus_user_updated', sync);
   }, []);
-  const isLeadAdmin = currentUser?.role === 'lead_admin';
+  const isLeadAdmin = (Boolean(currentUser?.can_manage_users) && currentUser?.scope_code === 'ALL');
   const [announcements, setAnnouncements] = useState([]);
   const [displays, setDisplays] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -118,6 +108,8 @@ export default function Announcements() {
   const [assigningAnnouncement, setAssigningAnnouncement] = useState(null);
   const [savingAssign, setSavingAssign] = useState(false);
   const [fbShareTarget, setFbShareTarget] = useState(null);
+  const [crossUnitTarget, setCrossUnitTarget] = useState(null);
+  const [requestsRefreshKey, setRequestsRefreshKey] = useState(0);
 
   const { getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -551,6 +543,8 @@ export default function Announcements() {
         </div>
       </div>
 
+      <PublishRequestsPanel refreshKey={requestsRefreshKey} onChanged={fetchAnnouncements} />
+
       <div className="sketch-box toolbar">
         <input
           className="toolbar-search"
@@ -643,11 +637,11 @@ export default function Announcements() {
           pagedContent.map((item, index) => {
             const displayCount = item.assigned_displays?.length || 0;
             const rawStatus = getStatusKey(item);
-            const statusText = STATUS_LABELS[rawStatus] || 'Draft';
             const displayStatus = (item.display_status || '').toLowerCase();
             const isPending = rawStatus === 'pending';
             const isRejected = rawStatus === 'rejected';
             const isTakenDown = rawStatus === 'taken_down';
+            const statusText = isPending ? 'Awaiting approval' : STATUS_LABELS[rawStatus] || 'Draft';
             const statusBadgeTitle = isPending
               ? 'Awaiting review and approval'
               : isRejected && item.rejection_reason
@@ -657,7 +651,10 @@ export default function Announcements() {
                   : '';
 
 
-            const expiryBadge = getExpiryBadge(item.ends_at, rawStatus);
+            const expiryNote = getExpiryNote(item.ends_at, rawStatus);
+            const metaText = [getTemplate(item.template_id).name, formatLabel(item.target_college), scheduleBadgeText(item)]
+              .filter(Boolean)
+              .join(' · ');
             const thumbSrc = item.image_urls?.[0] || item.image_url;
             const isStarred = item.priority === 'priority' || item.priority === 'emergency';
             const isCards = contentLayout === 'cards';
@@ -670,6 +667,11 @@ export default function Announcements() {
             const isOwner = Boolean(currentUser?.id && item.author_id === currentUser.id);
             const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
             const canDelete = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner);
+            // Authors stay inside their own unit; an approved, live notice can be sent to another unit for review
+            const isOrgMember = Boolean(item.organization_id && item.organization_id === currentUser?.organization_id);
+            const canRequestCrossUnit = !isLeadAdmin && Boolean(currentUser?.can_submit)
+              && (isOwner || isOrgMember) && displayStatus === 'approved'
+              && (rawStatus === 'active' || rawStatus === 'scheduled');
 
             const renderActions = () => (
               <span className="row-actions">
@@ -741,6 +743,18 @@ export default function Announcements() {
                       <span className="btn-label">Assign</span>
                     </button>
                   </>
+                )}
+                {canRequestCrossUnit && (
+                  <button
+                    type="button"
+                    className="icon-action-btn"
+                    title="Request to publish in another unit"
+                    aria-label={`Request to publish ${item.title} in another unit`}
+                    onClick={() => setCrossUnitTarget(item)}
+                  >
+                    <Send size={15} />
+                    <span className="btn-label">Other unit</span>
+                  </button>
                 )}
                 {canShareFb && (
                   <button
@@ -819,7 +833,6 @@ export default function Announcements() {
                           e.currentTarget.parentElement?.classList.remove('has-image');
                         }}
                       />
-                      {isCards && <div className="card-blur-fade" />}
                     </>
                   ) : (
                     <>
@@ -838,33 +851,15 @@ export default function Announcements() {
 
                 <div className="content-title-cell" style={{ minWidth: 0 }}>
                   <strong>{item.title}</strong>
-                  <div className="content-badges">
-                    <span className="template-badge orientation-badge">{getTemplate(item.template_id).name}</span>
-                    <span className="orientation-badge">{formatLabel(item.target_college)}</span>
-                    {isPending && (
-                      <span className="orientation-badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>
-                        Awaiting Approval
-                      </span>
+                  <div className="content-meta">
+                    {item.priority === 'emergency' && (
+                      <span className="priority-badge priority-emergency">{PRIORITY_LABELS.emergency}</span>
                     )}
-                    {isRejected && (
-                      <span className="orientation-badge" style={{ background: '#fee2e2', color: '#991b1b', fontWeight: 600 }} title={item.rejection_reason || ''}>
-                        Rejected
-                      </span>
+                    {item.priority === 'priority' && (
+                      <span className="content-meta-flag">{PRIORITY_LABELS.priority}</span>
                     )}
-                    {isTakenDown && (
-                      <span className="orientation-badge" style={{ background: '#f3f4f6', color: '#374151', fontWeight: 600 }} title={item.takedown_reason || ''}>
-                        Taken Down
-                      </span>
-                    )}
-                    {readOnly && (
-                      <span className="orientation-badge" title={READ_ONLY_TITLE}>Read-only</span>
-                    )}
-                    {PRIORITY_LABELS[item.priority] && (
-                      <span className={`priority-badge priority-${item.priority}`}>{PRIORITY_LABELS[item.priority]}</span>
-                    )}
-                    {scheduleBadgeText(item) && (
-                      <span className="schedule-badge orientation-badge">{scheduleBadgeText(item)}</span>
-                    )}
+                    <span>{metaText}</span>
+                    {readOnly && <span title={READ_ONLY_TITLE}>Read-only</span>}
                   </div>
                 </div>
 
@@ -875,41 +870,22 @@ export default function Announcements() {
                 )}
 
                 <span className="assignment-cell">
-                  {displayCount === 0 ? (
-                    <span className="unassigned-badge">○ Unassigned (0 Displays)</span>
-                  ) : (
-                    <span className="assignment-summary">
-                      <span>
-                        {displayCount} Display{displayCount > 1 ? 's' : ''}
-                      </span>
-                      {!isCards && expiryBadge && (
-                        <small className={`expiry-pill tone-${expiryBadge.tone}`} title={`Ends: ${expiryBadge.detail}`}>
-                          {expiryBadge.text}
-                        </small>
-                      )}
-                    </span>
-                  )}
-                  {!isCards && displayCount === 0 && expiryBadge && item.ends_at && (
-                    <small className={`expiry-pill tone-${expiryBadge.tone}`} title={`Ends: ${expiryBadge.detail}`}>
-                      {expiryBadge.text}
+                  <span className={displayCount === 0 ? 'assignment-none' : 'assignment-summary'}>
+                    {displayCount === 0
+                      ? 'Not on any display'
+                      : `${displayCount} display${displayCount > 1 ? 's' : ''}`}
+                  </span>
+                  {expiryNote && (
+                    <small
+                      className={`expiry-note${expiryNote.soon ? ' is-soon' : ''}`}
+                      title={`Ends: ${expiryNote.detail}`}
+                    >
+                      {expiryNote.text}
                     </small>
                   )}
                 </span>
 
-                {isCards ? (
-                  <div className="card-footer">
-                    {expiryBadge ? (
-                      <small className={`expiry-pill tone-${expiryBadge.tone}`} title={`Ends: ${expiryBadge.detail}`}>
-                        {expiryBadge.text}
-                      </small>
-                    ) : (
-                      <span />
-                    )}
-                    {renderActions()}
-                  </div>
-                ) : (
-                  renderActions()
-                )}
+                {isCards ? <div className="card-footer">{renderActions()}</div> : renderActions()}
               </div>
             );
           })
@@ -1009,6 +985,19 @@ export default function Announcements() {
           />
         </div>
       </ConfirmModal>
+
+      <CrossUnitRequestModal
+        announcement={crossUnitTarget}
+        onClose={() => setCrossUnitTarget(null)}
+        onSubmitted={(item, target) => {
+          setCrossUnitTarget(null);
+          setRequestsRefreshKey((k) => k + 1);
+          setAlertModal({
+            title: 'Request Sent',
+            description: `Moderators of ${formatLabel(target)} will review "${item.title}" before it airs on their displays.`,
+          });
+        }}
+      />
 
       <ConfirmModal
         open={Boolean(alertModal)}

@@ -21,7 +21,7 @@ export default function Layout() {
     return <Navigate to="/login" replace />;
   }
 
-  const isLeadAdmin = user?.role === 'lead_admin';
+  const isLeadAdmin = (Boolean(user?.can_manage_users) && user?.scope_code === 'ALL');
   const userName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'User';
   const userInitials = userName
     .split(' ')

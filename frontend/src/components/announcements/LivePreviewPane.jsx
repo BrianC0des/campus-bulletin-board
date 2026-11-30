@@ -1,158 +1,75 @@
 import React, { useState } from 'react';
 import TemplateRenderer, { ScaledStage } from './templates/TemplateRenderer.jsx';
+import { SlideControls, getSlideDwellSeconds, usePreviewSlides } from './templates/ImageSlideshow.jsx';
 import { getTemplate, countWords } from './templates/templateRegistry.js';
+
+const ORIENTATIONS = [
+  { id: 'landscape', label: 'Landscape 16:9' },
+  { id: 'portrait', label: 'Portrait 9:16' },
+];
 
 export default function LivePreviewPane({ announcement }) {
   const [orientation, setOrientation] = useState('landscape');
+  const { imageIndex, controls } = usePreviewSlides(announcement);
   const template = getTemplate(announcement?.template_id);
   const words = countWords(announcement?.body);
   const overLimit = template.wordLimit > 0 && words > template.wordLimit;
-  const isPortrait = orientation === 'portrait';
 
   const scopeLabel = !announcement?.target_college || announcement.target_college === 'ALL'
     ? 'Campus-Wide'
     : announcement.target_college;
-  const durationLabel = announcement?.playback_duration ? `${announcement.playback_duration}s` : null;
+  const duration = Number(announcement?.playback_duration) || 0;
+  const dwell = duration ? getSlideDwellSeconds(announcement, duration) : 0;
 
   return (
     <div className="live-preview-pane">
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 10,
-          flexWrap: 'wrap',
-          marginBottom: 14,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <label style={{ margin: 0, fontWeight: 700, letterSpacing: '0.06em' }}>
-            LIVE DISPLAY PREVIEW
-          </label>
-          <span className="orientation-badge">
-            {scopeLabel}{durationLabel ? ` • ${durationLabel}` : ''}
-          </span>
+      <div className="preview-toolbar">
+        <div>
+          <div className="preview-title">Display preview</div>
+          <div className="preview-meta">
+            {scopeLabel}
+            {dwell ? ` · ${dwell}s on screen` : ''}
+          </div>
         </div>
 
-        <div
-          role="group"
-          aria-label="Preview orientation"
-          style={{
-            display: 'inline-flex',
-            border: '1px solid #d5d0c3',
-            borderRadius: 8,
-            overflow: 'hidden',
-            background: '#faf8f2',
-          }}
-        >
-          <button
-            type="button"
-            aria-pressed={!isPortrait}
-            onClick={() => setOrientation('landscape')}
-            style={{
-              border: 0,
-              padding: '5px 10px',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              background: !isPortrait ? '#101827' : 'transparent',
-              color: !isPortrait ? '#ffffff' : 'var(--ink)',
-            }}
-          >
-            Landscape 16:9
-          </button>
-          <button
-            type="button"
-            aria-pressed={isPortrait}
-            onClick={() => setOrientation('portrait')}
-            style={{
-              border: 0,
-              borderLeft: '1px solid #d5d0c3',
-              padding: '5px 10px',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              background: isPortrait ? '#101827' : 'transparent',
-              color: isPortrait ? '#ffffff' : 'var(--ink)',
-            }}
-          >
-            Portrait 9:16
-          </button>
+        <div className="preview-orientation" role="group" aria-label="Preview orientation">
+          {ORIENTATIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={orientation === option.id}
+              onClick={() => setOrientation(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div
-        className="tv-bezel"
-        style={{
-          background: '#14171c',
-          border: '1px solid #262b34',
-          borderRadius: 14,
-          padding: isPortrait ? '12px 10px 14px' : '11px 11px 14px',
-          maxWidth: isPortrait ? 270 : '100%',
-          margin: '0 auto',
-          boxShadow: '0 16px 32px -14px rgba(16, 24, 39, 0.38), 0 4px 10px rgba(16, 24, 39, 0.16)',
-        }}
-      >
-        <div
-          style={{
-            width: '100%',
-            aspectRatio: isPortrait ? '9 / 16' : '16 / 9',
-            overflow: 'hidden',
-            borderRadius: 6,
-            background: '#090b0e',
-          }}
-        >
-          <ScaledStage orientation={orientation} fit="contain">
+      <div className={`preview-canvas is-${orientation}`}>
+        <div className="preview-frame">
+          <ScaledStage orientation={orientation} fit="width">
             <TemplateRenderer
               announcement={announcement}
               orientation={orientation}
               displayName="PREVIEW"
               itemLabel="01 / 01"
+              imageIndex={imageIndex}
             />
           </ScaledStage>
         </div>
-        <div
-          aria-hidden="true"
-          style={{
-            width: 14,
-            height: 3,
-            borderRadius: 99,
-            background: '#22c55e',
-            opacity: 0.75,
-            margin: '8px auto 0',
-          }}
-        />
       </div>
 
-      <div
-        className="tv-stand"
-        aria-hidden="true"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          marginBottom: 4,
-        }}
-      >
-        <div style={{ width: isPortrait ? 34 : 52, height: 10, background: '#1e232b' }} />
-        <div
-          style={{
-            width: isPortrait ? 96 : 136,
-            height: 6,
-            borderRadius: '0 0 6px 6px',
-            background: '#14171c',
-            boxShadow: '0 6px 12px rgba(16, 24, 39, 0.2)',
-          }}
-        />
-      </div>
+      <SlideControls {...controls} />
+
+      {dwell > duration && (
+        <div className="preview-meta">
+          Extended from {duration}s so each of the {controls.count} photos shows long enough to read.
+        </div>
+      )}
 
       {template.wordLimit > 0 && (
-        <div
-          className={`word-count ${overLimit ? 'over' : ''}`}
-          role={overLimit ? 'alert' : 'status'}
-          style={{ marginTop: 10, fontSize: 13, color: overLimit ? '#8d271a' : 'var(--muted)' }}
-        >
+        <div className={`word-count${overLimit ? ' over' : ''}`} role={overLimit ? 'alert' : 'status'}>
           {words} / ~{template.wordLimit} words
           {overLimit && ' — long text may be too small to read from a distance. Consider shortening.'}
         </div>

@@ -111,7 +111,8 @@ router.get('/status', async (req, res, next) => {
   }
 });
 
-// POST /api/pairing/pair - Administrator pairs an unregistered display
+// POST /api/pairing/pair - Pair an unregistered display. Requires the can_manage_displays capability; student
+// authors and other submitters cannot pair, and nobody can pair into a unit outside their own scope.
 router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, next) => {
   try {
     const { code, name, location, department } = req.body || {};
@@ -140,7 +141,7 @@ router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, nex
     } else if (!allowed) {
       requestedDept = normalizeDepartment('');
     } else {
-      const own = normalizeCollege(req.user.college);
+      const own = normalizeCollege(req.user.scope_code);
       const fallback = allowed.includes(own) ? own : allowed.find((c) => c !== 'ALL') || (allowed.includes('ALL') ? 'ALL' : null);
       if (!fallback) {
         return res.status(403).json({ error: 'Cannot pair a display outside your unit' });

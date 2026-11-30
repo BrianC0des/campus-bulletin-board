@@ -178,7 +178,7 @@ async function seedCleanAccounts() {
     const adviserId = '44444444-4444-4444-4444-444444444444';
     await client.query(
       `UPDATE student_organizations 
-       SET adviser_id = $1, adviser_name = 'Prof. Manuel Roxas', adviser_email = 'adviser.ccs@wmsu.edu.ph'
+       SET adviser_id = $1, adviser_name = 'Prof. Manuel Roxas', adviser_email = 'bryansaavedrab272@gmail.com'
        WHERE code = 'CSS'`,
       [adviserId]
     );

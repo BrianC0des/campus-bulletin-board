@@ -14,6 +14,8 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --radius-control: 7px;
+  --focus-ring: 0 0 0 2px var(--white), 0 0 0 5px var(--blue);
   font-family: "DM Sans", sans-serif;
   color: var(--ink);
   background: #d9d8d2;

@@ -7,8 +7,6 @@ export const STAGE_SIZE = {
   portrait: { width: 1080, height: 1920 },
 };
 
-export const MAX_VISIBLE_IMAGES = 4;
-
 export function resolveSrc(src) {
   if (!src) return '';
   return src.startsWith('blob:') ? src : getImageUrl(src);
@@ -42,37 +40,6 @@ export function formatTimeRange(start, end) {
   const s = formatTime12h(start);
   if (!end) return s;
   return `${s} – ${formatTime12h(end)}`;
-}
-
-/** Photo grid with a +N badge on the 4th tile when more than 4 photos exist (#18). */
-export function PhotoGrid({ images = [], alt = 'Announcement', max = MAX_VISIBLE_IMAGES }) {
-  const visible = images.slice(0, max);
-  const extra = images.length - max;
-  if (visible.length === 0) return null;
-  return (
-    <div
-      className={`bulletin-photo-grid tpl-photo-grid count-${visible.length}`}
-      aria-label="Announcement photo collage"
-    >
-      {visible.map((src, i) => (
-        <div className={`photo-tile photo-${i + 1}`} key={`${src}-${i}`} style={{ overflow: 'hidden', position: 'relative' }}>
-          <img
-            src={resolveSrc(src)}
-            alt={`${alt} photo ${i + 1}`}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-          {i === visible.length - 1 && extra > 0 && (
-            <span className="photo-more-overlay" style={{ fontSize: 56 }} aria-label={`${extra} more photos`}>
-              +{extra}
-            </span>
-          )}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** Common header / footer chrome around template content. */

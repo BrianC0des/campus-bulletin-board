@@ -14,7 +14,7 @@ import api from '../services/api.js';
 export default function Displays() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isLeadAdmin = user?.role === 'lead_admin';
+  const isLeadAdmin = (Boolean(user?.can_manage_users) && user?.scope_code === 'ALL');
   const canManageDisplays = Boolean(user?.can_manage_displays);
   const hasCampusWideScope = useMemo(
     () =>

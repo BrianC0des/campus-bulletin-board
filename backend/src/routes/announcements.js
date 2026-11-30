@@ -129,6 +129,44 @@ function canReadAnnouncement(user, targetCollege) {
   return !allowed || target === 'ALL' || allowed.includes(target);
 }
 
+// Multi-tenant visibility (Fix 17.8 / 17.9). Appends bind values to `params` and returns a SQL predicate over
+// the `a` alias of v_announcements. A user sees:
+//   a) their own announcements and those of their student organization (any status, drafts included),
+//   b) live (status 'active') announcements for their own unit or Campus-Wide,
+//   c) with can_publish: non-draft announcements in their own unit (pending ones awaiting moderation) plus
+//      non-draft announcements with a cross-unit publish request addressed to their unit.
+// Drafts and other organizations' pending/rejected notices are never exposed to anyone else.
+function announcementVisibilitySql(user, params) {
+  const bind = (value, type) => {
+    params.push(value);
+    return `$${params.length}::${type}`;
+  };
+  const notDraft = "a.publish_status <> 'draft'";
+  const scopeExpr = "UPPER(COALESCE(a.target_scope, 'ALL'))";
+  const uid = bind(user.id, 'uuid');
+  const ownership = user.organization_id
+    ? `(a.author_id = ${uid} OR a.organization_id = ${bind(user.organization_id, 'uuid')})`
+    : `a.author_id = ${uid}`;
+
+  // Campus-wide moderators oversee every unit
+  if (user.can_publish && user.scope_code === 'ALL') {
+    return `(${ownership} OR ${notDraft})`;
+  }
+
+  const scope = bind(normalizeScope(user.scope_code), 'text');
+  const clauses = [
+    ownership,
+    `(${scopeExpr} IN (${scope}, 'ALL') AND a.publish_status = 'published' AND a.display_status = 'approved')`
+  ];
+  if (user.can_publish) {
+    clauses.push(`(${scopeExpr} = ${scope} AND ${notDraft})`);
+    clauses.push(
+      `(${notDraft} AND EXISTS (SELECT 1 FROM announcement_scope_requests pr WHERE pr.announcement_id = a.id AND pr.target_scope = ${scope}))`
+    );
+  }
+  return `(${clauses.join(' OR ')})`;
+}
+
 // --- Field validation ------------------------------------------------------
 
 const isBlank = (v) => v === undefined || v === null || v === '' || v === 'null';
@@ -320,7 +358,8 @@ async function resolveDisplayLinksForUpdate(user, announcementId, requestedIds) 
 // Facebook Page credentials live in college_facebook_pages, one row per college; 'ALL' is the Campus-Wide
 // official Page, configurable only by lead admins. Returns { college } or { status, error }.
 function resolveFacebookScope(user, requested) {
-  const isLead = user?.role === 'lead_admin';
+  // Lead admin = user-management capability at Campus-Wide scope (3NF capability check, no legacy role string)
+  const isLead = Boolean(user?.can_manage_users) && user?.scope_code === 'ALL';
   const raw = String(requested ?? '').trim();
 
   let college;
@@ -385,7 +424,7 @@ router.post('/facebook/config', requireAuth, requireCanManageFacebook, async (re
 
 async function findAnnouncement(id) {
   const result = await query(
-    `SELECT id, author_id, display_status, publish_status,
+    `SELECT id, title, author_id, organization_id, display_status, publish_status,
             target_scope, target_college, image_url, image_urls
      FROM announcements WHERE id = $1 AND deleted_at IS NULL`,
     [id]
@@ -407,14 +446,8 @@ router.delete('/facebook/config', requireAuth, requireCanManageFacebook, async (
 // GET /api/announcements - List announcements with 3NF status and assigned screens
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const isLead = req.user.scope_code === 'ALL';
     const params = [];
-    let where = '';
-
-    if (!isLead) {
-      params.push(req.user.scope_code, req.user.id);
-      where = `WHERE (UPPER(COALESCE(a.target_scope, 'ALL')) = $1 OR UPPER(COALESCE(a.target_scope, 'ALL')) = 'ALL' OR a.author_id = $2)`;
-    }
+    const where = `WHERE ${announcementVisibilitySql(req.user, params)}`;
 
     const result = await query(
       `SELECT
@@ -445,6 +478,195 @@ router.get('/', requireAuth, async (req, res, next) => {
     next(err);
   }
 });
+
+// --- Cross-unit publish requests (Fix 17.10) ---------------------------------
+// Authors are confined to their own unit. To air an approved notice on another unit's (or Campus-Wide) displays
+// they file a request; moderators (can_publish) of the TARGET unit approve or reject it. Approval assigns the
+// notice to that unit's paired displays.
+
+const PUBLISH_REQUEST_SELECT = `
+  SELECT pr.id, pr.announcement_id, pr.target_scope, pr.status, pr.review_note, pr.reviewed_at, pr.created_at,
+         a.title AS announcement_title, a.target_scope AS home_scope, a.organization_name,
+         ru.full_name AS requested_by_name, rv.full_name AS reviewed_by_name
+  FROM announcement_scope_requests pr
+  JOIN v_announcements a ON a.id = pr.announcement_id
+  LEFT JOIN users ru ON ru.id = pr.requested_by
+  LEFT JOIN users rv ON rv.id = pr.reviewed_by`;
+
+// GET /api/announcements/publish-requests - { incoming: requests awaiting my unit, outgoing: requests I or my org filed }
+router.get('/publish-requests', requireAuth, async (req, res, next) => {
+  try {
+    let incoming = [];
+    if (req.user.can_publish) {
+      const params = [];
+      let scopeFilter = '';
+      if (req.user.scope_code !== 'ALL') {
+        params.push(normalizeScope(req.user.scope_code));
+        scopeFilter = `WHERE pr.target_scope = $${params.length}::text`;
+      }
+      incoming = (await query(
+        `${PUBLISH_REQUEST_SELECT} ${scopeFilter} ORDER BY (pr.status = 'pending') DESC, pr.created_at DESC LIMIT 100`,
+        params
+      )).rows;
+    }
+
+    const outParams = [req.user.id];
+    let ownerFilter = 'pr.requested_by = $1::uuid';
+    if (req.user.organization_id) {
+      outParams.push(req.user.organization_id);
+      ownerFilter += ` OR a.organization_id = $${outParams.length}::uuid`;
+    }
+    const outgoing = (await query(
+      `${PUBLISH_REQUEST_SELECT} WHERE ${ownerFilter} ORDER BY pr.created_at DESC LIMIT 100`,
+      outParams
+    )).rows;
+
+    res.json({ incoming, outgoing });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/announcements/:id/publish-requests - Ask another unit to air one of my approved announcements
+router.post('/:id/publish-requests', requireAuth, requireCanSubmit, async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(req.params.id)) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
+    const existing = await findAnnouncement(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
+
+    const isAuthor = existing.author_id === req.user.id;
+    const isOrgMember = Boolean(existing.organization_id) && existing.organization_id === req.user.organization_id;
+    const isUnitModerator = req.user.can_publish && canAccessCollege(req.user, existing.target_college);
+    if (!isAuthor && !isOrgMember && !isUnitModerator) {
+      return res.status(403).json({ error: 'Permission denied: Cannot request publishing for this announcement' });
+    }
+    if (req.user.scope_code === 'ALL') {
+      return res.status(400).json({ error: 'Campus-wide accounts can publish to any unit directly' });
+    }
+    if (existing.publish_status !== 'published' || existing.display_status !== 'approved') {
+      return res.status(409).json({ error: 'Only approved, published announcements can be sent to another unit' });
+    }
+
+    const parsedTarget = parseCollege(req.body?.target_scope ?? req.body?.target_college);
+    if (!parsedTarget) {
+      return res.status(400).json({ error: 'A valid target unit is required' });
+    }
+    const target = normalizeCollege(parsedTarget);
+    if (target === normalizeCollege(existing.target_college)) {
+      return res.status(400).json({ error: 'The announcement already targets that unit' });
+    }
+    const unit = await query('SELECT code FROM org_units WHERE code = $1', [target]);
+    if (unit.rows.length === 0) {
+      return res.status(400).json({ error: `Unknown unit '${target}'` });
+    }
+
+    // A declined request may be re-filed; pending or approved ones are final until reviewed
+    const saved = await query(
+      `INSERT INTO announcement_scope_requests (announcement_id, target_scope, requested_by)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (announcement_id, target_scope) DO UPDATE
+         SET status = 'pending', requested_by = EXCLUDED.requested_by, review_note = NULL,
+             reviewed_by = NULL, reviewed_at = NULL, created_at = CURRENT_TIMESTAMP
+         WHERE announcement_scope_requests.status = 'declined'
+       RETURNING id, announcement_id, target_scope, status, created_at`,
+      [existing.id, target, req.user.id]
+    );
+    if (saved.rows.length === 0) {
+      return res.status(409).json({ error: 'A request for this unit already exists' });
+    }
+
+    await query(
+      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
+       VALUES ($1, 'publish_request_created', 'announcement', $2, $3, $4)`,
+      [req.user.id, existing.id, JSON.stringify({ target_scope: target }), req.ip]
+    );
+
+    res.status(201).json({ success: true, request: saved.rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Shared approve/reject handler: only can_publish moderators of the target unit may review.
+function reviewPublishRequest(decision) {
+  return async (req, res, next) => {
+    try {
+      if (!UUID_RE.test(req.params.requestId)) {
+        return res.status(404).json({ error: 'Publish request not found' });
+      }
+      const found = await query(
+        `SELECT pr.id, pr.announcement_id, pr.target_scope, pr.status,
+                a.display_status, a.publish_status
+         FROM announcement_scope_requests pr
+         JOIN announcements a ON a.id = pr.announcement_id AND a.deleted_at IS NULL
+         WHERE pr.id = $1`,
+        [req.params.requestId]
+      );
+      const request = found.rows[0];
+      if (!request) {
+        return res.status(404).json({ error: 'Publish request not found' });
+      }
+      if (!canAccessScope(req.user, request.target_scope)) {
+        return res.status(403).json({ error: 'Only moderators of the target unit can review this request' });
+      }
+      if (request.status !== 'pending') {
+        return res.status(409).json({ error: `Request was already ${request.status}` });
+      }
+
+      const approve = decision === 'approved';
+      if (approve) {
+        if (request.publish_status !== 'published' || request.display_status !== 'approved') {
+          return res.status(409).json({ error: 'The announcement is no longer approved for broadcast' });
+        }
+        const targetValues = request.target_scope === 'ALL' ? ['CAMPUS-WIDE', 'ALL'] : [request.target_scope];
+        await query(
+          `INSERT INTO announcement_displays (announcement_id, display_id, assigned_by)
+           SELECT $1, d.id, $3 FROM displays d
+           WHERE d.is_paired = TRUE AND UPPER(COALESCE(d.department, 'Campus-Wide')) = ANY($2::text[])
+             AND NOT EXISTS (
+               SELECT 1 FROM announcement_displays ad WHERE ad.announcement_id = $1 AND ad.display_id = d.id
+             )`,
+          [request.announcement_id, targetValues, req.user.id]
+        );
+      }
+
+      const note = String(req.body?.reason || req.body?.review_note || '').trim().slice(0, 500) || null;
+      const updated = await query(
+        `UPDATE announcement_scope_requests
+         SET status = $1, reviewed_by = $2, reviewed_at = CURRENT_TIMESTAMP, review_note = $3
+         WHERE id = $4 AND status = 'pending'
+         RETURNING id, announcement_id, target_scope, status, review_note, reviewed_at`,
+        [decision, req.user.id, note, request.id]
+      );
+      if (updated.rows.length === 0) {
+        return res.status(409).json({ error: 'Request was already reviewed' });
+      }
+
+      await query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, $2, 'announcement', $3, $4, $5)`,
+        [
+          req.user.id,
+          approve ? 'publish_request_approved' : 'publish_request_rejected',
+          request.announcement_id,
+          JSON.stringify({ target_scope: request.target_scope }),
+          req.ip,
+        ]
+      );
+
+      res.json({ success: true, request: updated.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+router.patch('/publish-requests/:requestId/approve', requireAuth, requireCanPublish, reviewPublishRequest('approved'));
+router.patch('/publish-requests/:requestId/reject', requireAuth, requireCanPublish, reviewPublishRequest('declined'));
 
 // GET /api/announcements/action - Bot-safe faculty adviser token endorsement preview
 router.get('/action', async (req, res, next) => {
@@ -619,15 +841,17 @@ router.post('/action', async (req, res, next) => {
 // GET /api/announcements/:id - Get single announcement
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
-    const result = await query('SELECT * FROM v_announcements WHERE id = $1', [req.params.id]);
+    if (!UUID_RE.test(req.params.id)) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
+    // Same visibility rules as the list; hidden announcements look identical to missing ones
+    const params = [req.params.id];
+    const visible = announcementVisibilitySql(req.user, params);
+    const result = await query(`SELECT a.* FROM v_announcements a WHERE a.id = $1::uuid AND ${visible}`, params);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Announcement not found' });
     }
-    const ann = result.rows[0];
-    if (ann.author_id !== req.user.id && !canReadAnnouncement(req.user, ann.target_scope)) {
-      return res.status(403).json({ error: 'You do not have access to this announcement' });
-    }
-    res.json({ announcement: ann });
+    res.json({ announcement: result.rows[0] });
   } catch (err) {
     next(err);
   }
@@ -724,24 +948,25 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
           [resolvedOrgId]
         );
         const org = orgRes.rows[0];
-        if (org && org.adviser_email) {
+        const effectiveAdviserEmail = process.env.DEMO_ADVISER_EMAIL || org?.adviser_email;
+        if (org && effectiveAdviserEmail) {
           const { rawToken: approveToken } = await createActionToken({
             announcementId: announcement.id,
             action: 'approve',
-            adviserEmail: org.adviser_email,
+            adviserEmail: effectiveAdviserEmail,
             adviserId: org.adviser_id,
           });
           const { rawToken: rejectToken } = await createActionToken({
             announcementId: announcement.id,
             action: 'reject',
-            adviserEmail: org.adviser_email,
+            adviserEmail: effectiveAdviserEmail,
             adviserId: org.adviser_id,
           });
           await sendAdviserActionEmail({
             announcement,
             organization: org,
             author: req.user,
-            adviserEmail: org.adviser_email,
+            adviserEmail: effectiveAdviserEmail,
             approveToken,
             rejectToken,
             baseUrl: `${req.protocol}://${req.get('host')}`,

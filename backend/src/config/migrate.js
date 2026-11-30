@@ -23,7 +23,8 @@ export async function runMigration() {
     { file: '007_drop_created_by.sql', name: 'Phase 3: Drop Redundant created_by Column' },
     { file: '008_pairing_code_prev2.sql', name: 'Phase 3: Extend Pairing Grace Window to 3 Minutes' },
     { file: '009_action_tokens.sql', name: 'Phase 3b: Faculty Adviser 1-Click Action Tokens' },
-    { file: '010_user_organization_link.sql', name: 'Phase 3b: Link Users to Student Organizations' }
+    { file: '010_user_organization_link.sql', name: 'Phase 3b: Link Users to Student Organizations' },
+    { file: '011_publish_requests.sql', name: 'Phase 3c: Cross-Unit Publish Requests' }
   ];
 
   const client = await pool.connect();
