@@ -30,7 +30,7 @@ export default function PairingModal({ onClose, onPaired }) {
 
   const departmentOptions = useMemo(() => {
     if (isLeadAdmin) {
-      return getCollegeOptions({ includeCampusWide: true, includeCustom: true });
+      return getCollegeOptions({ includeCampusWide: true });
     }
     const allOpts = getCollegeOptions({
       includeCampusWide: hasCampusWideScope,
@@ -106,11 +106,11 @@ export default function PairingModal({ onClose, onPaired }) {
   const connectDisplay = async (e) => {
     e.preventDefault();
     if (isDepartmentLocked && departmentOptions.length === 0) {
-      setError('No college scope assigned — contact a Lead Admin.');
+      setError('No unit assigned — contact a Campus Admin.');
       return;
     }
     if (department === 'Custom' && !customDepartment.trim()) {
-      setError('Please enter a custom college or department name.');
+      setError('Please enter a custom unit name.');
       return;
     }
     const resolvedDepartment =
@@ -201,24 +201,24 @@ export default function PairingModal({ onClose, onPaired }) {
           </label>
           {isDepartmentLocked && departmentOptions.length === 0 && (
             <div className="pairing-error" role="alert">
-              No college scope assigned — contact a Lead Admin before pairing a display.
+              No unit assigned — contact a Campus Admin before pairing a display.
             </div>
           )}
           {!isDepartmentLocked && (
             <label>
-              COLLEGE / DEPARTMENT
+              UNIT
               <CustomSelect
                 className="field"
                 value={department}
                 onChange={setDepartment}
-                ariaLabel="Select college or department"
+                ariaLabel="Select unit"
                 options={departmentOptions}
               />
             </label>
           )}
           {!isDepartmentLocked && department === 'Custom' && (
             <label>
-              CUSTOM COLLEGE / DEPARTMENT
+              CUSTOM UNIT
               <input
                 className="field"
                 value={customDepartment}

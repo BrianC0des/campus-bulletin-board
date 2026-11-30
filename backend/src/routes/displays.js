@@ -1,7 +1,7 @@
 import express from 'express';
 import { query } from '../config/db.js';
-import { requireAdmin, requireDisplayCredential } from '../middleware/auth.js';
-import { canAccessCollege, normalizeDepartment, scopeSqlValues } from '../utils/scope.js';
+import { requireAdmin, requireCanManageDisplays, requireDisplayCredential } from '../middleware/auth.js';
+import { canAccessCollege, normalizeCollege, normalizeDepartment, scopeSqlValues } from '../utils/scope.js';
 
 const router = express.Router();
 
@@ -195,7 +195,7 @@ router.post('/heartbeat', async (req, res, next) => {
 });
 
 // PATCH /api/displays/:id - Update rotation speed, department, orientation, and/or layout_mode
-router.patch('/:id', requireAdmin, async (req, res, next) => {
+router.patch('/:id', requireAdmin, requireCanManageDisplays, async (req, res, next) => {
   try {
     const { rotation_speed, department, orientation, layout_mode } = req.body;
     const sets = [];
@@ -216,10 +216,17 @@ router.patch('/:id', requireAdmin, async (req, res, next) => {
     if (department !== undefined) {
       const newDepartment = normalizeDepartment(department);
       if (!canAccessCollege(req.user, newDepartment)) {
-        return res.status(403).json({ error: 'You can only assign displays to your own college or campus-wide' });
+        return res.status(403).json({ error: 'You can only assign displays to your own unit or campus-wide' });
+      }
+      const scopeCode = normalizeCollege(newDepartment);
+      const unit = await query('SELECT code FROM org_units WHERE code = $1', [scopeCode]);
+      if (unit.rows.length === 0) {
+        return res.status(400).json({ error: `Unknown unit '${scopeCode}'` });
       }
       params.push(newDepartment);
       sets.push(`department = $${params.length}`);
+      params.push(scopeCode);
+      sets.push(`scope_code = $${params.length}`);
     }
 
     if (orientation !== undefined) {
@@ -261,7 +268,7 @@ router.patch('/:id', requireAdmin, async (req, res, next) => {
 });
 
 // DELETE /api/displays/:id - Fully remove a display record
-router.delete('/:id', requireAdmin, async (req, res, next) => {
+router.delete('/:id', requireAdmin, requireCanManageDisplays, async (req, res, next) => {
   try {
     const display = await loadScopedDisplay(req, res);
     if (!display) return;
@@ -273,7 +280,7 @@ router.delete('/:id', requireAdmin, async (req, res, next) => {
 });
 
 // POST /api/displays/:id/unregister - Unpair a display (kept for backwards compat)
-router.post('/:id/unregister', requireAdmin, async (req, res, next) => {
+router.post('/:id/unregister', requireAdmin, requireCanManageDisplays, async (req, res, next) => {
   try {
     const display = await loadScopedDisplay(req, res);
     if (!display) return;

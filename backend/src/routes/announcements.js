@@ -294,28 +294,28 @@ function resolveFacebookScope(user, requested) {
     // No explicit target: lead admins default to Campus-Wide, college admins to their first assigned college
     college = isLead ? 'ALL' : (allowedColleges(user) || []).find((c) => c !== 'ALL');
     if (!college) {
-      return { status: 403, error: 'No college is assigned to your account' };
+      return { status: 403, error: 'No unit is assigned to your account' };
     }
   } else {
     const parsed = parseCollege(raw);
     if (!parsed) {
-      return { status: 400, error: 'Invalid college' };
+      return { status: 400, error: 'Invalid unit' };
     }
     college = normalizeCollege(parsed);
   }
 
   if (isLead) {
     if (college !== 'ALL') {
-      return { status: 403, error: 'Lead Administrators only manage the Campus-Wide Facebook Page' };
+      return { status: 403, error: 'Campus Admins only manage the Campus-Wide Facebook Page' };
     }
     return { college: 'ALL' };
   }
 
   if (college === 'ALL') {
-    return { status: 403, error: 'Only Lead Administrators can manage the Campus-Wide Facebook Page' };
+    return { status: 403, error: 'Only Campus Admins can manage the Campus-Wide Facebook Page' };
   }
   if (!canAccessCollege(user, college)) {
-    return { status: 403, error: 'You do not have access to this college' };
+    return { status: 403, error: 'You do not have access to this unit' };
   }
   return { college };
 }
@@ -555,10 +555,10 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
 
     const targetCollege = parseCollege(req.body.target_college || req.body.target_scope);
     if (targetCollege === null) {
-      return res.status(400).json({ error: 'Invalid target college' });
+      return res.status(400).json({ error: 'Invalid target unit' });
     }
     if (targetCollege !== undefined && !canAccessCollege(req.user, targetCollege)) {
-      return res.status(403).json({ error: 'You can only post to your own college or campus-wide' });
+      return res.status(403).json({ error: 'You can only post to your own unit or campus-wide' });
     }
 
     const parsed = parseAnnouncementFields(req.body);
@@ -752,13 +752,16 @@ router.post('/:id/facebook', requireAuth, requireCanManageFacebook, async (req, 
     const targetCollege = normalizeCollege(ann.target_college);
     if (req.user.scope_code === 'ALL') {
       if (targetCollege !== 'ALL') {
-        return res.status(403).json({ error: 'College-scoped notices are bulletin-board only for Lead Admins' });
+        return res.status(403).json({ error: 'Unit-scoped notices are bulletin-board only for Campus Admins' });
       }
     } else if (targetCollege === 'ALL' || !canAccessCollege(req.user, ann.target_college)) {
       return res.status(403).json({ error: 'You do not have access to publish this announcement to Facebook' });
     }
     if (ann.publish_status === 'draft' || ann.status === 'draft') {
       return res.status(400).json({ error: 'Draft announcements cannot be shared to Facebook. Publish the announcement first.' });
+    }
+    if (ann.display_status !== 'approved') {
+      return res.status(400).json({ error: 'Only approved announcements can be shared to Facebook.' });
     }
     if (ann.status === 'expired') {
       return res.status(400).json({ error: 'Expired announcements cannot be shared to Facebook.' });

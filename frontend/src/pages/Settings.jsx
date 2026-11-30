@@ -210,7 +210,7 @@ export default function Settings() {
       setProfileSavedMsg(`${primaryCollegeCode} logo updated.`);
       setTimeout(() => setProfileSavedMsg(''), 3500);
     } catch (err) {
-      setProfileError(err.message || 'Could not upload college logo.');
+      setProfileError(err.message || 'Could not upload unit logo.');
     } finally {
       setSavingLogo(false);
     }
@@ -226,7 +226,7 @@ export default function Settings() {
       setProfileSavedMsg(`${primaryCollegeCode} logo removed.`);
       setTimeout(() => setProfileSavedMsg(''), 3500);
     } catch (err) {
-      setProfileError(err.message || 'Could not remove college logo.');
+      setProfileError(err.message || 'Could not remove unit logo.');
     } finally {
       setSavingLogo(false);
     }
@@ -234,7 +234,7 @@ export default function Settings() {
 
   const assignedScopes = Array.isArray(user?.allowed_colleges) && user.allowed_colleges.length > 0
     ? user.allowed_colleges.map((c) => formatLabel(c)).join(', ')
-    : (user?.college ? formatLabel(user.college) : 'No college scope assigned');
+    : (user?.college ? formatLabel(user.college) : 'No unit assigned');
 
   return (
     <div>
@@ -243,7 +243,7 @@ export default function Settings() {
           <div className="eyebrow">CONTROL ROOM / SETTINGS</div>
           <h2>System &amp; Integration Settings</h2>
           <p className="page-description">
-            Manage your administrator profile, broadcast network defaults, and Facebook Page integration.
+            Manage your profile, broadcast network defaults, and Facebook Page integration.
           </p>
         </div>
       </div>
@@ -268,7 +268,7 @@ export default function Settings() {
               <h3>Profile &amp; Scoping</h3>
             </div>
             <span className="content-status active">
-              {isLeadAdmin ? 'Lead Admin' : 'Campus Admin'}
+              {isLeadAdmin ? 'Campus Admin' : 'Unit Admin'}
             </span>
           </div>
 
@@ -302,7 +302,7 @@ export default function Settings() {
                 </form>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <strong>{user?.full_name || 'Administrator'}</strong>
+                  <strong>{user?.full_name || 'User'}</strong>
                   <button
                     type="button"
                     className="text-action"
@@ -323,15 +323,15 @@ export default function Settings() {
             </div>
             <div className="settings-kv-row">
               <span>Role</span>
-              <strong>{isLeadAdmin ? 'Lead Campus Administrator' : 'Campus / College Administrator'}</strong>
+              <strong>{isLeadAdmin ? 'Campus Admin' : 'Unit Admin'}</strong>
             </div>
             <div className="settings-kv-row">
               <span>Assigned Scope</span>
-              <strong>{isLeadAdmin ? 'Campus-Wide & All Colleges' : assignedScopes}</strong>
+              <strong>{isLeadAdmin ? 'Campus-Wide & All Units' : assignedScopes}</strong>
             </div>
-            {primaryCollegeCode && (
+            {primaryCollegeCode && user?.can_publish && (
               <div className="settings-kv-row">
-                <span>College / Department Logo</span>
+                <span>Unit Logo</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <input
                     ref={logoInputRef}
@@ -485,7 +485,7 @@ export default function Settings() {
           <p className="settings-hint">
             {fbStatus?.connected
               ? `Announcements for ${formatLabel(fbCollege)} will post directly to "${fbStatus.pageName}" (Page ID: ${fbStatus.pageId}).`
-              : 'Connect a Meta Facebook Page for this department so admins can publish announcements directly from PASKIL.'}
+              : 'Connect a Meta Facebook Page for this unit so admins can publish announcements directly from PASKIL.'}
           </p>
 
           {showFbGuide && (
@@ -634,7 +634,7 @@ export default function Settings() {
       <ConfirmModal
         open={confirmDisconnectFb}
         title={`Disconnect ${formatLabel(fbCollege || 'ALL')} Facebook Page?`}
-        description="PASKIL will switch this department back to Local Demo Mode until a Page is reconnected."
+        description="PASKIL will switch this unit back to Local Demo Mode until a Page is reconnected."
         confirmLabel="Disconnect Page"
         danger
         onCancel={() => setConfirmDisconnectFb(false)}

@@ -5,11 +5,12 @@ import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import { useColleges } from '../utils/colleges.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
 
 const DISABLE_REASONS = [
   'Term ended / Rotation complete',
-  'Transferred to another college or department',
+  'Transferred to another unit',
   'On leave / Temporary suspension',
   'Security / Policy concern',
   'Other',
@@ -87,6 +88,8 @@ function downloadCsv(filename, csvContent) {
 }
 
 export default function Users() {
+  const { user: signedInUser } = useAuth();
+  const isCampusAdmin = signedInUser?.role === 'lead_admin';
   const addUserTitleId = useId();
   const importTitleId = useId();
   const [users, setUsers] = useState([]);
@@ -189,7 +192,7 @@ export default function Users() {
         extraValues: users.map((u) => u.college || u.department),
       }).map((opt) =>
         opt.value === 'All'
-          ? { ...opt, label: 'All Colleges & Departments', shortLabel: 'All Colleges & Departments' }
+          ? { ...opt, label: 'All Units', shortLabel: 'All Units' }
           : opt
       ),
     [users, getCollegeOptions]
@@ -197,7 +200,7 @@ export default function Users() {
 
   const adminCollegeOptions = useMemo(
     () => [
-      { value: '', label: 'Select college / department', shortLabel: 'Select college / department' },
+      { value: '', label: 'Select unit', shortLabel: 'Select unit' },
       ...getCollegeOptions({
         includeAllFilter: false,
         includeCampusWide: false,
@@ -300,9 +303,9 @@ export default function Users() {
       }
       await api.patch(`/users/${u.id}/status`, { status: 'active' });
       await fetchUsers();
-      setAlertModal({ title: 'Administrator approved', description: `${u.full_name || u.email} can now sign in.` });
+      setAlertModal({ title: 'User approved', description: `${u.full_name || u.email} can now sign in.` });
     } catch (err) {
-      setActionError(err.message || 'Could not approve administrator.');
+      setActionError(err.message || 'Could not approve user.');
     }
   };
 
@@ -327,14 +330,14 @@ export default function Users() {
       setRemoveCollegeTarget(null);
     } catch (err) {
       setRemoveCollegeTarget(null);
-      setColError(err.message || 'Could not remove college.');
+      setColError(err.message || 'Could not remove unit.');
     }
   };
 
   const handleSaveScopes = async () => {
     if (!editScopeTarget) return;
     if (!editScopeCollege) {
-      setScopeError('Please select a college or department.');
+      setScopeError('Please select a unit.');
       return;
     }
     try {
@@ -344,14 +347,14 @@ export default function Users() {
       if (editScopeTarget._approveOnSave) {
         await api.patch(`/users/${editScopeTarget.id}/status`, { status: 'active' });
         setAlertModal({
-          title: 'Administrator approved',
+          title: 'User approved',
           description: `${editScopeTarget.full_name || editScopeTarget.email} has been assigned to ${editScopeCollege} and can now sign in.`,
         });
       }
       await fetchUsers();
       setEditScopeTarget(null);
     } catch (err) {
-      setScopeError(err.message || 'Could not update college assignment.');
+      setScopeError(err.message || 'Could not update unit assignment.');
     } finally {
       setSavingScopes(false);
     }
@@ -370,7 +373,7 @@ export default function Users() {
       setNewColCode('');
       setNewColName('');
     } catch (err) {
-      setColError(err.message || 'Could not add college.');
+      setColError(err.message || 'Could not add unit.');
     } finally {
       setSavingCol(false);
     }
@@ -387,7 +390,7 @@ export default function Users() {
       return;
     }
     if (newRole !== 'lead_admin' && !newCollege) {
-      setUserError('Please select a college or department for this College Admin.');
+      setUserError('Please select a unit for this Unit Admin.');
       return;
     }
 
@@ -418,11 +421,11 @@ export default function Users() {
       setNewCollege('');
       setShowAddUser(false);
       setAlertModal({
-        title: 'Administrator created',
+        title: 'User created',
         description: `${fullName} has been added to the control room directory.`,
       });
     } catch (err) {
-      setUserError(err.message || 'Failed to create administrator account.');
+      setUserError(err.message || 'Failed to create user account.');
     } finally {
       setSubmittingUser(false);
     }
@@ -434,7 +437,7 @@ export default function Users() {
     const isCurrentlyActive = isUserActive(target);
     if (isCurrentlyActive && target.role === 'lead_admin' && activeLeadAdminCount <= 1) {
       setAccountStatusTarget(null);
-      setActionError('Cannot disable the last active Lead Campus Admin.');
+      setActionError('Cannot disable the last active Campus Admin.');
       return;
     }
     const resolvedReason = isCurrentlyActive
@@ -475,10 +478,10 @@ export default function Users() {
   const handleExportCsv = () => {
     // #19: Blob-based download with full RFC-4180 quote escaping on every
     // field (not just name), instead of an encodeURI(data:) href.
-    const headers = ['Name', 'Email', 'Role', 'College', 'Status'];
+    const headers = ['Name', 'Email', 'Role', 'Unit', 'Status'];
     const rows = users.map((u) => {
       const name = u.full_name || u.name || '';
-      const role = u.role === 'lead_admin' ? 'Lead Campus Admin' : 'College Admin';
+      const role = u.role === 'lead_admin' ? 'Campus Admin' : 'Unit Admin';
       const status = isUserPending(u) ? 'Pending' : (isUserActive(u) ? 'Active' : 'Disabled');
       const assignedList = Array.isArray(u.allowed_colleges) && u.allowed_colleges.length > 0
         ? u.allowed_colleges
@@ -552,7 +555,7 @@ export default function Users() {
 
   const handleSubmitImport = async () => {
     if (importRows.length === 0) {
-      setImportError('Choose a CSV file with at least one administrator row.');
+      setImportError('Choose a CSV file with at least one user row.');
       return;
     }
     if (importErrors.length > 0) {
@@ -572,7 +575,7 @@ export default function Users() {
       const skippedCount = result?.skipped ?? 0;
       setAlertModal({
         title: 'Import complete',
-        description: `${createdCount} administrator account(s) imported${skippedCount ? `, ${skippedCount} skipped (already registered)` : ''}.`,
+        description: `${createdCount} user account(s) imported${skippedCount ? `, ${skippedCount} skipped (already registered)` : ''}.`,
       });
     } catch (err) {
       setImportError(err.message || 'Failed to import administrators.');
@@ -586,7 +589,7 @@ export default function Users() {
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
-          <span>Backend unreachable — showing cached administrator directory.</span>
+          <span>Backend unreachable — showing cached user directory.</span>
         </div>
       )}
 
@@ -598,8 +601,8 @@ export default function Users() {
 
       <div className="page-heading">
         <div>
-          <div className="eyebrow">CONTROL ROOM / USERS &amp; COLLEGES</div>
-          <h2>User &amp; College Management</h2>
+          <div className="eyebrow">CONTROL ROOM / USERS &amp; UNITS</div>
+          <h2>User &amp; Unit Management</h2>
         </div>
         {activeTab === 'users' && (
           <div className="page-actions">
@@ -633,13 +636,13 @@ export default function Users() {
                 setShowAddUser(true);
               }}
             >
-              Add administrator <span>+</span>
+              Add user <span>+</span>
             </button>
           </div>
         )}
       </div>
 
-      <div className="users-tabs-bar" role="tablist" aria-label="User and college management sections">
+      <div className="users-tabs-bar" role="tablist" aria-label="User and unit management sections">
         <button
           type="button"
           role="tab"
@@ -647,7 +650,7 @@ export default function Users() {
           className={`wizard-step-tab ${activeTab === 'users' ? 'active' : ''}`}
           onClick={() => setActiveTab('users')}
         >
-          <UsersIcon size={15} /> Administrators ({users.length})
+          <UsersIcon size={15} /> Users ({users.length})
         </button>
         <button
           type="button"
@@ -656,17 +659,18 @@ export default function Users() {
           className={`wizard-step-tab ${activeTab === 'colleges' ? 'active' : ''}`}
           onClick={() => setActiveTab('colleges')}
         >
-          <Building2 size={15} /> Colleges &amp; Departments ({colleges.length})
+          <Building2 size={15} /> Units ({colleges.length})
         </button>
       </div>
 
       {activeTab === 'colleges' ? (
         <div className="sketch-box form-section" style={{ padding: 20 }}>
-          <h3 style={{ margin: '0 0 6px', fontFamily: 'Space Grotesk, sans-serif' }}>Campus Colleges &amp; Offices</h3>
+          <h3 style={{ margin: '0 0 6px', fontFamily: 'Space Grotesk, sans-serif' }}>Campus Units</h3>
           <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--muted)' }}>
-            Configure the colleges, departments, and offices for your institution. Lead Campus Administrators manage this directory.
+            Configure the colleges, offices, and student governance units for your institution. Campus Admins manage this directory.
           </p>
 
+          {isCampusAdmin && (
           <form onSubmit={handleAddCollege} className="manage-college-form">
             <div className="manage-college-grid">
               <label>
@@ -694,17 +698,18 @@ export default function Users() {
                 <select className="field" value={newColCategory} onChange={(e) => setNewColCategory(e.target.value)}>
                   <option value="Academic Colleges">Academic Colleges</option>
                   <option value="Administrative Offices">Administrative Offices</option>
-                  <option value="Campus Units">Campus Units</option>
+                  <option value="Student Governance">Student Governance</option>
                 </select>
               </label>
             </div>
             {colError && <div className="pairing-error" role="alert" style={{ marginTop: 10 }}>{colError}</div>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
               <button type="submit" className="wire-button dark" disabled={savingCol}>
-                <Plus size={14} /> {savingCol ? 'Adding...' : 'Add College / Office'}
+                <Plus size={14} /> {savingCol ? 'Adding...' : 'Add unit'}
               </button>
             </div>
           </form>
+          )}
 
           <div className="college-directory-list" style={{ maxHeight: 420 }}>
             {colleges.map((c) => (
@@ -715,6 +720,7 @@ export default function Users() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span className="orientation-badge">{c.category}</span>
+                  {isCampusAdmin && (
                   <button
                     type="button"
                     className="icon-action-btn danger"
@@ -725,6 +731,7 @@ export default function Users() {
                     <Trash2 size={14} />
                     <span className="btn-label">Remove</span>
                   </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -735,7 +742,7 @@ export default function Users() {
           {pendingCount > 0 && (
             <div className="pending-banner" role="status">
               <span>
-                <strong>{pendingCount} pending sign-up request{pendingCount === 1 ? '' : 's'}</strong> awaiting Lead Admin approval.
+                <strong>{pendingCount} pending sign-up request{pendingCount === 1 ? '' : 's'}</strong> awaiting Campus Admin approval.
               </span>
               <button
                 type="button"
@@ -752,7 +759,7 @@ export default function Users() {
 
       <div className="sketch-box user-count-card">
         <div>
-          <span>Total users / administrators</span>
+          <span>Total users</span>
           <strong>{users.length}</strong>
         </div>
         <small>{activeCount} active accounts</small>
@@ -761,7 +768,7 @@ export default function Users() {
       <div className="sketch-box toolbar">
         <input
           className="toolbar-search"
-          aria-label="Search administrators by name or email"
+          aria-label="Search users by name or email"
           value={userSearch}
           onChange={(e) => {
             setUserSearch(e.target.value);
@@ -779,8 +786,8 @@ export default function Users() {
           ariaLabel="Filter by role"
           options={[
             { value: 'All', label: 'All roles' },
-            { value: 'lead_admin', label: 'Lead Campus Admin' },
-            { value: 'admin', label: 'College Admin' },
+            { value: 'lead_admin', label: 'Campus Admin' },
+            { value: 'admin', label: 'Unit Admin' },
           ]}
         />
         <CustomSelect
@@ -790,7 +797,7 @@ export default function Users() {
             setCollegeFilter(val);
             setUserPage(1);
           }}
-          ariaLabel="Filter by college"
+          ariaLabel="Filter by unit"
           options={collegeOptions}
         />
         <CustomSelect
@@ -811,7 +818,7 @@ export default function Users() {
       </div>
 
       <div className="list-view-toolbar user-view-toolbar">
-        <span>Administrator directory ({visibleUsers.length})</span>
+        <span>User directory ({visibleUsers.length})</span>
       </div>
 
       <div className="sketch-box user-table table-layout">
@@ -824,17 +831,17 @@ export default function Users() {
         </div>
 
         {loading ? (
-          <div className="empty-row">Loading administrators...</div>
+          <div className="empty-row">Loading users...</div>
         ) : pagedUsers.length === 0 ? (
           <EmptyState
             icon={<UsersIcon size={26} />}
-            title={hasActiveFilters ? 'No administrators match your filters' : 'No administrators found'}
+            title={hasActiveFilters ? 'No users match your filters' : 'No users found'}
             description={
               hasActiveFilters
-                ? 'Try clearing your search, role, college, or status filters.'
+                ? 'Try clearing your search, role, unit, or status filters.'
                 : 'Add an administrator account or import multiple accounts from a CSV file.'
             }
-            actionLabel={hasActiveFilters ? 'Clear filters' : 'Add administrator +'}
+            actionLabel={hasActiveFilters ? 'Clear filters' : 'Add user +'}
             onAction={
               hasActiveFilters
                 ? clearFilters
@@ -856,7 +863,7 @@ export default function Users() {
             const isPending = isUserPending(u);
             const isActive = isUserActive(u);
             const isLastLeadAdmin = u.role === 'lead_admin' && isActive && activeLeadAdminCount <= 1;
-            const roleLabel = u.role === 'lead_admin' ? 'Lead Campus Admin' : 'College Admin';
+            const roleLabel = u.role === 'lead_admin' ? 'Campus Admin' : 'Unit Admin';
             const assignedCollege = getSingleAdminCollege(u);
             const requestedCollege = u.college || u.requested_college || (Array.isArray(u.allowed_colleges) && u.allowed_colleges[0]) || 'Unassigned';
             const pendingMeta = [u.department, u.position].filter(Boolean).join(' • ');
@@ -933,7 +940,7 @@ export default function Users() {
                         <button
                           type="button"
                           className="icon-action-btn"
-                          title="Assign college or department"
+                          title="Assign unit"
                           onClick={() => {
                             setScopeError('');
                             setEditScopeCollege(assignedCollege);
@@ -941,7 +948,7 @@ export default function Users() {
                           }}
                         >
                           <Shield size={15} />
-                          <span className="btn-label">College</span>
+                          <span className="btn-label">Unit</span>
                         </button>
                       )}
                       <button
@@ -950,7 +957,7 @@ export default function Users() {
                         disabled={isLastLeadAdmin}
                         title={
                           isLastLeadAdmin
-                            ? 'Cannot disable the last active Lead Campus Admin'
+                            ? 'Cannot disable the last active Campus Admin'
                             : isActive
                               ? 'Disable account'
                               : 'Enable account'
@@ -995,7 +1002,7 @@ export default function Users() {
           >
             <div className="modal-head">
               <div>
-                <div className="eyebrow">ADMINISTRATOR ACCOUNT</div>
+                <div className="eyebrow">USER ACCOUNT</div>
                 <h2 id={addUserTitleId}>Add User</h2>
               </div>
               <button
@@ -1063,21 +1070,21 @@ export default function Users() {
                   className="field"
                   value={newRole}
                   onChange={setNewRole}
-                  ariaLabel="Select administrator role"
+                  ariaLabel="Select user role"
                   options={[
-                    { value: 'lead_admin', label: 'Lead Campus Admin' },
-                    { value: 'admin', label: 'College Admin' },
+                    { value: 'lead_admin', label: 'Campus Admin' },
+                    { value: 'admin', label: 'Unit Admin' },
                   ]}
                 />
               </label>
               {newRole !== 'lead_admin' && (
                 <label>
-                  COLLEGE / DEPARTMENT
+                  UNIT
                   <CustomSelect
                     className="field"
                     value={newCollege}
                     onChange={setNewCollege}
-                    ariaLabel="Select college or department"
+                    ariaLabel="Select unit"
                     options={adminCollegeOptions}
                   />
                 </label>
@@ -1099,7 +1106,7 @@ export default function Users() {
                 Cancel
               </button>
               <button type="submit" className="wire-button dark" disabled={submittingUser}>
-                {submittingUser ? 'Creating...' : 'Create administrator'}
+                {submittingUser ? 'Creating...' : 'Create user'}
               </button>
             </div>
           </form>
@@ -1117,7 +1124,7 @@ export default function Users() {
           >
             <div className="modal-head">
               <div>
-                <div className="eyebrow">ADMINISTRATOR ACCOUNTS</div>
+                <div className="eyebrow">USER ACCOUNTS</div>
                 <h2 id={importTitleId}>Import CSV</h2>
               </div>
               <button type="button" className="text-action" onClick={() => setShowImportCsv(false)}>
@@ -1144,7 +1151,7 @@ export default function Users() {
                   <Upload size={18} />
                   <div>
                     <strong>{importFileName || 'Select a .csv file'}</strong>
-                    <small>{importFileName ? 'Click to choose a different file' : 'UTF-8 CSV up to 500 administrators'}</small>
+                    <small>{importFileName ? 'Click to choose a different file' : 'UTF-8 CSV up to 500 users'}</small>
                   </div>
                   <span className="wire-button" aria-hidden="true">Choose file</span>
                 </div>
@@ -1183,7 +1190,7 @@ export default function Users() {
               >
                 {submittingImport
                   ? 'Importing...'
-                  : `Import ${importRows.length || ''} administrator${importRows.length === 1 ? '' : 's'}`}
+                  : `Import ${importRows.length || ''} user${importRows.length === 1 ? '' : 's'}`}
               </button>
             </div>
           </div>
@@ -1202,7 +1209,7 @@ export default function Users() {
             >
               <div className="eyebrow">CONFIRMATION</div>
               <h3>
-                {targetIsActive ? 'Disable administrator?' : 'Enable administrator?'}
+                {targetIsActive ? 'Disable user?' : 'Enable user?'}
               </h3>
               <p>
                 {accountStatusTarget.full_name || accountStatusTarget.email} will{' '}
@@ -1265,13 +1272,13 @@ export default function Users() {
       {editScopeTarget && (
         <div className="user-modal-wash" onClick={() => setEditScopeTarget(null)}>
           <div className="sketch-box confirm-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="eyebrow">{editScopeTarget._approveOnSave ? 'APPROVE & ASSIGN COLLEGE' : 'COLLEGE ASSIGNMENT'}</div>
-            <h3>Assigned College: {editScopeTarget.full_name || editScopeTarget.email}</h3>
+            <div className="eyebrow">{editScopeTarget._approveOnSave ? 'APPROVE & ASSIGN UNIT' : 'UNIT ASSIGNMENT'}</div>
+            <h3>Assigned Unit: {editScopeTarget.full_name || editScopeTarget.email}</h3>
             <p>
-              Select the college or department this administrator manages.
+              Select the unit this user belongs to.
             </p>
             <label style={{ display: 'block', marginBottom: 16 }}>
-              <span className="field-caption">COLLEGE / DEPARTMENT</span>
+              <span className="field-caption">UNIT</span>
               <CustomSelect
                 className="field"
                 value={editScopeCollege}
@@ -1279,7 +1286,7 @@ export default function Users() {
                   setEditScopeCollege(val);
                   if (val) setScopeError('');
                 }}
-                ariaLabel="Select assigned college or department"
+                ariaLabel="Select assigned unit"
                 options={adminCollegeOptions}
               />
             </label>
@@ -1304,7 +1311,7 @@ export default function Users() {
         open={Boolean(rejectTarget)}
         eyebrow="REJECT REQUEST"
         title={`Reject and remove ${rejectTarget?.full_name || rejectTarget?.email || 'request'}?`}
-        description="This pending administrator sign-up request will be permanently deleted."
+        description="This pending sign-up request will be permanently deleted."
         confirmLabel="Reject & Delete"
         danger
         onCancel={() => setRejectTarget(null)}
@@ -1313,10 +1320,10 @@ export default function Users() {
 
       <ConfirmModal
         open={Boolean(removeCollegeTarget)}
-        eyebrow="REMOVE COLLEGE"
-        title={`Remove ${removeCollegeTarget?.code || 'college'} from directory?`}
-        description={`"${removeCollegeTarget?.name || removeCollegeTarget?.code}" will be removed from the campus colleges and offices directory.`}
-        confirmLabel="Remove College"
+        eyebrow="REMOVE UNIT"
+        title={`Remove ${removeCollegeTarget?.code || 'unit'} from directory?`}
+        description={`"${removeCollegeTarget?.name || removeCollegeTarget?.code}" will be removed from the campus unit directory.`}
+        confirmLabel="Remove unit"
         danger
         onCancel={() => setRemoveCollegeTarget(null)}
         onConfirm={handleConfirmRemoveCollege}

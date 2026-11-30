@@ -17,7 +17,8 @@ export async function runMigration() {
     { file: '001_overhaul_3nf.sql', name: 'Phase 1: 3NF Database Migration' },
     { file: '002_takedown_and_audit.sql', name: 'Phase 2: Takedown and Audit Migration' },
     { file: '003_audit_logs.sql', name: 'Phase 2: Operational Security & Audit Logging' },
-    { file: '004_retire_administrator_profiles.sql', name: 'Phase 3: Retire Administrator Profiles & Decouple Announcements' }
+    { file: '004_retire_administrator_profiles.sql', name: 'Phase 3: Retire Administrator Profiles & Decouple Announcements' },
+    { file: '005_units_to_org_units.sql', name: 'Phase 3: Move Units to org_units' }
   ];
 
   const client = await pool.connect();

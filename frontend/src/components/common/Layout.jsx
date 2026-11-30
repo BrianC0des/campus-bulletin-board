@@ -21,7 +21,7 @@ export default function Layout() {
   }
 
   const isLeadAdmin = user?.role === 'lead_admin';
-  const userName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'Administrator';
+  const userName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'User';
   const userInitials = userName
     .split(' ')
     .map((n) => n[0])
@@ -110,7 +110,7 @@ export default function Layout() {
       <ConfirmModal
         open={confirmLogout}
         title="Log out of PASKIL?"
-        description="You will return to the administrator login screen."
+        description="You will return to the login screen."
         confirmLabel="Log out"
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => {

@@ -193,7 +193,7 @@ export async function requireLeadAdmin(req, res, next) {
     if (!req.user) return;
   }
   if (!req.user.can_manage_users || req.user.scope_code !== 'ALL') {
-    return res.status(403).json({ error: 'Lead Administrator access required (ALL scope with user management).' });
+    return res.status(403).json({ error: 'Campus Admin access required (ALL scope with user management).' });
   }
   next();
 }

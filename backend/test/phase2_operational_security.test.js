@@ -198,6 +198,27 @@ async function runSecurityAudit() {
     assert.ok(Array.isArray(usersData.users), 'Must return users list');
     console.log('✓ Audit 5 Passed: Live server routes respond with 200 and valid JSON data.');
 
+    // 6. Units are stored in org_units, so a new unit is usable by users and displays
+    console.log('[Audit 6] Testing unit management against org_units...');
+    const asAdmin = { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` };
+    const addUnit = (body) => fetch(`${baseUrl}/api/colleges`, { method: 'POST', headers: asAdmin, body: JSON.stringify(body) });
+    const dropUnit = (code) => fetch(`${baseUrl}/api/colleges/${code}`, { method: 'DELETE', headers: asAdmin });
+    try {
+      assert.equal((await addUnit({ code: 'ZZUNIT', name: 'Test Unit', category: 'Nonsense' })).status, 400);
+      assert.equal((await addUnit({ code: 'ZZUNIT', name: 'Test Unit', category: 'Student Governance' })).status, 201);
+      const stored = await query("SELECT unit_type FROM org_units WHERE code = 'ZZUNIT'");
+      assert.equal(stored.rows[0]?.unit_type, 'student_governance');
+      const listed = (await (await fetch(`${baseUrl}/api/colleges`)).json()).colleges;
+      assert.equal(listed.find((c) => c.code === 'ZZUNIT')?.category, 'Student Governance');
+      assert.ok(!listed.some((c) => c.code === 'ALL'), 'Campus-wide scope is not listed as a unit');
+      assert.equal((await dropUnit('CCS')).status, 409, 'A unit in use cannot be removed');
+      assert.equal((await dropUnit('ALL')).status, 400);
+      assert.equal((await dropUnit('ZZUNIT')).status, 200);
+    } finally {
+      await query("DELETE FROM org_units WHERE code = 'ZZUNIT'");
+    }
+    console.log('✓ Audit 6 Passed: Units are managed in org_units.');
+
     console.log('=== ALL PHASE 2 OPERATIONAL SECURITY AUDITS PASSED IMPECCABLY ===');
   } finally {
     server.close();

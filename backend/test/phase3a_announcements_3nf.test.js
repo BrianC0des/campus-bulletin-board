@@ -5,6 +5,8 @@ import { query, pool } from '../src/config/db.js';
 import authRoutes from '../src/routes/auth.js';
 import announcementRoutes from '../src/routes/announcements.js';
 import displayRoutes from '../src/routes/displays.js';
+import pairingRoutes from '../src/routes/pairing.js';
+import collegeRoutes from '../src/routes/colleges.js';
 import { errorHandler } from '../src/middleware/errors.js';
 
 async function runPhase3aTests() {
@@ -15,6 +17,8 @@ async function runPhase3aTests() {
   app.use('/api/auth', authRoutes);
   app.use('/api/announcements', announcementRoutes);
   app.use('/api/displays', displayRoutes);
+  app.use('/api/pairing', pairingRoutes);
+  app.use('/api/colleges', collegeRoutes);
   app.use(errorHandler);
 
   const server = http.createServer(app);
@@ -153,6 +157,15 @@ async function runPhase3aTests() {
     assert.equal(isPendingInFeed, false, 'Pending notice must NOT appear on physical screen feed');
     console.log('✓ Test 4 Passed: Real screen endpoint (/active-content) filters out pending notice.');
 
+    // 4b. Pending notice cannot be shared to Facebook, even by a Facebook manager
+    const fbPendingRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/facebook`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ccsAdminToken}` }
+    });
+    assert.equal(fbPendingRes.status, 400, 'Pending notice must not be shareable to Facebook');
+    assert.match((await fbPendingRes.json()).error, /Only approved/);
+    console.log('✓ Test 4b Passed: Pending notice blocked from Facebook.');
+
     // 5. Author can edit their own pending announcement (fixing typos)
     console.log('[Test 5] Verifying author can edit their own announcement...');
     const authorEditRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}`, {
@@ -226,6 +239,15 @@ async function runPhase3aTests() {
     const isEvictedInFeed = slidesEvicted.some((slide) => slide.id === createdAnnouncementId || slide.announcement_id === createdAnnouncementId);
     assert.equal(isEvictedInFeed, false, 'Taken-down notice must be immediately evicted from screen feed');
     console.log('✓ Test 9 Passed: Emergency takedown immediately evicts announcement from physical screens.');
+
+    // 9b. Taken-down notice cannot be shared to Facebook either
+    const fbTakenDownRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/facebook`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ccsAdminToken}` }
+    });
+    assert.equal(fbTakenDownRes.status, 400, 'Taken-down notice must not be shareable to Facebook');
+    assert.match((await fbTakenDownRes.json()).error, /Only approved/);
+    console.log('✓ Test 9b Passed: Taken-down notice blocked from Facebook.');
 
     // 10. Facebook Config Routes Capability Guard Check
     console.log('[Test 10] Testing Facebook config capability guards (requireCanManageFacebook)...');
@@ -339,6 +361,40 @@ async function runPhase3aTests() {
     assert.equal(resurrectRes.status, 403, 'Editing taken-down notice must be rejected with 403');
     await query('DELETE FROM announcements WHERE id = $1', [harmlessAnnId]);
     console.log('✓ Test 13 Passed: Taken-down announcement is locked against submitter edits.');
+
+    // 14. Pairing through the real routes, with capability checks
+    console.log('[Test 14] Testing display pairing, scope_code and permission guards...');
+    const send = (path, method, authValue, body) => fetch(`${baseUrl}/api${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(authValue ? { Authorization: `Bearer ${authValue}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const codeRes = await send('/pairing/code', 'POST');
+    assert.equal(codeRes.status, 200, 'Screen must receive a pairing code');
+    const { pairingCode } = await codeRes.json();
+    try {
+      const before = await (await send(`/pairing/status?code=${pairingCode}`, 'GET')).json();
+      assert.equal(before.isPaired, false);
+      const pairBody = { code: pairingCode, name: 'Pairing Test Screen', department: 'CCS' };
+      assert.equal((await send('/pairing/pair', 'POST', studentToken, pairBody)).status, 403, 'Student cannot pair');
+      assert.equal((await send('/pairing/pair', 'POST', ccsAdminToken, pairBody)).status, 200, 'Unit admin can pair');
+      const after = await (await send(`/pairing/status?code=${pairingCode}`, 'GET')).json();
+      assert.equal(after.isPaired, true);
+      const row = await query('SELECT scope_code, paired_by FROM displays WHERE id = $1', [after.displayId]);
+      assert.equal(row.rows[0].scope_code, 'CCS');
+      assert.equal(row.rows[0].paired_by, ccsAdminUser.id);
+      const target = `/displays/${after.displayId}`;
+      assert.equal((await send(target, 'PATCH', studentToken, { rotation_speed: 20 })).status, 403, 'Student cannot edit');
+      assert.equal((await send(target, 'DELETE', studentToken)).status, 403, 'Student cannot delete');
+      assert.equal((await send(`${target}/unregister`, 'POST', studentToken)).status, 403, 'Student cannot unregister');
+      assert.equal((await send(target, 'PATCH', ccsAdminToken, { department: 'CCS', rotation_speed: 20 })).status, 200);
+      assert.equal((await send('/colleges', 'POST', studentToken, { code: 'ZZTEST', name: 'Should Fail' })).status, 403, 'Student cannot add a unit');
+      assert.equal((await send('/colleges/CCS/logo', 'DELETE', studentToken)).status, 403, 'Student cannot remove a logo');
+      assert.equal((await send(target, 'DELETE', ccsAdminToken)).status, 200, 'Unit admin can delete');
+    } finally {
+      await query('DELETE FROM displays WHERE pairing_code = $1', [pairingCode]);
+    }
+    console.log('✓ Test 14 Passed: Pairing works end to end and display/unit routes are guarded.');
 
     console.log('=== ALL PHASE 3A VERIFICATION CHECKS PASSED IMPECCABLY ===');
   } finally {

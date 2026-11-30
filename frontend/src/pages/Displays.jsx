@@ -15,6 +15,7 @@ export default function Displays() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const isLeadAdmin = user?.role === 'lead_admin';
+  const canManageDisplays = Boolean(user?.can_manage_displays);
   const hasCampusWideScope = useMemo(
     () =>
       isLeadAdmin ||
@@ -71,7 +72,7 @@ export default function Displays() {
         extraValues: displays.map((d) => d.department || d.college),
       }).map((opt) =>
         opt.value === 'All'
-          ? { ...opt, label: 'All Colleges & Departments', shortLabel: 'All Colleges & Departments' }
+          ? { ...opt, label: 'All Units', shortLabel: 'All Units' }
           : opt
       ),
     [displays, getCollegeOptions]
@@ -178,25 +179,27 @@ export default function Displays() {
           <div className="eyebrow">CONTROL ROOM / DISPLAYS</div>
           <h2>Display Management</h2>
         </div>
-        <button
-          type="button"
-          className="wire-button dark"
-          onClick={() => setShowPairingModal(true)}
-        >
-          Register display <span>+</span>
-        </button>
+        {canManageDisplays && (
+          <button
+            type="button"
+            className="wire-button dark"
+            onClick={() => setShowPairingModal(true)}
+          >
+            Register display <span>+</span>
+          </button>
+        )}
       </div>
 
       <div className="sketch-box toolbar">
         <input
           className="toolbar-search"
-          aria-label="Search displays by name, location, or department"
+          aria-label="Search displays by name, location, or unit"
           value={displaySearch}
           onChange={(e) => {
             setDisplaySearch(e.target.value);
             setDisplayPage(1);
           }}
-          placeholder="Search name, location, or department"
+          placeholder="Search name, location, or unit"
         />
         {isLeadAdmin && (
           <CustomSelect
@@ -206,7 +209,7 @@ export default function Displays() {
               setCollegeFilter(val);
               setDisplayPage(1);
             }}
-            ariaLabel="Filter by college department"
+            ariaLabel="Filter by unit"
             options={collegeOptions}
           />
         )}
@@ -257,11 +260,11 @@ export default function Displays() {
             title={hasActiveFilters ? 'No displays match your filters' : 'No campus displays registered'}
             description={
               hasActiveFilters
-                ? 'Try clearing your search or college/status filters.'
+                ? 'Try clearing your search or unit/status filters.'
                 : 'Open /live on a campus TV or monitor and register it with its pairing code.'
             }
-            actionLabel={hasActiveFilters ? 'Clear filters' : 'Register display +'}
-            onAction={hasActiveFilters ? clearFilters : () => setShowPairingModal(true)}
+            actionLabel={hasActiveFilters ? 'Clear filters' : canManageDisplays ? 'Register display +' : undefined}
+            onAction={hasActiveFilters ? clearFilters : canManageDisplays ? () => setShowPairingModal(true) : undefined}
           />
         ) : (
           pagedDisplays.map((display) => {
@@ -336,11 +339,11 @@ export default function Displays() {
                   {isReadOnly ? (
                     <span
                       className="fleet-badge standby"
-                      title="Only Lead Admins or Campus-Wide admins can modify Campus-Wide displays"
+                      title="Only Campus Admins can modify Campus-Wide displays"
                     >
                       Read-only
                     </span>
-                  ) : display.is_paired ? (
+                  ) : !canManageDisplays ? null : display.is_paired ? (
                     <button
                       type="button"
                       className="icon-action-btn danger"

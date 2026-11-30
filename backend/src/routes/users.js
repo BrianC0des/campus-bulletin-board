@@ -388,7 +388,7 @@ router.patch('/:id/scopes', requireAuth, requireCanManageUsers, async (req, res,
     }
 
     if (req.user.scope_code !== 'ALL') {
-      return res.status(403).json({ error: 'Only Lead Administrators can reassign organizational units.' });
+      return res.status(403).json({ error: 'Only Campus Admins can reassign organizational units.' });
     }
 
     const rawScope = req.body?.scope_code || req.body?.college || req.body?.allowed_colleges?.[0];

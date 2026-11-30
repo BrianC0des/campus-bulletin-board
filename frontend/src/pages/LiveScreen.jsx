@@ -251,7 +251,7 @@ export default function LiveScreen() {
             <div className="pairing-label">PAIRING CODE</div>
             <strong style={{ letterSpacing: '0.12em', fontFamily: 'monospace' }}>{pairingCode}</strong>
             <p>
-              Open the <span style={{ color: '#fff', fontWeight: 700 }}>PASKIL Administrator Portal</span> on your computer.<br />
+              Open the <span style={{ color: '#fff', fontWeight: 700 }}>PASKIL Admin Portal</span> on your computer.<br />
               Navigate to <span style={{ color: 'var(--lime)', fontWeight: 700 }}>Displays → + Register display</span> and enter this code.
             </p>
             <div className="pairing-expiry">

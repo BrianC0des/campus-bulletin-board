@@ -81,7 +81,7 @@ router.post('/login', async (req, res, next) => {
 
     if (user.status === 'pending') {
       return res.status(403).json({ 
-        error: 'Your account is pending authorization by your Scope Coordinator or Lead Administrator.' 
+        error: 'Your account is pending authorization by your Scope Coordinator or Campus Admin.' 
       });
     }
     if (user.status === 'disabled') {

@@ -57,37 +57,6 @@ try {
   await query("ALTER TABLE displays ADD COLUMN IF NOT EXISTS department TEXT DEFAULT 'Campus-Wide'");
   await query("ALTER TABLE displays ADD COLUMN IF NOT EXISTS orientation VARCHAR(16) DEFAULT 'landscape' CHECK (orientation IN ('landscape','portrait'))");
   await query("ALTER TABLE displays ADD COLUMN IF NOT EXISTS layout_mode VARCHAR(20) DEFAULT 'carousel' CHECK (layout_mode IN ('carousel','split_2','grid_4'))");
-  await query(`
-    CREATE TABLE IF NOT EXISTS colleges (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      code VARCHAR(30) UNIQUE NOT NULL,
-      name VARCHAR(150) NOT NULL,
-      category VARCHAR(50) DEFAULT 'Academic Colleges' NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
-    )
-  `);
-  await query("ALTER TABLE colleges ADD COLUMN IF NOT EXISTS logo_url TEXT");
-  const defaultColleges = [
-    ['CCS', 'College of Computing Studies', 'Academic Colleges'],
-    ['COE', 'College of Engineering', 'Academic Colleges'],
-    ['CN', 'College of Nursing', 'Academic Colleges'],
-    ['CLA', 'College of Liberal Arts', 'Academic Colleges'],
-    ['CTE', 'College of Teacher Education', 'Academic Colleges'],
-    ['CBA', 'College of Business & Accountancy', 'Academic Colleges'],
-    ['CA', 'College of Agriculture', 'Academic Colleges'],
-    ['CS', 'College of Science & Mathematics', 'Academic Colleges'],
-    ['CCJE', 'College of Criminal Justice Education', 'Academic Colleges'],
-    ['CSWCD', 'College of Social Work & Community Development', 'Academic Colleges'],
-    ['OSA', 'Office of Student Affairs', 'Administrative Offices'],
-    ['REGISTRAR', 'University Registrar', 'Administrative Offices'],
-    ['LIBRARY', 'Main Campus Library', 'Administrative Offices'],
-  ];
-  for (const [code, name, category] of defaultColleges) {
-    await query(
-      `INSERT INTO colleges (code, name, category) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING`,
-      [code, name, category]
-    );
-  }
   await query("ALTER TABLE announcements ADD COLUMN IF NOT EXISTS target_college VARCHAR(20) DEFAULT 'ALL'");
   await query("ALTER TABLE announcements ADD COLUMN IF NOT EXISTS image_urls TEXT[] DEFAULT '{}'");
   await query("ALTER TABLE announcements ADD COLUMN IF NOT EXISTS category VARCHAR(30) DEFAULT 'general'");

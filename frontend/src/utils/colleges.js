@@ -21,7 +21,7 @@ export const DEFAULT_COLLEGES = [
 ];
 
 export const COLLEGE_CATALOG = [
-  { value: 'Campus-Wide', code: 'ALL', label: 'Campus-Wide — All Colleges & Offices', short: 'Campus-Wide', group: 'University-Wide' },
+  { value: 'Campus-Wide', code: 'ALL', label: 'Campus-Wide — All Units', short: 'Campus-Wide', group: 'University-Wide' },
   ...DEFAULT_COLLEGES.map((c) => ({
     value: c.code,
     code: c.code,
@@ -70,7 +70,7 @@ export function getCollegeOptions({
   const seen = new Set();
 
   if (includeAllFilter) {
-    options.push({ value: 'All', label: 'All Colleges & Offices', shortLabel: 'All Colleges' });
+    options.push({ value: 'All', label: 'All Units', shortLabel: 'All Units' });
     seen.add('ALL_FILTER');
   }
 
@@ -97,7 +97,7 @@ export function getCollegeOptions({
   });
 
   if (includeCustom) {
-    options.push({ value: 'Custom', label: 'Custom College / Office...', shortLabel: 'Custom Scope...' });
+    options.push({ value: 'Custom', label: 'Custom Unit...', shortLabel: 'Custom Scope...' });
   }
 
   return options;
@@ -141,8 +141,8 @@ export function useColleges() {
 
   const removeCollege = async (idOrCode) => {
     const target = colleges.find((c) => c.id === idOrCode || c.code === idOrCode);
-    if (target?.id && String(target.id).includes('-')) {
-      await api.delete(`/colleges/${target.id}`);
+    if (target) {
+      await api.delete(`/colleges/${encodeURIComponent(target.code)}`);
     }
     const next = colleges.filter((c) => c.id !== idOrCode && c.code !== idOrCode);
     writeCachedColleges(next);

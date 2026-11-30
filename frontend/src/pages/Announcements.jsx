@@ -14,6 +14,7 @@ import { MOCK_ANNOUNCEMENTS, MOCK_DISPLAYS } from '../mocks/mockData.js';
 import api from '../services/api.js';
 import { getImageUrl } from '../utils/imageUrl.js';
 import { useColleges } from '../utils/colleges.js';
+import { STATUS_LABELS, getStatusKey, matchesStatusFilter } from '../utils/announcementStatus.js';
 import { getTemplate } from '../components/announcements/templates/templateRegistry.js';
 
 // RFC 4180: wrap every field in quotes and double any embedded quotes.
@@ -32,13 +33,6 @@ function scheduleBadgeText(item) {
   if (item.playback_duration) parts.push(`${item.playback_duration}s`);
   return parts.join(' • ');
 }
-
-const STATUS_LABELS = {
-  active: 'Active',
-  scheduled: 'Scheduled',
-  expired: 'Expired',
-  draft: 'Draft',
-};
 
 function getExpiryBadge(endsAt, rawStatus) {
   if (rawStatus === 'draft') return null;
@@ -79,7 +73,7 @@ function isCampusWide(item) {
   return t === '' || t === 'all' || t === 'campus-wide';
 }
 
-const READ_ONLY_TITLE = 'Only Lead Admins can modify Campus-Wide announcements';
+const READ_ONLY_TITLE = 'Only Campus Admins can modify Campus-Wide announcements';
 
 function canModerateAnnouncement(user, item) {
   if (!user || !item) return false;
@@ -212,7 +206,7 @@ export default function Announcements() {
       ],
     }).map((opt) =>
       opt.value === 'All'
-        ? { ...opt, label: 'All Colleges & Departments', shortLabel: 'All Colleges & Departments' }
+        ? { ...opt, label: 'All Units', shortLabel: 'All Units' }
         : opt
     );
   }, [isLeadAdmin, currentUser, displays, announcements, getCollegeOptions, formatLabel]);
@@ -224,13 +218,7 @@ export default function Announcements() {
 
   const filteredAnnouncements = announcements.filter((a) => {
     const matchesSearch = (a.title || '').toLowerCase().includes(search.toLowerCase());
-    const itemPublishStatus = (a.publish_status || a.status || 'active').toLowerCase();
-    const itemDisplayStatus = (a.display_status || '').toLowerCase();
-    const selectedStatus = statusFilter.toLowerCase();
-    const matchesStatus =
-      statusFilter === 'All' ||
-      itemPublishStatus === selectedStatus ||
-      itemDisplayStatus === selectedStatus;
+    const matchesStatus = matchesStatusFilter(a, statusFilter);
     const matchesCollege =
       collegeFilter === 'All' ||
       (collegeFilter === 'Campus-Wide'
@@ -284,8 +272,13 @@ export default function Announcements() {
     setIsFormOpen(false);
     setEditingAnnouncement(null);
     fetchAnnouncements();
-    if (shouldShareFb && savedAnnouncement) {
+    if (shouldShareFb && savedAnnouncement?.display_status === 'approved') {
       setFbShareTarget(savedAnnouncement);
+    } else if (shouldShareFb && savedAnnouncement) {
+      setAlertModal({
+        title: 'Announcement saved',
+        description: 'Saved. It can be shared to Facebook after it is published and approved.',
+      });
     } else if (fbMeta?.fbError) {
       setAlertModal({
         title: 'Announcement saved',
@@ -323,16 +316,8 @@ export default function Announcements() {
     try {
       setActionError('');
       setApprovingId(item.id);
-      const res = await api.patch(`/announcements/${item.id}/approve`);
-      const updatedItem = res?.announcement || {
-        ...item,
-        display_status: 'approved',
-        endorsed_by: currentUser?.id,
-        endorsed_at: new Date().toISOString(),
-      };
-      setAnnouncements((prev) =>
-        prev.map((a) => (a.id === item.id ? { ...a, ...updatedItem } : a))
-      );
+      await api.patch(`/announcements/${item.id}/approve`);
+      await fetchAnnouncements();
       setAlertModal({
         title: 'Announcement Approved',
         description: `"${item.title}" has been approved for display broadcast.`,
@@ -350,15 +335,8 @@ export default function Announcements() {
     const reason = moderationReason.trim() || 'Rejected by administrator';
     try {
       setActionError('');
-      const res = await api.patch(`/announcements/${item.id}/reject`, { reason });
-      const updatedItem = res?.announcement || {
-        ...item,
-        display_status: 'rejected',
-        rejection_reason: reason,
-      };
-      setAnnouncements((prev) =>
-        prev.map((a) => (a.id === item.id ? { ...a, ...updatedItem } : a))
-      );
+      await api.patch(`/announcements/${item.id}/reject`, { reason });
+      await fetchAnnouncements();
       setRejectTarget(null);
       setModerationReason('');
       setAlertModal({
@@ -376,17 +354,8 @@ export default function Announcements() {
     const reason = moderationReason.trim() || 'Administrative takedown';
     try {
       setActionError('');
-      const res = await api.patch(`/announcements/${item.id}/takedown`, { reason });
-      const updatedItem = res?.announcement || {
-        ...item,
-        display_status: 'taken_down',
-        takedown_by: currentUser?.id,
-        takedown_at: new Date().toISOString(),
-        takedown_reason: reason,
-      };
-      setAnnouncements((prev) =>
-        prev.map((a) => (a.id === item.id ? { ...a, ...updatedItem } : a))
-      );
+      await api.patch(`/announcements/${item.id}/takedown`, { reason });
+      await fetchAnnouncements();
       setTakedownTarget(null);
       setModerationReason('');
       setAlertModal({
@@ -469,14 +438,14 @@ export default function Announcements() {
 
   const handleExportCSV = () => {
     const headers = [
-      'Title', 'Template', 'Priority', 'Status', 'College', 'Display Count', 'Displays',
+      'Title', 'Template', 'Priority', 'Status', 'Unit', 'Display Count', 'Displays',
       'Starts', 'Ends', 'Daily Hours', 'Playback Seconds',
     ];
     const rows = announcements.map((a) => [
       a.title,
       getTemplate(a.template_id).name,
       a.priority || 'normal',
-      a.status || 'active',
+      STATUS_LABELS[getStatusKey(a)] || getStatusKey(a),
       a.target_college || 'Campus-Wide',
       (a.assigned_displays || []).length,
       (a.assigned_displays || []).map((d) => (typeof d === 'object' ? d.name : d)).join('; '),
@@ -577,7 +546,7 @@ export default function Announcements() {
             Export CSV
           </button>
           <button type="button" className="wire-button dark" onClick={handleOpenCreate}>
-            Add announcement <span>+</span>
+            Create announcement <span>+</span>
           </button>
         </div>
       </div>
@@ -600,7 +569,7 @@ export default function Announcements() {
             setCollegeFilter(val);
             setContentPage(1);
           }}
-          ariaLabel="Filter by college department"
+          ariaLabel="Filter by unit"
           options={collegeOptions}
         />
         <CustomSelect
@@ -664,39 +633,29 @@ export default function Announcements() {
             title={filtersActive ? 'No announcements match your filters' : 'No announcements yet'}
             description={
               filtersActive
-                ? 'Try clearing or adjusting your search, college, status, or display filters.'
+                ? 'Try clearing or adjusting your search, unit, status, or display filters.'
                 : 'Create your first announcement using a ready-made template or upload a graphic poster.'
             }
-            actionLabel={filtersActive ? 'Clear filters' : 'Add announcement +'}
+            actionLabel={filtersActive ? 'Clear filters' : 'Create announcement +'}
             onAction={filtersActive ? handleClearFilters : handleOpenCreate}
           />
         ) : (
           pagedContent.map((item, index) => {
             const displayCount = item.assigned_displays?.length || 0;
-            const rawStatus = (item.status || item.publish_status || 'active').toLowerCase();
+            const rawStatus = getStatusKey(item);
             const statusText = STATUS_LABELS[rawStatus] || 'Draft';
             const displayStatus = (item.display_status || '').toLowerCase();
-            const isPending = displayStatus === 'pending';
-            const isRejected = displayStatus === 'rejected';
-            const isTakenDown = displayStatus === 'taken_down';
+            const isPending = rawStatus === 'pending';
+            const isRejected = rawStatus === 'rejected';
+            const isTakenDown = rawStatus === 'taken_down';
+            const statusBadgeTitle = isPending
+              ? 'Awaiting review and approval'
+              : isRejected && item.rejection_reason
+                ? `Rejected: ${item.rejection_reason}`
+                : isTakenDown && item.takedown_reason
+                  ? `Taken Down: ${item.takedown_reason}`
+                  : '';
 
-            let statusBadgeClass = rawStatus;
-            let statusBadgeText = statusText;
-            let statusBadgeTitle = '';
-
-            if (isPending) {
-              statusBadgeClass = 'pending';
-              statusBadgeText = 'Pending';
-              statusBadgeTitle = 'Awaiting review and approval';
-            } else if (isRejected) {
-              statusBadgeClass = 'rejected';
-              statusBadgeText = 'Rejected';
-              statusBadgeTitle = item.rejection_reason ? `Rejected: ${item.rejection_reason}` : 'Rejected';
-            } else if (isTakenDown) {
-              statusBadgeClass = 'taken_down';
-              statusBadgeText = 'Taken Down';
-              statusBadgeTitle = item.takedown_reason ? `Taken Down: ${item.takedown_reason}` : 'Taken Down';
-            }
 
             const expiryBadge = getExpiryBadge(item.ends_at, rawStatus);
             const thumbSrc = item.image_urls?.[0] || item.image_url;
@@ -704,7 +663,8 @@ export default function Announcements() {
             const isCards = contentLayout === 'cards';
             const readOnly = !isLeadAdmin && isCampusWide(item);
             const ownsFbScope = isLeadAdmin ? isCampusWide(item) : !isCampusWide(item);
-            const canShareFb = !readOnly && ownsFbScope && rawStatus !== 'draft' && rawStatus !== 'expired';
+            const canShareFb = !readOnly && ownsFbScope && displayStatus === 'approved'
+              && rawStatus !== 'draft' && rawStatus !== 'expired';
 
             const canModerate = canModerateAnnouncement(currentUser, item);
             const isOwner = Boolean(currentUser?.id && (item.author_id === currentUser.id || item.created_by === currentUser.id));
@@ -753,7 +713,7 @@ export default function Announcements() {
                     }}
                   >
                     <ShieldAlert size={15} />
-                    <span className="btn-label">Takedown</span>
+                    <span className="btn-label">Take down</span>
                   </button>
                 )}
                 {!readOnly && (
@@ -870,8 +830,8 @@ export default function Announcements() {
                     </>
                   )}
                   {isCards && (
-                    <span className={`content-status ${statusBadgeClass}`} title={statusBadgeTitle}>
-                      {statusBadgeText}
+                    <span className={`content-status ${rawStatus}`} title={statusBadgeTitle}>
+                      {statusText}
                     </span>
                   )}
                 </div>
@@ -909,8 +869,8 @@ export default function Announcements() {
                 </div>
 
                 {!isCards && (
-                  <span className={`content-status ${statusBadgeClass}`} title={statusBadgeTitle}>
-                    {statusBadgeText}
+                  <span className={`content-status ${rawStatus}`} title={statusBadgeTitle}>
+                    {statusText}
                   </span>
                 )}
 
@@ -999,7 +959,7 @@ export default function Announcements() {
         eyebrow="MODERATION"
         title={`Reject "${rejectTarget?.title || ''}"?`}
         description="Provide a reason so the student author or organization understands why the notice was rejected."
-        confirmLabel="Reject Notice"
+        confirmLabel="Reject announcement"
         danger
         onCancel={() => {
           setRejectTarget(null);
@@ -1027,7 +987,7 @@ export default function Announcements() {
         eyebrow="EMERGENCY MODERATION"
         title={`Take down "${takedownTarget?.title || ''}"?`}
         description="This will immediately evict the announcement from all campus screens."
-        confirmLabel="Take Down Immediately"
+        confirmLabel="Take down"
         danger
         onCancel={() => {
           setTakedownTarget(null);

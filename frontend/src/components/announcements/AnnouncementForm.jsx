@@ -215,7 +215,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
     }
     return getCollegeOptions({
       includeCampusWide: true,
-      includeCustom: true,
+      includeCustom: false,
       extraValues: [targetCollege, initialData?.target_college],
     });
   }, [isLeadAdmin, assignedColleges, getCollegeOptions, formatLabel, targetCollege, initialData?.target_college]);
@@ -322,7 +322,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
     }
 
     if (!isLeadAdmin && !resolvedTargetCollege) {
-      setError('No college scope assigned to your account. Contact a Lead Admin.');
+      setError('No unit assigned to your account. Contact a Campus Admin.');
       setWizardStep(2);
       return;
     }
@@ -379,7 +379,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
       <div className="page-heading">
         <div>
           <div className="eyebrow">CONTROL ROOM / CONTENT</div>
-          <h2>{isEditing ? 'Edit Content' : 'Create Content'}</h2>
+          <h2>{isEditing ? 'Edit announcement' : 'Create announcement'}</h2>
         </div>
         <div className="page-actions">
           <button type="button" className="wire-button" onClick={() => setStep('gallery')}>
@@ -611,7 +611,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
 
               {!isLeadAdmin && !resolvedTargetCollege && (
                 <div className="pairing-error" role="alert" style={{ marginTop: 12 }}>
-                  No college scope assigned — contact a Lead Admin before publishing.
+                  No unit assigned — contact a Campus Admin before publishing.
                 </div>
               )}
 

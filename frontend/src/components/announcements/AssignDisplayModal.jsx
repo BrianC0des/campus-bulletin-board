@@ -266,7 +266,7 @@ export default function AssignDisplayModal({ announcement, displays = [], saving
                 <div className="empty-inline-note">
                   {displays.length === 0
                     ? 'No paired displays found. Pair a screen in Displays first, then come back to assign.'
-                    : 'No displays match your scope or this announcement’s target college.'}
+                    : 'No displays match your scope or this announcement’s target unit.'}
                 </div>
               ) : (
                 scopedDisplays.map((d) => {

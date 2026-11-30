@@ -1,6 +1,6 @@
 import express from 'express';
 import { query } from '../config/db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAuth, requireCanManageDisplays } from '../middleware/auth.js';
 import { allowedColleges, canAccessCollege, normalizeCollege, normalizeDepartment } from '../utils/scope.js';
 
 const router = express.Router();
@@ -22,8 +22,8 @@ router.post('/code', async (req, res, next) => {
 
     // Save the code in DB so the live screen can later check pairing status
     await query(
-      `INSERT INTO displays (pairing_code, is_paired)
-       VALUES ($1, FALSE)
+      `INSERT INTO displays (pairing_code, is_paired, scope_code)
+       VALUES ($1, FALSE, 'ALL')
        ON CONFLICT (pairing_code) DO NOTHING`,
       [code]
     );
@@ -54,7 +54,7 @@ router.get('/status', async (req, res, next) => {
 });
 
 // POST /api/pairing/pair - Administrator pairs an unregistered display
-router.post('/pair', requireAdmin, async (req, res, next) => {
+router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, next) => {
   try {
     const { code, name, location, department } = req.body || {};
     if (!code || !name) {
@@ -85,21 +85,28 @@ router.post('/pair', requireAdmin, async (req, res, next) => {
       const own = normalizeCollege(req.user.college);
       const fallback = allowed.includes(own) ? own : allowed.find((c) => c !== 'ALL') || (allowed.includes('ALL') ? 'ALL' : null);
       if (!fallback) {
-        return res.status(403).json({ error: 'Cannot pair a display outside your college scope' });
+        return res.status(403).json({ error: 'Cannot pair a display outside your unit' });
       }
       requestedDept = normalizeDepartment(fallback);
     }
     if (!canAccessCollege(req.user, requestedDept)) {
-      return res.status(403).json({ error: 'Cannot pair a display outside your college scope' });
+      return res.status(403).json({ error: 'Cannot pair a display outside your unit' });
+    }
+
+    const scopeCode = normalizeCollege(requestedDept);
+    const unit = await query('SELECT code FROM org_units WHERE code = $1', [scopeCode]);
+    if (unit.rows.length === 0) {
+      return res.status(400).json({ error: `Unknown unit '${scopeCode}'` });
     }
 
     // Only an unclaimed, unexpired code can be paired; never create or overwrite a row here.
     const result = await query(
       `UPDATE displays
-       SET name = $1, location = $2, department = $3, is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+       SET name = $1, location = $2, department = $3, scope_code = $5, paired_by = $6,
+           is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
        WHERE pairing_code = $4 AND is_paired = FALSE AND created_at > NOW() - INTERVAL '10 minutes'
        RETURNING *`,
-      [displayName, location ? String(location).trim() || null : null, requestedDept, pairingCode]
+      [displayName, location ? String(location).trim() || null : null, requestedDept, pairingCode, scopeCode, req.user.id]
     );
 
     if (result.rows.length === 0) {

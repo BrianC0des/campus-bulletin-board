@@ -67,10 +67,10 @@ export default function Login() {
         full_name: combinedName,
         email: email.trim(),
         password: password.trim(),
-        position: position.trim() || 'College Coordinator',
+        position: position.trim() || 'Staff',
       });
       setSuccessMsg(
-        res?.message || 'Account request submitted. A Lead Campus Administrator will review and approve your access.'
+        res?.message || 'Account request submitted. A Campus Admin will review and approve your access.'
       );
       setFirstName('');
       setMiddleName('');
@@ -178,7 +178,7 @@ export default function Login() {
                 type="text"
                 value={position}
                 onChange={(e) => setPosition(e.target.value)}
-                placeholder="e.g. College PIO / Staff"
+                placeholder="e.g. Unit PIO / Staff"
               />
             </label>
           </>
@@ -220,7 +220,7 @@ export default function Login() {
           role={error ? 'alert' : undefined}
           style={error ? { color: '#b91c1c', borderColor: '#b91c1c', background: '#fef2f2' } : undefined}
         >
-          {error || (mode === 'login' ? 'Authorized administrators only' : 'Lead Admin approval required before login')}
+          {error || (mode === 'login' ? 'Authorized accounts only' : 'Campus Admin approval required before login')}
         </div>
 
         <button type="submit" className="wire-button dark" disabled={submitting}>

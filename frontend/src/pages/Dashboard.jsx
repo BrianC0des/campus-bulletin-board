@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import { MOCK_ANNOUNCEMENTS, MOCK_DISPLAYS } from '../mocks/mockData.js';
 import api from '../services/api.js';
+import { STATUS_LABELS, getStatusKey } from '../utils/announcementStatus.js';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -41,7 +42,7 @@ export default function Dashboard() {
   ).length;
   const scheduledCount = announcements.filter((a) => a.status === 'scheduled').length;
   const reviewItems = announcements.filter(
-    (a) => a.status === 'expired' || a.status === 'draft' || !(a.assigned_displays?.length > 0)
+    (a) => ['pending', 'draft', 'expired'].includes(getStatusKey(a)) || !(a.assigned_displays?.length > 0)
   );
   const pairedDisplays = displays.filter((d) => d.is_paired);
   const onlineCount = pairedDisplays.filter((d) => d.is_online).length;
@@ -51,7 +52,7 @@ export default function Dashboard() {
   const summaries = [
     { label: 'Live now', value: pad(activeCount), note: 'Active broadcasts', tone: 'lime' },
     { label: 'Queued', value: pad(scheduledCount), note: 'Pending schedule', tone: 'paper' },
-    { label: 'Needs review', value: pad(reviewItems.length), note: 'Draft, expired, or unassigned', tone: 'coral' },
+    { label: 'Needs review', value: pad(reviewItems.length), note: 'Pending, draft, expired, or unassigned', tone: 'coral' },
     {
       label: 'Screens online',
       value: loading ? '--/--' : `${pad(onlineCount)}/${pad(pairedDisplays.length)}`,
@@ -123,7 +124,8 @@ export default function Dashboard() {
               />
             ) : (
               recent.map((a) => {
-                const statusText = (a.status || 'active').toUpperCase();
+                const statusKey = getStatusKey(a);
+                const statusText = (STATUS_LABELS[statusKey] || statusKey).toUpperCase();
                 const displayCount = a.assigned_displays?.length || 0;
                 const displayLabel = displayCount > 0 ? `${displayCount} display${displayCount > 1 ? 's' : ''}` : 'Unassigned';
                 const timeLabel = a.starts_at
@@ -137,7 +139,7 @@ export default function Dashboard() {
                     key={a.id || a.title}
                   >
                     <strong>{a.title}</strong>
-                    <span className={`broadcast-status ${statusText.toLowerCase()}`}>
+                    <span className={`broadcast-status ${statusKey}`}>
                       {statusText}
                     </span>
                     <span>{displayLabel}</span>
@@ -170,12 +172,10 @@ export default function Dashboard() {
               />
             ) : (
               reviewItems.slice(0, 4).map((item) => {
-                const reason =
-                  item.status === 'expired'
-                    ? 'Expired'
-                    : item.status === 'draft'
-                      ? 'Draft'
-                      : 'Unassigned';
+                const statusKey = getStatusKey(item);
+                const reason = ['pending', 'draft', 'expired'].includes(statusKey)
+                  ? STATUS_LABELS[statusKey]
+                  : 'Unassigned';
                 return (
                   <button
                     type="button"

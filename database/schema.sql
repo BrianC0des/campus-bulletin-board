@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS org_units (
     code VARCHAR(30) PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     unit_type VARCHAR(50) NOT NULL CHECK (unit_type IN ('academic_college', 'administrative_office', 'student_governance', 'campus_wide')),
+    logo_url TEXT,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
