@@ -236,6 +236,11 @@ async function runTests() {
 
     // Cleanup test users
     console.log('[Cleanup] Cleaning up ephemeral test records...');
+    await query("DELETE FROM audit_logs WHERE details->>'email' IN ($1, $2, $3) OR target_id IN (SELECT id FROM users WHERE email IN ($1, $2, $3))", [
+      testStudentEmail,
+      ccsAdminEmail,
+      coeStudentEmail,
+    ]);
     await query('DELETE FROM users WHERE email IN ($1, $2, $3)', [
       testStudentEmail,
       ccsAdminEmail,

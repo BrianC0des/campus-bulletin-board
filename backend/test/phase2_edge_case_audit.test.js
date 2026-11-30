@@ -230,6 +230,11 @@ async function runEdgeCaseAudit() {
 
     // Cleanup ephemeral audit records
     console.log('[Cleanup] Removing ephemeral audit records...');
+    await query("DELETE FROM audit_logs WHERE details->>'email' IN ($1, $2, $3) OR target_id IN (SELECT id FROM users WHERE email IN ($1, $2, $3))", [
+      ephemeralEmail,
+      ccsEmail,
+      coeEmail,
+    ]);
     await query('DELETE FROM users WHERE email IN ($1, $2, $3)', [
       ephemeralEmail,
       ccsEmail,
