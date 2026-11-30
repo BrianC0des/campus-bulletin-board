@@ -427,8 +427,32 @@ export default function Users() {
     }
   };
 
+  const handleAdvanceToStep2 = () => {
+    if (!newFirstName.trim() || !newLastName.trim() || !newEmail.trim()) {
+      setUserError('First name, last name, and email are required.');
+      return;
+    }
+    if (newPassword.trim().length < 6) {
+      setUserError('Temporary password must be at least 6 characters.');
+      return;
+    }
+    if (newRole !== 'lead_admin' && !newCollege) {
+      setUserError('Please select an assigned unit.');
+      return;
+    }
+    setUserError('');
+    setAddUserStep(2);
+  };
+
   const handleAddUser = async (e) => {
     e.preventDefault();
+
+    // Prevent premature submission if still on Step 1 (e.g. Enter pressed in an input field)
+    if (addUserStep === 1) {
+      handleAdvanceToStep2();
+      return;
+    }
+
     if (!newFirstName.trim() || !newLastName.trim() || !newEmail.trim()) {
       setUserError('First name, last name, and email are required.');
       setAddUserStep(1);
@@ -443,6 +467,22 @@ export default function Users() {
       setUserError('Please select an assigned unit.');
       setAddUserStep(1);
       return;
+    }
+
+    // Validation for Student Author: Adviser email and name are mandatory
+    if (newUserPreset === 'author') {
+      if (!newAdviserEmail.trim()) {
+        setUserError('Please enter the Faculty Adviser email (for 1-click approvals).');
+        return;
+      }
+      if (!newAdviserName.trim()) {
+        setUserError('Please enter the Faculty Adviser full name.');
+        return;
+      }
+      if ((selectedOrgId === 'new' || orgsList.length === 0) && !newOrgName.trim()) {
+        setUserError('Please provide the Student Organization name.');
+        return;
+      }
     }
 
     const fullName = [newFirstName, newMiddleName, newLastName]
@@ -1428,22 +1468,7 @@ export default function Users() {
                   <button
                     type="button"
                     className="wire-button dark"
-                    onClick={() => {
-                      if (!newFirstName.trim() || !newLastName.trim() || !newEmail.trim()) {
-                        setUserError('First name, last name, and email are required.');
-                        return;
-                      }
-                      if (newPassword.trim().length < 6) {
-                        setUserError('Temporary password must be at least 6 characters.');
-                        return;
-                      }
-                      if (newRole !== 'lead_admin' && !newCollege) {
-                        setUserError('Please select an assigned unit.');
-                        return;
-                      }
-                      setUserError('');
-                      setAddUserStep(2);
-                    }}
+                    onClick={handleAdvanceToStep2}
                   >
                     Next: Role &amp; Adviser →
                   </button>
