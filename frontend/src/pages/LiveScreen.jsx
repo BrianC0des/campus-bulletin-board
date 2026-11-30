@@ -185,9 +185,9 @@ export default function LiveScreen() {
     [fetchActiveContent, requestNewPairingCode]
   );
 
-  // 60-Second Auto-Rotation countdown
+  // 60-Second Auto-Rotation countdown (only when online and has valid code)
   useEffect(() => {
-    if (isPaired) return undefined;
+    if (isPaired || pairingCode === 'OFFLINE' || pairingCode === '--------') return undefined;
     const ticker = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -198,7 +198,7 @@ export default function LiveScreen() {
       });
     }, 1000);
     return () => clearInterval(ticker);
-  }, [isPaired, requestNewPairingCode]);
+  }, [isPaired, pairingCode, requestNewPairingCode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,8 +215,12 @@ export default function LiveScreen() {
     initCode();
 
     const pairPoll = setInterval(() => {
-      if (!pairedRef.current && pairingCodeRef.current && pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE') {
-        checkPairingStatus(pairingCodeRef.current);
+      if (!pairedRef.current) {
+        if (pairingCodeRef.current && pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE') {
+          checkPairingStatus(pairingCodeRef.current);
+        } else if (pairingCodeRef.current === 'OFFLINE') {
+          requestNewPairingCode();
+        }
       }
     }, PAIRING_POLL_MS);
 
@@ -302,76 +306,136 @@ export default function LiveScreen() {
               textAlign: 'center'
             }}
           >
-            <div className="pairing-state" style={{ fontSize: '11px', letterSpacing: '0.16em', color: 'var(--lime)', fontWeight: 700, marginBottom: '12px' }}>
-              NEW DISPLAY DETECTION
-            </div>
-
-            {/* QR Code at the Top */}
-            {qrDataUrl && (
+            {pairingCode === 'OFFLINE' ? (
               <div
                 style={{
-                  display: 'inline-flex',
-                  padding: '12px',
-                  background: '#ffffff',
-                  borderRadius: '16px',
-                  boxShadow: '0 12px 36px rgba(0, 0, 0, 0.45)',
-                  marginBottom: '8px'
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '30px 20px',
+                  minHeight: '300px'
                 }}
               >
-                <img
-                  src={qrDataUrl}
-                  alt={`Pairing QR Code for ${pairingCode}`}
-                  style={{ width: '160px', height: '160px', display: 'block', borderRadius: '8px' }}
-                />
-              </div>
-            )}
-            <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#e2e8f0', fontWeight: 500 }}>
-              Scan with mobile camera to pair instantly
-            </p>
-
-            {/* Pairing Code at the Bottom */}
-            <div style={{ padding: '0 20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', width: '100%', maxWidth: '420px', paddingTop: '12px' }}>
-              <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '2px' }}>
-                Or enter code manually
-              </div>
-              <strong
-                style={{
-                  letterSpacing: '0.16em',
-                  fontFamily: 'monospace',
-                  fontSize: '38px',
-                  color: '#ffffff',
-                  display: 'block',
-                  margin: '4px 0',
-                  textShadow: '0 2px 10px rgba(0, 0, 0, 0.5)'
-                }}
-              >
-                {pairingCode}
-              </strong>
-              <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 600 }}>Displays → + Register display</span>
-              </div>
-            </div>
-
-            {/* Hands-free Auto-Rotation Progress Bar */}
-            <div style={{ width: '100%', maxWidth: '320px', marginTop: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
-                <span>Hands-free auto-rotation</span>
-                <span style={{ color: secondsLeft <= 10 ? '#f87171' : '#94a3b8', fontWeight: 600 }}>
-                  Rotates in {secondsLeft}s
-                </span>
-              </div>
-              <div style={{ width: '100%', height: '4px', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '2px', overflow: 'hidden' }}>
                 <div
                   style={{
-                    width: `${(secondsLeft / 60) * 100}%`,
-                    height: '100%',
-                    background: secondsLeft <= 10 ? '#ef4444' : 'var(--lime)',
-                    borderRadius: '2px',
-                    transition: 'width 1s linear, background-color 0.3s ease'
+                    width: '64px',
+                    height: '64px',
+                    borderRadius: '50%',
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: '16px'
                   }}
-                />
+                >
+                  <span style={{ fontSize: '28px', color: '#ef4444' }}>⚡</span>
+                </div>
+                <div style={{ fontSize: '22px', fontWeight: 700, color: '#f8fafc', marginBottom: '8px', letterSpacing: '-0.02em' }}>
+                  Connecting to PASKIL Network...
+                </div>
+                <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#94a3b8', maxWidth: '380px', lineHeight: 1.5 }}>
+                  Display cannot reach the backend API server. Once the server connects, your pairing QR code and PIN will display automatically.
+                </p>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#94a3b8' }}>
+                  <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444' }} />
+                  Auto-reconnecting every 5s...
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="pairing-state" style={{ fontSize: '11px', letterSpacing: '0.16em', color: 'var(--lime)', fontWeight: 700, marginBottom: '12px' }}>
+                  NEW DISPLAY DETECTION
+                </div>
+
+                {/* QR Code at the Top */}
+                {qrDataUrl ? (
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      padding: '12px',
+                      background: '#ffffff',
+                      borderRadius: '16px',
+                      boxShadow: '0 12px 36px rgba(0, 0, 0, 0.45)',
+                      marginBottom: '8px'
+                    }}
+                  >
+                    <img
+                      src={qrDataUrl}
+                      alt={`Pairing QR Code for ${pairingCode}`}
+                      style={{ width: '160px', height: '160px', display: 'block', borderRadius: '8px' }}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      width: '184px',
+                      height: '184px',
+                      borderRadius: '16px',
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      border: '1px dashed rgba(255, 255, 255, 0.2)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginBottom: '8px'
+                    }}
+                  >
+                    <span style={{ fontSize: '12px', color: '#94a3b8' }}>Generating QR...</span>
+                  </div>
+                )}
+                <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#e2e8f0', fontWeight: 500 }}>
+                  Scan with mobile camera to pair instantly
+                </p>
+
+                {/* Pairing Code at the Bottom */}
+                <div style={{ padding: '0 20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', width: '100%', maxWidth: '420px', paddingTop: '12px' }}>
+                  <div style={{ fontSize: '11px', color: '#94a3b8', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '2px' }}>
+                    Or enter code manually
+                  </div>
+                  <strong
+                    style={{
+                      letterSpacing: '0.16em',
+                      fontFamily: 'monospace',
+                      fontSize: '38px',
+                      color: 'var(--ink)',
+                      display: 'block',
+                      margin: '6px auto',
+                      padding: '4px 16px',
+                      borderRadius: '8px',
+                      maxWidth: '300px',
+                      textShadow: 'none'
+                    }}
+                  >
+                    {pairingCode}
+                  </strong>
+                  <div style={{ fontSize: '12px', color: '#94a3b8' }}>
+                    In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 600 }}>Displays → + Register display</span>
+                  </div>
+                </div>
+
+                {/* Hands-free Auto-Rotation Progress Bar */}
+                <div style={{ width: '100%', maxWidth: '320px', marginTop: '14px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8', marginBottom: '4px' }}>
+                    <span>Hands-free auto-rotation</span>
+                    <span style={{ color: secondsLeft <= 10 ? '#f87171' : '#94a3b8', fontWeight: 600 }}>
+                      Rotates in {secondsLeft}s
+                    </span>
+                  </div>
+                  <div style={{ width: '100%', height: '4px', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '2px', overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        width: `${(secondsLeft / 60) * 100}%`,
+                        height: '100%',
+                        background: secondsLeft <= 10 ? '#ef4444' : 'var(--lime)',
+                        borderRadius: '2px',
+                        transition: 'width 1s linear, background-color 0.3s ease'
+                      }}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
 
             <div className="waiting-line" style={{ marginTop: '14px', fontSize: '11px', color: '#64748b', letterSpacing: '0.08em' }}>
               {currentTime} • WAITING FOR REGISTRATION CONFIRMATION...
