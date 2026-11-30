@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
-import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key } from 'lucide-react';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
@@ -123,6 +123,36 @@ export default function Users() {
   const [editScopeCollege, setEditScopeCollege] = useState('');
   const [scopeError, setScopeError] = useState('');
   const [savingScopes, setSavingScopes] = useState(false);
+
+  const [capabilitiesTarget, setCapabilitiesTarget] = useState(null);
+  const [capabilitiesState, setCapabilitiesState] = useState({
+    can_submit: false,
+    can_publish: false,
+    can_manage_displays: false,
+    can_manage_users: false,
+    can_manage_facebook: false,
+  });
+  const [capError, setCapError] = useState('');
+  const [savingCaps, setSavingCaps] = useState(false);
+
+  const handleSaveCapabilities = async () => {
+    if (!capabilitiesTarget) return;
+    try {
+      setSavingCaps(true);
+      setCapError('');
+      await api.patch(`/users/${capabilitiesTarget.id}/capabilities`, capabilitiesState);
+      await fetchUsers();
+      setCapabilitiesTarget(null);
+      setAlertModal({
+        title: 'Permissions updated',
+        description: `Capabilities for ${capabilitiesTarget.full_name || capabilitiesTarget.email} have been updated.`,
+      });
+    } catch (err) {
+      setCapError(err.message || 'Failed to update capabilities.');
+    } finally {
+      setSavingCaps(false);
+    }
+  };
 
   const [accountStatusTarget, setAccountStatusTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
@@ -911,6 +941,15 @@ export default function Users() {
                       {u.disabled_reason}
                     </small>
                   )}
+                  {isActive && (
+                    <div style={{ display: 'flex', gap: '3px', flexWrap: 'wrap', marginTop: '4px' }}>
+                      {u.can_submit && <span className="fleet-badge online" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Author & Submit">Submit</span>}
+                      {u.can_publish && <span className="fleet-badge online" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Publish & Moderate">Publish</span>}
+                      {u.can_manage_displays && <span className="fleet-badge standby" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Manage Displays">Screens</span>}
+                      {u.can_manage_users && <span className="fleet-badge standby" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Manage Users">Users</span>}
+                      {u.can_manage_facebook && <span className="fleet-badge standby" style={{ fontSize: '8px', padding: '1px 4px' }} title="Can Manage Facebook">FB</span>}
+                    </div>
+                  )}
                 </span>
                 <span className="row-actions">
                   {isPending ? (
@@ -936,6 +975,27 @@ export default function Users() {
                     </>
                   ) : (
                     <>
+                      {isCampusAdmin && (
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title="Configure capabilities & permissions"
+                          onClick={() => {
+                            setCapabilitiesTarget(u);
+                            setCapabilitiesState({
+                              can_submit: Boolean(u.can_submit),
+                              can_publish: Boolean(u.can_publish),
+                              can_manage_displays: Boolean(u.can_manage_displays),
+                              can_manage_users: Boolean(u.can_manage_users),
+                              can_manage_facebook: Boolean(u.can_manage_facebook),
+                            });
+                            setCapError('');
+                          }}
+                        >
+                          <Key size={15} />
+                          <span className="btn-label">Perms</span>
+                        </button>
+                      )}
                       {u.role !== 'lead_admin' && (
                         <button
                           type="button"
@@ -1301,6 +1361,79 @@ export default function Users() {
               </button>
               <button type="button" className="wire-button dark" disabled={savingScopes} onClick={handleSaveScopes}>
                 {savingScopes ? 'Saving...' : editScopeTarget._approveOnSave ? 'Approve & Assign' : 'Save Assignment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {capabilitiesTarget && (
+        <div className="user-modal-wash" onClick={() => setCapabilitiesTarget(null)}>
+          <div
+            className="sketch-box confirm-modal"
+            style={{ maxWidth: '520px', width: '92vw' }}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="eyebrow">ACCESS CONTROL • CAPABILITIES</div>
+            <h3>Permissions: {capabilitiesTarget.full_name || capabilitiesTarget.email}</h3>
+            <p style={{ margin: '0 0 16px', fontSize: '11px', color: '#64748b' }}>
+              Configure granular system capabilities for this institutional account.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '18px' }}>
+              {[
+                { key: 'can_submit', label: 'Author & Submit Content', desc: 'Can design and submit announcements to moderation queue' },
+                { key: 'can_publish', label: 'Publish & Moderate Live', desc: 'Can approve and broadcast slides directly to screens' },
+                { key: 'can_manage_displays', label: 'Manage Displays & Kiosks', desc: 'Can pair, rename, and assign physical TV hardware' },
+                { key: 'can_manage_users', label: 'Manage Users & Onboarding', desc: 'Can approve accounts and grant/revoke capabilities' },
+                { key: 'can_manage_facebook', label: 'Facebook Meta Syndication', desc: 'Can link and broadcast to institutional Meta Page' },
+              ].map(({ key, label, desc }) => (
+                <label
+                  key={key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '10px',
+                    padding: '8px 12px',
+                    borderRadius: '6px',
+                    border: '1px solid #cfccc2',
+                    background: capabilitiesState[key] ? 'rgba(226, 248, 75, 0.15)' : '#ffffff',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(capabilitiesState[key])}
+                    onChange={(e) => setCapabilitiesState((prev) => ({ ...prev, [key]: e.target.checked }))}
+                    style={{ marginTop: '2px' }}
+                  />
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>{label}</div>
+                    <div style={{ fontSize: '10px', color: '#64748b' }}>{desc}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            {capError && (
+              <div className="pairing-error" role="alert" style={{ marginBottom: '14px' }}>
+                {capError}
+              </div>
+            )}
+
+            <div className="confirm-actions">
+              <button type="button" className="wire-button" onClick={() => setCapabilitiesTarget(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="wire-button dark"
+                disabled={savingCaps}
+                onClick={handleSaveCapabilities}
+              >
+                {savingCaps ? 'Saving...' : 'Save Permissions'}
               </button>
             </div>
           </div>
