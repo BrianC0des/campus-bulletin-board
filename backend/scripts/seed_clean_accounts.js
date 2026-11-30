@@ -116,7 +116,6 @@ async function seedCleanAccounts() {
     ];
 
     // 1. Temporarily drop FK from announcements to administrator_profiles if present so we can migrate cleanly
-    await client.query('ALTER TABLE announcements DROP CONSTRAINT IF EXISTS announcements_created_by_fkey');
     await client.query('ALTER TABLE announcements DROP CONSTRAINT IF EXISTS announcements_author_id_fkey');
 
     // 2. Clear old accounts
@@ -169,12 +168,11 @@ async function seedCleanAccounts() {
 
     // 4. Re-link announcements and displays to Lead Admin (11111111-1111-1111-1111-111111111111)
     const leadAdminId = '11111111-1111-1111-1111-111111111111';
-    await client.query('UPDATE announcements SET author_id = $1, created_by = $1', [leadAdminId]);
+    await client.query('UPDATE announcements SET author_id = $1', [leadAdminId]);
     await client.query('UPDATE displays SET paired_by = $1', [leadAdminId]);
 
-    // Re-attach FK constraints
+    // Re-attach FK constraint
     await client.query('ALTER TABLE announcements ADD CONSTRAINT announcements_author_id_fkey FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT');
-    await client.query('ALTER TABLE announcements ADD CONSTRAINT announcements_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL');
 
     // 5. Link Student Orgs to Adviser on Record
     const adviserId = '44444444-4444-4444-4444-444444444444';

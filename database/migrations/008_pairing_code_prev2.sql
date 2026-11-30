@@ -1,0 +1,14 @@
+-- ============================================================================
+-- Migration 008: Make the pairing grace window actually 3 minutes
+-- previous_pairing_code (006) only remembers one rotation back. The display
+-- rotates its code every 60s regardless of whether an admin is mid-pairing,
+-- so an admin who scans the QR and takes longer than one rotation (~60-120s)
+-- to submit the pairing form gets a 404, even though the UI and migration
+-- 006's comment both promise a 3-minute window.
+--
+-- Standard: the match window covers exactly as many rotations as fit in the
+-- promised time, at the display's fixed 60s rotation interval:
+--   3 minutes / 60s per rotation = 3 generations (current + 2 previous).
+-- If the rotation interval ever changes, this is the constant to revisit.
+-- ============================================================================
+ALTER TABLE displays ADD COLUMN IF NOT EXISTS pairing_code_prev2 VARCHAR(16);

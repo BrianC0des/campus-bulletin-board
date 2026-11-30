@@ -667,7 +667,7 @@ export default function Announcements() {
               && rawStatus !== 'draft' && rawStatus !== 'expired';
 
             const canModerate = canModerateAnnouncement(currentUser, item);
-            const isOwner = Boolean(currentUser?.id && (item.author_id === currentUser.id || item.created_by === currentUser.id));
+            const isOwner = Boolean(currentUser?.id && item.author_id === currentUser.id);
             const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
             const canDelete = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner);
 

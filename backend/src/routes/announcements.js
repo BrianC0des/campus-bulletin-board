@@ -351,7 +351,7 @@ router.post('/facebook/config', requireAuth, requireCanManageFacebook, async (re
 
 async function findAnnouncement(id) {
   const result = await query(
-    `SELECT id, author_id, created_by, display_status, publish_status,
+    `SELECT id, author_id, display_status, publish_status,
             target_scope, target_college, image_url, image_urls
      FROM announcements WHERE id = $1 AND deleted_at IS NULL`,
     [id]
@@ -389,7 +389,7 @@ router.get('/', requireAuth, async (req, res, next) => {
          a.template_id, a.template_data, a.daily_start_time, a.daily_end_time,
          a.recurrence_days, a.playback_duration, a.priority, a.fb_post_id, a.fb_post_url,
          a.auto_match_displays, a.image_url, a.image_urls, a.media_urls,
-         a.author_id, a.created_by, a.author_name, a.author_department, a.author_position,
+         a.author_id, a.author_name, a.author_department, a.author_position,
          a.organization_id, a.organization_code, a.organization_name,
          a.adviser_id, a.adviser_name, a.adviser_email,
          a.endorsed_by, a.endorsed_at, a.takedown_by, a.takedown_at,
@@ -525,7 +525,7 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       return res.status(404).json({ error: 'Announcement not found' });
     }
 
-    const isAuthor = existing.author_id === req.user.id || existing.created_by === req.user.id;
+    const isAuthor = existing.author_id === req.user.id;
     const canPublishInScope = req.user.can_publish && canAccessCollege(req.user, existing.target_college);
 
     if (!isAuthor && !canPublishInScope) {
@@ -583,7 +583,7 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
     }
     const displayIds = await resolveDisplayLinksForUpdate(req.user, req.params.id, parsedDisplayIds.ids);
 
-    const isOwner = existing.author_id === req.user.id || existing.created_by === req.user.id;
+    const isOwner = existing.author_id === req.user.id;
     const isNowPublishing = fields.publish_status === 'published';
 
     const updatePayload = {
@@ -827,7 +827,7 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
     if (!existing) {
       return res.status(404).json({ error: 'Announcement not found' });
     }
-    const isAuthor = existing.author_id === req.user.id || existing.created_by === req.user.id;
+    const isAuthor = existing.author_id === req.user.id;
     const canPublishInScope = req.user.can_publish && canAccessCollege(req.user, existing.target_college);
 
     if (!isAuthor && !canPublishInScope) {

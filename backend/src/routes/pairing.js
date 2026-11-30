@@ -28,7 +28,7 @@ router.post('/code', async (req, res, next) => {
     if (previousCode) {
       // First check if previousCode was already claimed by an admin
       const checkPaired = await query(
-        'SELECT id, name, location, is_paired FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1',
+        'SELECT id, name, location, is_paired FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1',
         [previousCode]
       );
       if (checkPaired.rows.length > 0 && checkPaired.rows[0].is_paired) {
@@ -41,9 +41,15 @@ router.post('/code', async (req, res, next) => {
         });
       }
 
+      // Shift the rotation chain by one: today's previous becomes two-back,
+      // today's current becomes previous, and the freshly generated code is current.
+      // (RHS of SET reads the pre-update row, so this is a single atomic shift.)
       const updateRes = await query(
         `UPDATE displays
-         SET previous_pairing_code = $1, pairing_code = $2, created_at = NOW()
+         SET pairing_code_prev2 = previous_pairing_code,
+             previous_pairing_code = pairing_code,
+             pairing_code = $2,
+             created_at = NOW()
          WHERE pairing_code = $1 AND is_paired = FALSE
          RETURNING id`,
         [previousCode, code]
@@ -77,7 +83,7 @@ router.get('/status', async (req, res, next) => {
     const result = await query(
       `SELECT id, name, location, is_paired, created_at,
               (created_at > NOW() - INTERVAL '3 minutes') AS is_valid
-       FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1`,
+       FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1`,
       [cleanCode]
     );
     if (result.rows.length === 0) return res.json({ found: false, isPaired: false });
@@ -157,8 +163,8 @@ router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, nex
       `UPDATE displays
        SET name = $1, location = $2, department = $3, scope_code = $5, paired_by = $6,
            is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
-           previous_pairing_code = NULL
-       WHERE (pairing_code = $4 OR previous_pairing_code = $4)
+           previous_pairing_code = NULL, pairing_code_prev2 = NULL
+       WHERE (pairing_code = $4 OR previous_pairing_code = $4 OR pairing_code_prev2 = $4)
          AND is_paired = FALSE
          AND created_at > NOW() - INTERVAL '3 minutes'
        RETURNING *`,

@@ -19,7 +19,9 @@ export async function runMigration() {
     { file: '003_audit_logs.sql', name: 'Phase 2: Operational Security & Audit Logging' },
     { file: '004_retire_administrator_profiles.sql', name: 'Phase 3: Retire Administrator Profiles & Decouple Announcements' },
     { file: '005_units_to_org_units.sql', name: 'Phase 3: Move Units to org_units' },
-    { file: '006_pairing_grace_window.sql', name: 'Phase 3: Display Pairing Grace Window' }
+    { file: '006_pairing_grace_window.sql', name: 'Phase 3: Display Pairing Grace Window' },
+    { file: '007_drop_created_by.sql', name: 'Phase 3: Drop Redundant created_by Column' },
+    { file: '008_pairing_code_prev2.sql', name: 'Phase 3: Extend Pairing Grace Window to 3 Minutes' }
   ];
 
   const client = await pool.connect();
@@ -117,16 +119,25 @@ export async function runMigration() {
       throw new Error('Assertion failed: audit_logs table was not created');
     }
 
-    // Assertion 8: Verify announcements.created_by references users, not administrator_profiles
-    const fkRes = await client.query(`
-      SELECT confrelid::regclass::text AS ref_table 
-      FROM pg_constraint 
-      WHERE conname = 'announcements_created_by_fkey'
+    // Assertion 8: Verify the redundant announcements.created_by column is gone and
+    // author_id is the sole, FK-enforced author reference (migration 007)
+    const colRes = await client.query(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'announcements' AND column_name = 'created_by'
     `);
-    const refTable = fkRes.rows[0]?.ref_table;
-    console.log(`  Assertion 8 (announcements.created_by references): ${refTable} (expected: users)`);
-    if (refTable !== 'users') {
-      throw new Error(`Assertion failed: announcements_created_by_fkey points to ${refTable}, expected 'users'`);
+    console.log(`  Assertion 8 (announcements.created_by dropped): ${colRes.rows.length === 0}`);
+    if (colRes.rows.length > 0) {
+      throw new Error('Assertion failed: announcements.created_by still exists, expected it dropped by migration 007');
+    }
+    const authorFkRes = await client.query(`
+      SELECT confrelid::regclass::text AS ref_table
+      FROM pg_constraint
+      WHERE conname = 'announcements_author_id_fkey'
+    `);
+    const authorRefTable = authorFkRes.rows[0]?.ref_table;
+    console.log(`  Assertion 8b (announcements.author_id references): ${authorRefTable} (expected: users)`);
+    if (authorRefTable !== 'users') {
+      throw new Error(`Assertion failed: announcements_author_id_fkey points to ${authorRefTable}, expected 'users'`);
     }
 
     console.log('✨ All migration assertions passed successfully!');

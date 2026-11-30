@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS displays (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     pairing_code VARCHAR(10) UNIQUE,
     previous_pairing_code VARCHAR(16),
+    pairing_code_prev2 VARCHAR(16),
     name VARCHAR(100),
     location VARCHAR(200),
     scope_code VARCHAR(30) NOT NULL REFERENCES org_units(code) ON UPDATE CASCADE,
@@ -112,7 +113,6 @@ CREATE TABLE IF NOT EXISTS announcements (
     rejection_reason TEXT,
     
     -- Backward-compatible legacy columns
-    created_by UUID REFERENCES users(id) ON DELETE RESTRICT,
     publish_status VARCHAR(20) DEFAULT 'draft',
     target_college VARCHAR(60) DEFAULT 'ALL',
     image_url TEXT,

@@ -396,6 +396,59 @@ async function runPhase3aTests() {
     }
     console.log('✓ Test 14 Passed: Pairing works end to end and display/unit routes are guarded.');
 
+    // 15. Verify 3-minute grace window across 2 code rotations (pairing_code_prev2)
+    console.log('[Test 15] Testing 3-minute pairing grace window across multi-generation code rotations...');
+    const r1 = await (await send('/pairing/code', 'POST')).json();
+    const codeGen1 = r1.pairingCode;
+    assert.ok(codeGen1, 'First generation code generated');
+
+    // 1st rotation: codeGen1 becomes previous_pairing_code
+    const r2 = await (await send('/pairing/code', 'POST', null, { previousCode: codeGen1 })).json();
+    const codeGen2 = r2.pairingCode;
+    assert.notEqual(codeGen1, codeGen2, 'Second generation code rotated');
+
+    // 2nd rotation: codeGen1 shifts to pairing_code_prev2, codeGen2 becomes previous_pairing_code
+    const r3 = await (await send('/pairing/code', 'POST', null, { previousCode: codeGen2 })).json();
+    const codeGen3 = r3.pairingCode;
+    assert.notEqual(codeGen2, codeGen3, 'Third generation code rotated');
+
+    const checkDb = await query(
+      'SELECT pairing_code, previous_pairing_code, pairing_code_prev2 FROM displays WHERE pairing_code = $1',
+      [codeGen3]
+    );
+    assert.equal(checkDb.rows[0].pairing_code, codeGen3, 'Current code matches gen 3');
+    assert.equal(checkDb.rows[0].previous_pairing_code, codeGen2, 'previous_pairing_code matches gen 2');
+    assert.equal(checkDb.rows[0].pairing_code_prev2, codeGen1, 'pairing_code_prev2 matches gen 1');
+
+    // Admin pairs using the 2-generation-old code (codeGen1)
+    const pairGen1Res = await send('/pairing/pair', 'POST', ccsAdminToken, {
+      code: codeGen1,
+      name: 'Grace Window Display',
+      department: 'CCS'
+    });
+    assert.equal(pairGen1Res.status, 200, 'Admin can successfully claim display using code from 2 rotations back (3-minute window)');
+    const pairedCheck = await (await send(`/pairing/status?code=${codeGen3}`, 'GET')).json();
+    assert.equal(pairedCheck.isPaired, true, 'Display is marked as paired across the rotation chain');
+
+    // Clean up
+    await query('DELETE FROM displays WHERE id = $1', [pairedCheck.displayId]);
+
+    // 3rd rotation eviction: verify that after 3 rotations, gen 1 is evicted and cannot be paired
+    const e1 = (await (await send('/pairing/code', 'POST')).json()).pairingCode;
+    const e2 = (await (await send('/pairing/code', 'POST', null, { previousCode: e1 })).json()).pairingCode;
+    const e3 = (await (await send('/pairing/code', 'POST', null, { previousCode: e2 })).json()).pairingCode;
+    const e4 = (await (await send('/pairing/code', 'POST', null, { previousCode: e3 })).json()).pairingCode;
+
+    // e1 has been pushed out of the chain (e4=current, e3=prev, e2=prev2)
+    const evictedPairRes = await send('/pairing/pair', 'POST', ccsAdminToken, {
+      code: e1,
+      name: 'Evicted Code Display',
+      department: 'CCS'
+    });
+    assert.equal(evictedPairRes.status, 404, 'Code evicted after 3 rotations must be rejected with 404');
+    await query('DELETE FROM displays WHERE pairing_code = $1', [e4]);
+    console.log('✓ Test 15 Passed: 3-minute grace window and rotation chain eviction verified.');
+
     console.log('=== ALL PHASE 3A VERIFICATION CHECKS PASSED IMPECCABLY ===');
   } finally {
     if (createdAnnouncementId) {

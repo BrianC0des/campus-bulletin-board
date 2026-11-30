@@ -5,23 +5,31 @@ import { pool, query as poolQuery } from '../config/db.js';
 const V_ANNOUNCEMENTS_SQL = `
   CREATE OR REPLACE VIEW v_announcements AS
   SELECT
-    a.id, a.title, a.body, a.publish_status,
+    a.id, a.title, a.body, a.publish_status, a.display_status, a.fb_status,
     CASE
+      WHEN a.display_status = 'taken_down' THEN 'taken_down'
+      WHEN a.display_status = 'rejected' THEN 'rejected'
+      WHEN a.display_status = 'pending' THEN 'pending'
       WHEN a.publish_status = 'draft' THEN 'draft'
       WHEN a.publish_status = 'archived' THEN 'expired'
       WHEN CURRENT_TIMESTAMP < a.starts_at THEN 'scheduled'
       WHEN CURRENT_TIMESTAMP >= a.starts_at AND (a.ends_at IS NULL OR CURRENT_TIMESTAMP < a.ends_at) THEN 'active'
       ELSE 'expired'
     END AS status,
-    a.starts_at, a.ends_at, a.image_url, a.created_by,
-    p.full_name AS author_name, p.department AS author_department, p.position AS author_position,
-    a.created_at, a.deleted_at, a.target_college, a.image_urls,
+    a.starts_at, a.ends_at, a.target_scope, a.target_scope AS target_college,
     a.category, a.template_id, a.template_data,
     a.daily_start_time, a.daily_end_time, a.recurrence_days,
     a.playback_duration, a.priority, a.fb_post_id, a.fb_post_url,
-    a.auto_match_displays
+    a.auto_match_displays, a.image_url, a.image_urls, a.media_urls,
+    a.author_id, a.author_id AS created_by,
+    u.full_name AS author_name, u.department AS author_department, u.position AS author_position,
+    a.organization_id, so.code AS organization_code, so.name AS organization_name,
+    so.adviser_id, so.adviser_name, so.adviser_email,
+    a.endorsed_by, a.endorsed_at, a.takedown_by, a.takedown_at, a.takedown_reason, a.rejection_reason,
+    a.created_at, a.updated_at, a.deleted_at
   FROM announcements a
-  JOIN administrator_profiles p ON a.created_by = p.id
+  JOIN users u ON a.author_id = u.id
+  LEFT JOIN student_organizations so ON a.organization_id = so.id
   WHERE a.deleted_at IS NULL`;
 
 const V_DISPLAY_SCREEN_SQL = `
@@ -162,12 +170,12 @@ export async function saveAnnouncementWithDisplays(announcementData, displayIds,
 
     const columns = [
       'title', 'body', 'starts_at', 'ends_at', 'image_url', 'image_urls',
-      'target_college', 'target_scope', 'author_id', 'created_by',
+      'target_college', 'target_scope', 'author_id',
       'publish_status', 'display_status', 'fb_status'
     ];
     const params = [
       title, body || null, starts_at, ends_at ?? null, image_url || urls[0] || null, urls,
-      resolvedScope, resolvedScope, resolvedAuthorId, resolvedAuthorId,
+      resolvedScope, resolvedScope, resolvedAuthorId,
       publish_status || 'published', resolvedDisplayStatus, resolvedFbStatus
     ];
 

@@ -12,7 +12,7 @@ export const MOCK_ANNOUNCEMENTS = [
     starts_at: "2026-10-01T08:00:00.000Z",
     ends_at: "2026-10-31T23:59:59.000Z",
     image_url: "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=800&q=80",
-    created_by: "admin-uuid-1",
+    author_id: "admin-uuid-1",
     created_at: "2026-09-30T10:00:00.000Z",
     assigned_displays: [
       { id: "disp-001", name: "Main Library Display Screen" },
@@ -28,7 +28,7 @@ export const MOCK_ANNOUNCEMENTS = [
     starts_at: "2026-10-20T09:00:00.000Z",
     ends_at: "2026-10-25T18:00:00.000Z",
     image_url: "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=800&q=80",
-    created_by: "admin-uuid-1",
+    author_id: "admin-uuid-1",
     created_at: "2026-10-02T14:30:00.000Z",
     assigned_displays: [
       { id: "disp-003", name: "CS Building 2nd Floor" }
@@ -43,7 +43,7 @@ export const MOCK_ANNOUNCEMENTS = [
     starts_at: "2026-09-15T00:00:00.000Z",
     ends_at: "2026-09-18T06:00:00.000Z",
     image_url: null, // Note: Test fallback UI when no image is uploaded!
-    created_by: "admin-uuid-2",
+    author_id: "admin-uuid-2",
     created_at: "2026-09-14T08:00:00.000Z",
     assigned_displays: [
       { id: "disp-001", name: "Main Library Display Screen" }
@@ -58,7 +58,7 @@ export const MOCK_ANNOUNCEMENTS = [
     starts_at: "2026-11-01T09:00:00.000Z",
     ends_at: "2026-11-02T17:00:00.000Z",
     image_url: null,
-    created_by: "admin-uuid-1",
+    author_id: "admin-uuid-1",
     created_at: "2026-10-03T11:00:00.000Z",
     assigned_displays: []
   },
@@ -71,7 +71,7 @@ export const MOCK_ANNOUNCEMENTS = [
     starts_at: "2026-10-03T07:00:00.000Z",
     ends_at: "2026-10-29T19:00:00.000Z",
     image_url: "https://images.unsplash.com/photo-1615461066841-6116e61058f4?w=800&q=80",
-    created_by: "admin-uuid-2",
+    author_id: "admin-uuid-2",
     created_at: "2026-10-01T16:00:00.000Z",
     assigned_displays: [
       { id: "disp-002", name: "Student Center TV" },
@@ -87,7 +87,7 @@ export const MOCK_ANNOUNCEMENTS = [
     starts_at: "2026-10-02T00:00:00.000Z",
     ends_at: "2026-10-30T23:59:59.000Z",
     image_url: null,
-    created_by: "admin-uuid-1",
+    author_id: "admin-uuid-1",
     created_at: "2026-10-02T09:00:00.000Z",
     assigned_displays: [
       { id: "disp-001", name: "Main Library Display Screen" }
