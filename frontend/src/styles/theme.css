@@ -937,6 +937,10 @@ html, body, #root { min-height: 100%; }
 .content-status.scheduled { background: #dce3ff; color: #2748c8; }
 .content-status.expired { background: #eeeae4; color: #625e5a; }
 .content-status.draft { background: #e9e8e2; color: #555b56; }
+.content-status.pending { background: #fef3c7; color: #92400e; }
+.content-status.approved { background: #dcfce7; color: #166534; }
+.content-status.rejected { background: #fee2e2; color: #991b1b; }
+.content-status.taken_down { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
 .page-actions {
   display: flex;
   align-items: center;

@@ -1579,6 +1579,45 @@ html, body, #root {
   color: #ffffff !important;
 }
 
+.icon-action-btn.approve-btn {
+  background: #f0fdf4 !important;
+  border-color: #16a34a !important;
+  color: #15803d !important;
+}
+
+.icon-action-btn.approve-btn:hover,
+.icon-action-btn.approve-btn:focus-visible {
+  background: #16a34a !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+.icon-action-btn.reject-btn {
+  background: #fff7ed !important;
+  border-color: #ea580c !important;
+  color: #c2410c !important;
+}
+
+.icon-action-btn.reject-btn:hover,
+.icon-action-btn.reject-btn:focus-visible {
+  background: #ea580c !important;
+  border-color: #c2410c !important;
+  color: #ffffff !important;
+}
+
+.icon-action-btn.takedown-btn {
+  background: #fef2f2 !important;
+  border-color: #dc2626 !important;
+  color: #b91c1c !important;
+}
+
+.icon-action-btn.takedown-btn:hover,
+.icon-action-btn.takedown-btn:focus-visible {
+  background: #dc2626 !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+}
+
 /* 4.10 Step-by-step Wizard Navigation */
 .wizard-steps-bar {
   display: grid;

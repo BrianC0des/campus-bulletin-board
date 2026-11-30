@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star } from 'lucide-react';
+import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, ShieldAlert } from 'lucide-react';
 import AnnouncementForm from '../components/announcements/AnnouncementForm.jsx';
 import AnnouncementPreview from '../components/announcements/AnnouncementPreview.jsx';
 import AssignDisplayModal from '../components/announcements/AssignDisplayModal.jsx';
@@ -81,6 +81,21 @@ function isCampusWide(item) {
 
 const READ_ONLY_TITLE = 'Only Lead Admins can modify Campus-Wide announcements';
 
+function canModerateAnnouncement(user, item) {
+  if (!user || !item) return false;
+  const isLead = user.role === 'lead_admin' || user.scope_code === 'ALL' || user.college === 'ALL';
+  const canPublish = Boolean(user.can_publish || isLead);
+  if (!canPublish) return false;
+  if (isLead) return true;
+  const target = String(item?.target_scope || item?.target_college || '').trim().toUpperCase();
+  if (!target || target === 'ALL' || target === 'CAMPUS-WIDE') return false;
+  const userScope = String(user.scope_code || user.college || '').trim().toUpperCase();
+  const allowed = Array.isArray(user.allowed_colleges) && user.allowed_colleges.length > 0
+    ? user.allowed_colleges.map((c) => String(c).toUpperCase())
+    : [userScope];
+  return allowed.includes(target);
+}
+
 export default function Announcements() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [currentUser, setCurrentUser] = useState(readCampusUser);
@@ -114,6 +129,10 @@ export default function Announcements() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [alertModal, setAlertModal] = useState(null);
   const [togglingPriorityId, setTogglingPriorityId] = useState(null);
+  const [approvingId, setApprovingId] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [takedownTarget, setTakedownTarget] = useState(null);
+  const [moderationReason, setModerationReason] = useState('');
 
   const fetchAnnouncements = async () => {
     try {
@@ -205,13 +224,18 @@ export default function Announcements() {
 
   const filteredAnnouncements = announcements.filter((a) => {
     const matchesSearch = (a.title || '').toLowerCase().includes(search.toLowerCase());
-    const itemStatus = (a.status || 'active').toLowerCase();
-    const matchesStatus = statusFilter === 'All' || itemStatus === statusFilter.toLowerCase();
+    const itemPublishStatus = (a.publish_status || a.status || 'active').toLowerCase();
+    const itemDisplayStatus = (a.display_status || '').toLowerCase();
+    const selectedStatus = statusFilter.toLowerCase();
+    const matchesStatus =
+      statusFilter === 'All' ||
+      itemPublishStatus === selectedStatus ||
+      itemDisplayStatus === selectedStatus;
     const matchesCollege =
       collegeFilter === 'All' ||
       (collegeFilter === 'Campus-Wide'
         ? isCampusWide(a)
-        : String(a.target_college || '').trim().toLowerCase() === collegeFilter.toLowerCase());
+        : String(a.target_college || a.target_scope || '').trim().toLowerCase() === collegeFilter.toLowerCase());
     const matchesDisplay =
       displayFilter === 'All' ||
       (a.assigned_displays || []).some((d) => {
@@ -291,6 +315,86 @@ export default function Announcements() {
     } catch (err) {
       setDeleteTarget(null);
       setActionError(err.message || `Failed to delete "${target.title}".`);
+    }
+  };
+
+  const handleApprove = async (item) => {
+    if (approvingId === item.id) return;
+    try {
+      setActionError('');
+      setApprovingId(item.id);
+      const res = await api.patch(`/announcements/${item.id}/approve`);
+      const updatedItem = res?.announcement || {
+        ...item,
+        display_status: 'approved',
+        endorsed_by: currentUser?.id,
+        endorsed_at: new Date().toISOString(),
+      };
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === item.id ? { ...a, ...updatedItem } : a))
+      );
+      setAlertModal({
+        title: 'Announcement Approved',
+        description: `"${item.title}" has been approved for display broadcast.`,
+      });
+    } catch (err) {
+      setActionError(err.message || `Failed to approve "${item.title}".`);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return;
+    const item = rejectTarget;
+    const reason = moderationReason.trim() || 'Rejected by administrator';
+    try {
+      setActionError('');
+      const res = await api.patch(`/announcements/${item.id}/reject`, { reason });
+      const updatedItem = res?.announcement || {
+        ...item,
+        display_status: 'rejected',
+        rejection_reason: reason,
+      };
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === item.id ? { ...a, ...updatedItem } : a))
+      );
+      setRejectTarget(null);
+      setModerationReason('');
+      setAlertModal({
+        title: 'Announcement Rejected',
+        description: `"${item.title}" has been rejected.`,
+      });
+    } catch (err) {
+      setActionError(err.message || `Failed to reject "${item.title}".`);
+    }
+  };
+
+  const handleConfirmTakedown = async () => {
+    if (!takedownTarget) return;
+    const item = takedownTarget;
+    const reason = moderationReason.trim() || 'Administrative takedown';
+    try {
+      setActionError('');
+      const res = await api.patch(`/announcements/${item.id}/takedown`, { reason });
+      const updatedItem = res?.announcement || {
+        ...item,
+        display_status: 'taken_down',
+        takedown_by: currentUser?.id,
+        takedown_at: new Date().toISOString(),
+        takedown_reason: reason,
+      };
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === item.id ? { ...a, ...updatedItem } : a))
+      );
+      setTakedownTarget(null);
+      setModerationReason('');
+      setAlertModal({
+        title: 'Announcement Taken Down',
+        description: `"${item.title}" has been taken down and evicted from screens.`,
+      });
+    } catch (err) {
+      setActionError(err.message || `Failed to take down "${item.title}".`);
     }
   };
 
@@ -509,10 +613,14 @@ export default function Announcements() {
           ariaLabel="Filter by announcement status"
           options={[
             { value: 'All', label: 'All statuses' },
+            { value: 'pending', label: 'Pending Review' },
+            { value: 'approved', label: 'Approved' },
             { value: 'active', label: 'Active' },
             { value: 'draft', label: 'Draft' },
             { value: 'scheduled', label: 'Scheduled' },
             { value: 'expired', label: 'Expired' },
+            { value: 'rejected', label: 'Rejected' },
+            { value: 'taken_down', label: 'Taken Down' },
           ]}
         />
         <CustomSelect
@@ -565,8 +673,31 @@ export default function Announcements() {
         ) : (
           pagedContent.map((item, index) => {
             const displayCount = item.assigned_displays?.length || 0;
-            const rawStatus = (item.status || 'active').toLowerCase();
+            const rawStatus = (item.status || item.publish_status || 'active').toLowerCase();
             const statusText = STATUS_LABELS[rawStatus] || 'Draft';
+            const displayStatus = (item.display_status || '').toLowerCase();
+            const isPending = displayStatus === 'pending';
+            const isRejected = displayStatus === 'rejected';
+            const isTakenDown = displayStatus === 'taken_down';
+
+            let statusBadgeClass = rawStatus;
+            let statusBadgeText = statusText;
+            let statusBadgeTitle = '';
+
+            if (isPending) {
+              statusBadgeClass = 'pending';
+              statusBadgeText = 'Pending';
+              statusBadgeTitle = 'Awaiting review and approval';
+            } else if (isRejected) {
+              statusBadgeClass = 'rejected';
+              statusBadgeText = 'Rejected';
+              statusBadgeTitle = item.rejection_reason ? `Rejected: ${item.rejection_reason}` : 'Rejected';
+            } else if (isTakenDown) {
+              statusBadgeClass = 'taken_down';
+              statusBadgeText = 'Taken Down';
+              statusBadgeTitle = item.takedown_reason ? `Taken Down: ${item.takedown_reason}` : 'Taken Down';
+            }
+
             const expiryBadge = getExpiryBadge(item.ends_at, rawStatus);
             const thumbSrc = item.image_urls?.[0] || item.image_url;
             const isStarred = item.priority === 'priority' || item.priority === 'emergency';
@@ -575,8 +706,56 @@ export default function Announcements() {
             const ownsFbScope = isLeadAdmin ? isCampusWide(item) : !isCampusWide(item);
             const canShareFb = !readOnly && ownsFbScope && rawStatus !== 'draft' && rawStatus !== 'expired';
 
+            const canModerate = canModerateAnnouncement(currentUser, item);
+            const isOwner = Boolean(currentUser?.id && (item.author_id === currentUser.id || item.created_by === currentUser.id));
+            const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
+            const canDelete = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner);
+
             const renderActions = () => (
               <span className="row-actions">
+                {canModerate && isPending && (
+                  <>
+                    <button
+                      type="button"
+                      className="icon-action-btn approve-btn"
+                      title="Approve announcement for display broadcast"
+                      aria-label={`Approve ${item.title}`}
+                      disabled={approvingId === item.id}
+                      onClick={() => handleApprove(item)}
+                    >
+                      <CheckCircle size={15} />
+                      <span className="btn-label">{approvingId === item.id ? 'Approving...' : 'Approve'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-action-btn reject-btn"
+                      title="Reject announcement"
+                      aria-label={`Reject ${item.title}`}
+                      onClick={() => {
+                        setRejectTarget(item);
+                        setModerationReason('');
+                      }}
+                    >
+                      <XCircle size={15} />
+                      <span className="btn-label">Reject</span>
+                    </button>
+                  </>
+                )}
+                {canModerate && displayStatus === 'approved' && (
+                  <button
+                    type="button"
+                    className="icon-action-btn takedown-btn"
+                    title="Take down announcement from screens"
+                    aria-label={`Take down ${item.title}`}
+                    onClick={() => {
+                      setTakedownTarget(item);
+                      setModerationReason('');
+                    }}
+                  >
+                    <ShieldAlert size={15} />
+                    <span className="btn-label">Takedown</span>
+                  </button>
+                )}
                 {!readOnly && (
                   <>
                     <button
@@ -625,29 +804,29 @@ export default function Announcements() {
                   <Eye size={15} />
                   <span className="btn-label">Preview</span>
                 </button>
-                {!readOnly && (
-                  <>
-                    <button
-                      type="button"
-                      className="icon-action-btn"
-                      title="Edit announcement"
-                      aria-label={`Edit ${item.title}`}
-                      onClick={() => handleOpenEdit(item)}
-                    >
-                      <Pencil size={15} />
-                      <span className="btn-label">Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-action-btn danger"
-                      title="Delete announcement"
-                      aria-label={`Delete ${item.title}`}
-                      onClick={() => setDeleteTarget(item)}
-                    >
-                      <Trash2 size={15} />
-                      <span className="btn-label">Delete</span>
-                    </button>
-                  </>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="icon-action-btn"
+                    title="Edit announcement"
+                    aria-label={`Edit ${item.title}`}
+                    onClick={() => handleOpenEdit(item)}
+                  >
+                    <Pencil size={15} />
+                    <span className="btn-label">Edit</span>
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="icon-action-btn danger"
+                    title="Delete announcement"
+                    aria-label={`Delete ${item.title}`}
+                    onClick={() => setDeleteTarget(item)}
+                  >
+                    <Trash2 size={15} />
+                    <span className="btn-label">Delete</span>
+                  </button>
                 )}
               </span>
             );
@@ -691,8 +870,8 @@ export default function Announcements() {
                     </>
                   )}
                   {isCards && (
-                    <span className={`content-status ${rawStatus}`}>
-                      {statusText}
+                    <span className={`content-status ${statusBadgeClass}`} title={statusBadgeTitle}>
+                      {statusBadgeText}
                     </span>
                   )}
                 </div>
@@ -702,6 +881,21 @@ export default function Announcements() {
                   <div className="content-badges">
                     <span className="template-badge orientation-badge">{getTemplate(item.template_id).name}</span>
                     <span className="orientation-badge">{formatLabel(item.target_college)}</span>
+                    {isPending && (
+                      <span className="orientation-badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>
+                        Awaiting Approval
+                      </span>
+                    )}
+                    {isRejected && (
+                      <span className="orientation-badge" style={{ background: '#fee2e2', color: '#991b1b', fontWeight: 600 }} title={item.rejection_reason || ''}>
+                        Rejected
+                      </span>
+                    )}
+                    {isTakenDown && (
+                      <span className="orientation-badge" style={{ background: '#f3f4f6', color: '#374151', fontWeight: 600 }} title={item.takedown_reason || ''}>
+                        Taken Down
+                      </span>
+                    )}
                     {readOnly && (
                       <span className="orientation-badge" title={READ_ONLY_TITLE}>Read-only</span>
                     )}
@@ -715,8 +909,8 @@ export default function Announcements() {
                 </div>
 
                 {!isCards && (
-                  <span className={`content-status ${rawStatus}`}>
-                    {statusText}
+                  <span className={`content-status ${statusBadgeClass}`} title={statusBadgeTitle}>
+                    {statusBadgeText}
                   </span>
                 )}
 
@@ -799,6 +993,62 @@ export default function Announcements() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />
+
+      <ConfirmModal
+        open={Boolean(rejectTarget)}
+        eyebrow="MODERATION"
+        title={`Reject "${rejectTarget?.title || ''}"?`}
+        description="Provide a reason so the student author or organization understands why the notice was rejected."
+        confirmLabel="Reject Notice"
+        danger
+        onCancel={() => {
+          setRejectTarget(null);
+          setModerationReason('');
+        }}
+        onConfirm={handleConfirmReject}
+      >
+        <div style={{ marginTop: '12px', marginBottom: '8px' }}>
+          <label htmlFor="rejection-reason-input" style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px', textTransform: 'uppercase' }}>
+            Rejection Reason
+          </label>
+          <textarea
+            id="rejection-reason-input"
+            className="sketch-input"
+            style={{ width: '100%', minHeight: '68px', resize: 'vertical' }}
+            placeholder="e.g. Does not meet broadcast layout guidelines / missing adviser endorsement."
+            value={moderationReason}
+            onChange={(e) => setModerationReason(e.target.value)}
+          />
+        </div>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={Boolean(takedownTarget)}
+        eyebrow="EMERGENCY MODERATION"
+        title={`Take down "${takedownTarget?.title || ''}"?`}
+        description="This will immediately evict the announcement from all campus screens."
+        confirmLabel="Take Down Immediately"
+        danger
+        onCancel={() => {
+          setTakedownTarget(null);
+          setModerationReason('');
+        }}
+        onConfirm={handleConfirmTakedown}
+      >
+        <div style={{ marginTop: '12px', marginBottom: '8px' }}>
+          <label htmlFor="takedown-reason-input" style={{ display: 'block', fontSize: '11px', fontWeight: 600, marginBottom: '4px', textTransform: 'uppercase' }}>
+            Takedown Reason
+          </label>
+          <textarea
+            id="takedown-reason-input"
+            className="sketch-input"
+            style={{ width: '100%', minHeight: '68px', resize: 'vertical' }}
+            placeholder="e.g. Inaccurate event date / administrative directive."
+            value={moderationReason}
+            onChange={(e) => setModerationReason(e.target.value)}
+          />
+        </div>
+      </ConfirmModal>
 
       <ConfirmModal
         open={Boolean(alertModal)}

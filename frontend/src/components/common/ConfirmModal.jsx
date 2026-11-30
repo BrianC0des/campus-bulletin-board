@@ -5,6 +5,7 @@ export default function ConfirmModal({
   eyebrow = 'CONFIRMATION',
   title,
   description,
+  children,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   danger = false,
@@ -76,6 +77,7 @@ export default function ConfirmModal({
         <div className="eyebrow">{eyebrow}</div>
         <h3 id={titleId}>{title}</h3>
         {description && <p>{description}</p>}
+        {children}
         <div className="confirm-actions">
           {!isAlert && (
             <button type="button" className="wire-button" onClick={onCancel}>
