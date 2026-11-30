@@ -220,10 +220,14 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
 });
 
 // PATCH /api/users/:id/status - Toggle account status ('active' | 'pending' | 'disabled')
-router.patch('/:id/status', requireAuth, requireCanManageUsers, async (req, res, next) => {
+router.patch('/:id/status', requireAuth, requireCanManageUsers, (req, res, next) => setUserStatus(req, res, next));
+
+// Shared by PATCH /:id/status and the legacy PATCH /:id (is_active) route
+async function setUserStatus(req, res, next, override = {}) {
   try {
     const { id } = req.params;
-    const { status, disabled_reason, reason } = req.body || {};
+    const { disabled_reason, reason } = req.body || {};
+    const status = override.status ?? req.body?.status;
 
     if (!['active', 'pending', 'disabled'].includes(status)) {
       return res.status(400).json({ error: "Status must be 'active', 'pending', or 'disabled'" });
@@ -263,16 +267,15 @@ router.patch('/:id/status', requireAuth, requireCanManageUsers, async (req, res,
   } catch (err) {
     next(err);
   }
-});
+}
 
 // PATCH /api/users/:id - Backward compatibility toggle via ({ is_active: boolean })
-router.patch('/:id', requireAuth, requireCanManageUsers, async (req, res, next) => {
+router.patch('/:id', requireAuth, requireCanManageUsers, (req, res, next) => {
   const { is_active } = req.body || {};
   if (typeof is_active !== 'boolean') {
     return res.status(400).json({ error: 'is_active must be a boolean' });
   }
-  req.body.status = is_active ? 'active' : 'disabled';
-  return router.handle({ ...req, url: `/${req.params.id}/status`, method: 'PATCH' }, res, next);
+  return setUserStatus(req, res, next, { status: is_active ? 'active' : 'disabled' });
 });
 
 // PATCH /api/users/:id/scopes - Backward compatibility scope update

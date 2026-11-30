@@ -118,6 +118,33 @@ async function runTests() {
     assert.equal(approveRes.status, 200, 'Approving user status must succeed');
     console.log('✓ Test 5 Passed: User approved by Lead Admin.');
 
+    // 5b. Verify backward-compatible Disable / Enable toggle used by frontend Users.jsx
+    console.log('[Test 5b] Testing legacy Disable/Enable toggle (PATCH /api/users/:id with is_active)...');
+    const disableLegacyRes = await fetch(`${baseUrl}/api/users/${studentUser.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ is_active: false, disabled_reason: 'Testing disable toggle' }),
+    });
+    assert.equal(disableLegacyRes.status, 200, 'Legacy disable must return 200');
+    const disableData = await disableLegacyRes.json();
+    assert.equal(disableData.user.status, 'disabled', 'User status must be disabled');
+
+    const reEnableLegacyRes = await fetch(`${baseUrl}/api/users/${studentUser.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ is_active: true }),
+    });
+    assert.equal(reEnableLegacyRes.status, 200, 'Legacy re-enable must return 200');
+    const reEnableData = await reEnableLegacyRes.json();
+    assert.equal(reEnableData.user.status, 'active', 'User status must be active');
+    console.log('✓ Test 5b Passed: Legacy Disable/Enable route verified without process crash.');
+
     // 6. Approved user logs in and gets restricted capability profile
     console.log('[Test 6] Approved student login and capability check...');
     const approvedLoginRes = await fetch(`${baseUrl}/api/auth/login`, {

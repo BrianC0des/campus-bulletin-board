@@ -20,7 +20,36 @@ export async function runMigration() {
 
   const client = await pool.connect();
   try {
+    // Ledger: each migration file runs exactly once. Re-running 001 overwrites users from the legacy table.
+    await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    const ledgerRes = await client.query('SELECT name FROM schema_migrations');
+    if (ledgerRes.rows.length === 0) {
+      // Database migrated before the ledger existed: record what is already in place
+      const state = await client.query(
+        `SELECT to_regclass('public.users') IS NOT NULL AS m001,
+                EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'announcements' AND column_name = 'takedown_by') AS m002`
+      );
+      for (const [file, done] of [
+        ['001_overhaul_3nf.sql', state.rows[0].m001],
+        ['002_takedown_and_audit.sql', state.rows[0].m002]
+      ]) {
+        if (done) {
+          await client.query('INSERT INTO schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING', [file]);
+          ledgerRes.rows.push({ name: file });
+        }
+      }
+    }
+    const applied = new Set(ledgerRes.rows.map((r) => r.name));
+
     for (const m of migrations) {
+      if (applied.has(m.file)) {
+        console.log(`  ⏭  ${m.name} already applied (${m.file}), skipping.`);
+        continue;
+      }
       const migrationPath = path.resolve(__dirname, `../../../database/migrations/${m.file}`);
       if (!fs.existsSync(migrationPath)) {
         throw new Error(`Migration file not found at: ${migrationPath}`);
@@ -28,6 +57,7 @@ export async function runMigration() {
       console.log(`  Executing ${m.name} (${m.file})...`);
       const sql = fs.readFileSync(migrationPath, 'utf8');
       await client.query(sql);
+      await client.query('INSERT INTO schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING', [m.file]);
       console.log(`  ✅ ${m.name} applied successfully.`);
     }
 

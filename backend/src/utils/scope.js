@@ -8,6 +8,7 @@
 
 export const CAMPUS_WIDE_SCOPE = 'ALL';
 export const RESERVED_SCOPE_CODES = ['ALL', 'NONE', 'CAMPUS-WIDE'];
+export const RESERVED_COLLEGE_CODES = RESERVED_SCOPE_CODES;
 
 export const isCampusWideValue = (value) =>
   ['ALL', 'CAMPUS-WIDE'].includes(String(value ?? '').trim().toUpperCase());

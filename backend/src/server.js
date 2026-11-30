@@ -11,8 +11,10 @@ import pairingRoutes from './routes/pairing.js';
 import userRoutes from './routes/users.js';
 import collegeRoutes from './routes/colleges.js';
 import { errorHandler } from './middleware/errors.js';
+import { assertAuthConfig } from './middleware/auth.js';
 
 dotenv.config();
+assertAuthConfig();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

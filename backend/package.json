@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "migrate": "node src/config/migrate.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",

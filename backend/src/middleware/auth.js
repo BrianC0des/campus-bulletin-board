@@ -9,11 +9,19 @@ let warnedAboutFallbackSecret = false;
 // Read lazily: dotenv.config() runs in server.js after this module has been imported.
 function getAuthSecret() {
   if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  assertAuthConfig();
   if (process.env.NODE_ENV === 'production' && !warnedAboutFallbackSecret) {
     warnedAboutFallbackSecret = true;
     console.warn('AUTH_SECRET is not set; falling back to an insecure development secret.');
   }
   return DEV_FALLBACK_SECRET;
+}
+
+// Fail fast: production must never sign tokens with the built-in development key
+export function assertAuthConfig() {
+  if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET) {
+    throw new Error('AUTH_SECRET must be set when NODE_ENV=production');
+  }
 }
 
 function hmac(data) {

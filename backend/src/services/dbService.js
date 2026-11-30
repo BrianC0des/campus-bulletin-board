@@ -118,15 +118,21 @@ try {
   await query("ALTER TABLE administrator_profiles DROP CONSTRAINT IF EXISTS chk_admin_status");
   await query("ALTER TABLE administrator_profiles ADD CONSTRAINT chk_admin_status CHECK (status IN ('active', 'disabled', 'pending'))");
   await query("UPDATE administrator_profiles SET allowed_colleges = ARRAY[college] WHERE (allowed_colleges IS NULL OR array_length(allowed_colleges, 1) IS NULL) AND college IS NOT NULL AND college <> 'ALL'");
-  await query("DROP VIEW IF EXISTS v_display_screen_announcements");
-  await query("DROP VIEW IF EXISTS v_announcements");
+  // After migrations 001/002 the 3NF views own these names; never replace them with the legacy definitions.
+  const threeNfMigrated = (await query("SELECT to_regclass('public.org_units') IS NOT NULL AS ok")).rows[0].ok;
+  if (!threeNfMigrated) {
+    await query("DROP VIEW IF EXISTS v_display_screen_announcements");
+    await query("DROP VIEW IF EXISTS v_announcements");
+  }
   await query("ALTER TABLE announcements ALTER COLUMN target_college TYPE VARCHAR(60)");
   // Indefinite announcements: ends_at becomes optional
   await query("ALTER TABLE announcements ALTER COLUMN ends_at DROP NOT NULL");
   await query("ALTER TABLE announcements DROP CONSTRAINT IF EXISTS chk_schedule_order");
   await query("ALTER TABLE announcements ADD CONSTRAINT chk_schedule_order CHECK (ends_at IS NULL OR ends_at > starts_at)");
-  await query(V_ANNOUNCEMENTS_SQL);
-  await query(V_DISPLAY_SCREEN_SQL);
+  if (!threeNfMigrated) {
+    await query(V_ANNOUNCEMENTS_SQL);
+    await query(V_DISPLAY_SCREEN_SQL);
+  }
   await schemaClient.query('COMMIT');
   schemaTxOpen = false;
 } catch (err) {
