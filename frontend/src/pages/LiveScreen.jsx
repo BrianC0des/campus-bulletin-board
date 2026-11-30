@@ -406,22 +406,25 @@ export default function LiveScreen() {
                 </p>
 
                 {/* Ultra-High Contrast Monospace Pairing Code */}
-                <div style={{ padding: '0 24px', borderTop: '1px solid rgba(255, 255, 255, 0.12)', width: '100%', maxWidth: '640px', paddingTop: '16px' }}>
+                <div style={{ padding: '0 24px', borderTop: '1px solid rgba(255, 255, 255, 0.12)', width: '100%', maxWidth: '680px', paddingTop: '16px' }}>
                   <div style={{ fontSize: '13px', color: '#94a3b8', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: '4px', fontWeight: 600 }}>
                     Or enter code manually
                   </div>
                   <strong
                     style={{
-                      letterSpacing: '0.22em',
+                      whiteSpace: 'nowrap',
+                      letterSpacing: '0.12em',
                       fontFamily: '"Space Grotesk", monospace',
-                      fontSize: '64px',
+                      fontSize: '52px',
                       fontWeight: 800,
                       color: 'var(--ink)',
-                      display: 'block',
+                      display: 'inline-block',
                       margin: '10px auto',
-                      padding: '8px 28px',
+                      padding: '8px 36px',
                       borderRadius: '16px',
-                      maxWidth: '520px',
+                      width: 'auto',
+                      maxWidth: '100%',
+                      boxSizing: 'border-box',
                       textShadow: 'none',
                       lineHeight: 1.15
                     }}
