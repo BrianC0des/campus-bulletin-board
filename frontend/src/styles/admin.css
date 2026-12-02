@@ -497,11 +497,13 @@ textarea:focus-visible {
 }
 .wire-button:hover {
   outline: 0;
-  background: var(--white);
+  background: #e6e2d5;
+  border-color: var(--ink);
+  color: var(--ink);
   box-shadow: none;
 }
 .wire-button.dark { background: var(--ink); color: white; }
-.wire-button.dark:hover { background: var(--blue); }
+.wire-button.dark:hover { background: var(--ink-soft); border-color: var(--ink); color: var(--lime); }
 .field {
   height: 44px;
   border: 1px solid #7f877f;
