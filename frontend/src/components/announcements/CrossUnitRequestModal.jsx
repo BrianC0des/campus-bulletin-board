@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ConfirmModal from '../common/ConfirmModal.jsx';
+import CustomSelect from '../common/CustomSelect.jsx';
 import { getCollegeOptions } from '../../utils/colleges.js';
 import api from '../../services/api.js';
 
@@ -24,6 +25,11 @@ export default function CrossUnitRequestModal({ announcement, onClose, onSubmitt
   );
 
   const target = selectedTarget || options[0]?.value || '';
+
+  useEffect(() => {
+    setSelectedTarget('');
+    setError('');
+  }, [announcement?.id]);
 
   const handleClose = () => {
     setSelectedTarget('');
@@ -61,22 +67,17 @@ export default function CrossUnitRequestModal({ announcement, onClose, onSubmitt
     >
       <div className="cross-unit-field">
         <label htmlFor="cross-unit-target">Target unit</label>
-        <select
+        <CustomSelect
           id="cross-unit-target"
-          className="sketch-input"
+          ariaLabel="Target unit"
           value={target}
-          onChange={(e) => {
-            setSelectedTarget(e.target.value);
+          options={options}
+          disabled={submitting}
+          onChange={(val) => {
+            setSelectedTarget(val);
             setError('');
           }}
-          disabled={submitting}
-        >
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        />
         {error && (
           <div className="pairing-error" role="alert">
             {error}

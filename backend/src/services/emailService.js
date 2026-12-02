@@ -31,7 +31,7 @@ try {
     });
   }
 } catch (err) {
-  console.warn('⚠️ SMTP Transporter initialization skipped:', err.message);
+  console.warn('SMTP Transporter initialization skipped:', err.message);
 }
 
 /**
@@ -100,12 +100,12 @@ export async function sendAdviserActionEmail({
         <tr>
           <td style="padding-right: 12px;">
             <a href="${approveUrl}" style="background-color: #16a34a; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 13px; display: inline-block;">
-              ✅ Approve &amp; Broadcast Live
+              Approve &amp; Broadcast Live
             </a>
           </td>
           <td>
             <a href="${rejectUrl}" style="background-color: #dc2626; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 13px; display: inline-block;">
-              🛑 Reject Notice
+              Reject Notice
             </a>
           </td>
         </tr>

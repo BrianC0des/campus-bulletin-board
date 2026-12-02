@@ -7,6 +7,7 @@ import { useSignageSettings } from '../utils/signageSettings.js';
 
 const PAIRING_POLL_MS = 5000;
 const MIN_SLIDE_MS = 3000;
+const PAIRED_DISPLAY_KEY = 'paskil_paired_display_id';
 
 const manilaTime = () =>
   new Date().toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -47,6 +48,7 @@ export default function LiveScreen() {
   const indexRef = useRef(0);
   const pairedRef = useRef(false);
   const pairingCodeRef = useRef(pairingCode);
+  const reconnectingIdRef = useRef(null);
 
   useEffect(() => {
     pairingCodeRef.current = pairingCode;
@@ -130,8 +132,17 @@ export default function LiveScreen() {
       const codeToSend = prevCode || (pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE' ? pairingCodeRef.current : null);
       const fresh = await api.post('/pairing/code', { previousCode: codeToSend });
       if (fresh?.isPaired) {
+        pairedRef.current = true;
         setIsPaired(true);
-        if (fresh.displayId) displayIdRef.current = fresh.displayId;
+        if (fresh.displayId) {
+          displayIdRef.current = fresh.displayId;
+          try {
+            localStorage.setItem(PAIRED_DISPLAY_KEY, String(fresh.displayId));
+          } catch {
+            // ignore storage errors
+          }
+          await fetchActiveContent(fresh.displayId);
+        }
         if (fresh.name) setDisplayName(fresh.name);
         return null;
       }
@@ -145,7 +156,7 @@ export default function LiveScreen() {
       setConnectionError(true);
     }
     return null;
-  }, []);
+  }, [fetchActiveContent]);
 
   const checkPairingStatus = useCallback(
     async (code) => {
@@ -156,6 +167,11 @@ export default function LiveScreen() {
           pairedRef.current = false;
           displayIdRef.current = null;
           slidesRef.current = [];
+          try {
+            localStorage.removeItem(PAIRED_DISPLAY_KEY);
+          } catch {
+            // ignore
+          }
           setIsPaired(false);
           setSlides([]);
           setOverrideActive(false);
@@ -168,6 +184,11 @@ export default function LiveScreen() {
           setIsPaired(true);
           if (data.displayId) {
             displayIdRef.current = data.displayId;
+            try {
+              localStorage.setItem(PAIRED_DISPLAY_KEY, String(data.displayId));
+            } catch {
+              // ignore
+            }
           }
           if (data.displayName) setDisplayName(data.displayName);
           if (!wasPaired) await fetchActiveContent(data.displayId);
@@ -175,6 +196,11 @@ export default function LiveScreen() {
           pairedRef.current = false;
           displayIdRef.current = null;
           slidesRef.current = [];
+          try {
+            localStorage.removeItem(PAIRED_DISPLAY_KEY);
+          } catch {
+            // ignore
+          }
           setIsPaired(false);
           setSlides([]);
           setOverrideActive(false);
@@ -204,7 +230,71 @@ export default function LiveScreen() {
   useEffect(() => {
     let cancelled = false;
 
+    const tryRestoreByDisplayId = async (savedId) => {
+      try {
+        const restored = await api.get(`/pairing/status?display_id=${encodeURIComponent(savedId)}`);
+        if (cancelled) return 'cancelled';
+        if (restored?.found && restored?.isPaired) {
+          reconnectingIdRef.current = null;
+          pairedRef.current = true;
+          displayIdRef.current = restored.displayId;
+          setIsPaired(true);
+          setConnectionError(false);
+          if (restored.displayName) setDisplayName(restored.displayName);
+          await fetchActiveContent(restored.displayId);
+          return 'paired';
+        }
+        reconnectingIdRef.current = null;
+        pairedRef.current = false;
+        displayIdRef.current = null;
+        slidesRef.current = [];
+        try {
+          localStorage.removeItem(PAIRED_DISPLAY_KEY);
+        } catch {
+          // ignore
+        }
+        setIsPaired(false);
+        setSlides([]);
+        setOverrideActive(false);
+        return 'unpaired';
+      } catch {
+        // Offline: keep savedId in localStorage and retry without requesting a new pairing code.
+        // If we have valid cached slides from this display, keep broadcasting them offline.
+        reconnectingIdRef.current = savedId;
+        displayIdRef.current = savedId;
+        setConnectionError(true);
+        try {
+          const cached = JSON.parse(localStorage.getItem('paskil_cached_slides') || '[]');
+          const validCached = Array.isArray(cached) ? cached.filter((s) => isSlideInWindow(s)) : [];
+          if (validCached.length > 0) {
+            slidesRef.current = validCached;
+            setSlides(validCached);
+            pairedRef.current = true;
+            setIsPaired(true);
+            return 'paired';
+          }
+        } catch {
+          // ignore storage errors
+        }
+        return 'offline';
+      }
+    };
+
     const initCode = async () => {
+      let savedId = null;
+      try {
+        savedId = localStorage.getItem(PAIRED_DISPLAY_KEY);
+      } catch {
+        savedId = null;
+      }
+      if (savedId) {
+        const outcome = await tryRestoreByDisplayId(savedId);
+        if (cancelled || outcome === 'paired' || outcome === 'offline') {
+          if (outcome === 'offline') setPairingCode('OFFLINE');
+          return;
+        }
+      }
+
       const freshCode = await requestNewPairingCode();
       if (cancelled) return;
       if (freshCode) {
@@ -215,19 +305,29 @@ export default function LiveScreen() {
     };
     initCode();
 
-    const pairPoll = setInterval(() => {
-      if (!pairedRef.current) {
-        if (pairingCodeRef.current && pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE') {
-          checkPairingStatus(pairingCodeRef.current);
-        } else if (pairingCodeRef.current === 'OFFLINE') {
-          requestNewPairingCode();
+    const pairPoll = setInterval(async () => {
+      if (pairedRef.current) return;
+      if (reconnectingIdRef.current) {
+        const outcome = await tryRestoreByDisplayId(reconnectingIdRef.current);
+        if (!cancelled && outcome === 'unpaired') {
+          await requestNewPairingCode();
         }
+        return;
+      }
+      if (pairingCodeRef.current && pairingCodeRef.current !== '--------' && pairingCodeRef.current !== 'OFFLINE') {
+        checkPairingStatus(pairingCodeRef.current);
+      } else if (pairingCodeRef.current === 'OFFLINE') {
+        requestNewPairingCode();
       }
     }, PAIRING_POLL_MS);
 
     const contentPollMs = Math.max(5, signageSettings.pollIntervalSeconds || 15) * 1000;
-    const contentPoll = setInterval(() => {
-      if (pairedRef.current) fetchActiveContent();
+    const contentPoll = setInterval(async () => {
+      if (!pairedRef.current || !displayIdRef.current) return;
+      const outcome = await tryRestoreByDisplayId(displayIdRef.current);
+      if (!cancelled && outcome === 'unpaired') {
+        await requestNewPairingCode();
+      }
     }, contentPollMs);
 
     const clockInterval = setInterval(() => setCurrentTime(manilaTime()), 1000);

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Monitor, Unplug, PlusCircle, Megaphone, Tv } from 'lucide-react';
+import { AlertCircle, Monitor, Unplug, PlusCircle, Megaphone, Tv, MapPin, Clock } from 'lucide-react';
 import PairingModal from '../components/displays/PairingModal.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
+import LayoutToggle from '../components/common/LayoutToggle.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
@@ -34,6 +35,7 @@ export default function Displays() {
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [locationFilter, setLocationFilter] = useState('All');
   const [displayPage, setDisplayPage] = useState(1);
+  const [displayLayout, setDisplayLayout] = useState('table');
   const { getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [initialPairCode, setInitialPairCode] = useState('');
@@ -252,17 +254,26 @@ export default function Displays() {
         />
       </div>
 
-      <div className="list-view-toolbar display-view-toolbar">
+      <div className="list-view-toolbar display-view-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <span>{visibleDisplays.length} registered and pending displays</span>
+        <LayoutToggle
+          value={displayLayout}
+          onChange={(layout) => {
+            setDisplayLayout(layout);
+            setDisplayPage(1);
+          }}
+        />
       </div>
 
-      <div className="sketch-box display-table table-layout">
-        <div className="display-list-head table-head">
-          <span>DISPLAY NAME</span>
-          <span>LOCATION</span>
-          <span>STATUS &amp; CONNECTION</span>
-          <span>ACTIONS</span>
-        </div>
+      <div className={`sketch-box display-table ${displayLayout === 'cards' ? 'cards-layout' : 'table-layout'}`}>
+        {displayLayout === 'table' && (
+          <div className="display-list-head table-head">
+            <span>DISPLAY NAME</span>
+            <span>LOCATION</span>
+            <span>STATUS &amp; CONNECTION</span>
+            <span>ACTIONS</span>
+          </div>
+        )}
 
         {loading ? (
           <div className="empty-row">Loading displays...</div>
@@ -278,6 +289,116 @@ export default function Displays() {
             actionLabel={hasActiveFilters ? 'Clear filters' : canManageDisplays ? 'Register display +' : undefined}
             onAction={hasActiveFilters ? clearFilters : canManageDisplays ? () => setShowPairingModal(true) : undefined}
           />
+        ) : displayLayout === 'cards' ? (
+          <div className="display-cards-grid">
+            {pagedDisplays.map((display) => {
+              const statusKey = !display.is_paired ? 'offline' : display.is_online ? 'online' : 'standby';
+              const statusLabel = !display.is_paired ? 'UNPAIRED' : display.is_online ? 'ONLINE' : 'OFFLINE';
+              const displayScope = display.department || display.college || 'Campus-Wide';
+              const isCampusWideDisplay = ['ALL', 'CAMPUS-WIDE'].includes(String(displayScope).trim().toUpperCase());
+              const isReadOnly = isCampusWideDisplay && !hasCampusWideScope;
+
+              return (
+                <article
+                  key={display.id || display.pairing_code || display.name}
+                  className="display-card"
+                >
+                  <div>
+                    <div className="display-card-head">
+                      <span className="eyebrow" style={{ fontSize: 10 }}>
+                        {formatLabel(displayScope)}
+                      </span>
+                      <span className={`fleet-badge ${statusKey}`}>{statusLabel}</span>
+                    </div>
+                    <h4 className="display-card-title">{display.name}</h4>
+
+                    <div className="display-card-preview" aria-label={`Screen preview for ${display.name}`}>
+                      {!display.is_paired ? (
+                        <>
+                          <span className="display-card-preview-kicker">READY TO PAIR</span>
+                          <span className="display-card-preview-main">
+                            {display.pairing_code || '---- ----'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="display-card-preview-kicker">
+                            {display.is_online ? 'BROADCASTING LIVE' : 'STANDBY / OFFLINE'}
+                          </span>
+                          <span className="display-card-preview-main">
+                            {display.layout_mode === 'grid_4'
+                              ? '4-Panel Grid Channel'
+                              : display.layout_mode === 'split_2'
+                                ? 'Split-Screen Channel'
+                                : 'Full-Screen Carousel'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="display-card-meta" style={{ marginTop: 10 }}>
+                      <span>
+                        <MapPin size={13} /> {display.location || 'Campus Building'}
+                      </span>
+                      <span>
+                        <Clock size={13} /> {display.rotation_speed || display.rotationSpeed || 15}s slide •{' '}
+                        {display.orientation === 'portrait' ? '9:16 Portrait' : '16:9 Landscape'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="display-card-footer">
+                    {display.id != null ? (
+                      <button
+                        type="button"
+                        className="wire-button"
+                        style={{ padding: '5px 10px', fontSize: 12 }}
+                        onClick={() => window.open(`/live?display_id=${encodeURIComponent(display.id)}`, '_blank', 'noopener')}
+                      >
+                        <Tv size={13} /> Preview
+                      </button>
+                    ) : <span />}
+                    <div style={{ display: 'inline-flex', gap: 6 }}>
+                      {!isReadOnly && (user?.can_submit || user?.can_publish || isLeadAdmin) && display.id != null && (
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title="Create announcement for this display"
+                          onClick={() => navigate(`/announcements?newForDisplay=${encodeURIComponent(display.id)}`)}
+                        >
+                          <Megaphone size={14} />
+                          <span className="btn-label">Announce</span>
+                        </button>
+                      )}
+                      {isReadOnly ? (
+                        <span className="fleet-badge standby">Read-only</span>
+                      ) : canManageDisplays && display.is_paired ? (
+                        <button
+                          type="button"
+                          className="icon-action-btn danger"
+                          title="Remove display"
+                          onClick={() => setRemoveDisplayTarget(display)}
+                        >
+                          <Unplug size={14} />
+                          <span className="btn-label">Remove</span>
+                        </button>
+                      ) : canManageDisplays ? (
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title="Register display"
+                          onClick={() => setShowPairingModal(true)}
+                        >
+                          <PlusCircle size={14} />
+                          <span className="btn-label">Register</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         ) : (
           pagedDisplays.map((display) => {
             const dept = display.department || display.college || 'Campus-Wide';
@@ -316,7 +437,7 @@ export default function Displays() {
                 <span className="row-actions" style={{ display: 'inline-flex', alignItems: 'center' }}>
                   {display.id != null && (
                     <>
-                      {!isReadOnly && (
+                      {!isReadOnly && (user?.can_submit || user?.can_publish || isLeadAdmin) && (
                         <button
                           type="button"
                           className="icon-action-btn"

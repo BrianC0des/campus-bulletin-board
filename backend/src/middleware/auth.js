@@ -2,6 +2,9 @@ import crypto from 'crypto';
 import { query } from '../config/db.js';
 import { isUuid } from './errors.js';
 
+// Endpoints reachable while a forced password change is still pending
+const PENDING_CHANGE_ALLOWED = new Set(['/api/auth/me', '/api/auth/change-password', '/api/auth/logout']);
+
 const TOKEN_TTL_SECONDS = 12 * 60 * 60;
 const DEV_FALLBACK_SECRET = 'campus-bulletin-board-dev-secret';
 let warnedAboutFallbackSecret = false;
@@ -91,6 +94,7 @@ export async function requireAuth(req, res, next) {
          u.can_manage_users, 
          u.can_manage_facebook, 
          u.status,
+         u.must_change_password,
          o.name AS org_name,
          o.unit_type AS org_category
        FROM users u
@@ -116,6 +120,7 @@ export async function requireAuth(req, res, next) {
       can_manage_users: row.can_manage_users,
       can_manage_facebook: row.can_manage_facebook,
       status: row.status,
+      must_change_password: Boolean(row.must_change_password),
       org_name: row.org_name || row.scope_code,
       org_category: row.org_category || 'Academic Colleges',
       // Backward-compatible fields
@@ -123,6 +128,17 @@ export async function requireAuth(req, res, next) {
       college: row.scope_code,
       allowed_colleges: row.scope_code === 'ALL' ? [] : [row.scope_code]
     };
+
+    // Server-side enforcement: a pending forced change blocks every other endpoint
+    if (req.user.must_change_password) {
+      const path = req.originalUrl.split('?')[0].replace(/\/+$/, '');
+      if (!PENDING_CHANGE_ALLOWED.has(path)) {
+        return res.status(403).json({
+          error: 'You must change your temporary password before continuing.',
+          code: 'PASSWORD_CHANGE_REQUIRED'
+        });
+      }
+    }
 
     next();
   } catch (err) {

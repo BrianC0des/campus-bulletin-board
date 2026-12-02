@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Monitor, Clock, AlertCircle, Megaphone, CheckCircle2 } from 'lucide-react';
+import { Monitor, Clock, AlertCircle, Megaphone, CheckCircle2, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import { MOCK_ANNOUNCEMENTS, MOCK_DISPLAYS } from '../mocks/mockData.js';
@@ -15,23 +15,41 @@ export default function Dashboard() {
   const [apiOffline, setApiOffline] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const isLeadAdmin = Boolean(user?.can_manage_users && user?.scope_code === 'ALL');
+  const canSeeContent = Boolean(user?.can_submit || user?.can_publish || isLeadAdmin);
+  const canSeeDisplays = Boolean(user?.can_manage_displays || isLeadAdmin);
+  const canSeeUsers = Boolean(user?.can_manage_users);
+
   useEffect(() => {
-    Promise.allSettled([api.get('/announcements'), api.get('/displays')])
-      .then(([annRes, dispRes]) => {
-        const annOk = annRes.status === 'fulfilled' && Array.isArray(annRes.value?.announcements);
-        const dispOk = dispRes.status === 'fulfilled' && Array.isArray(dispRes.value?.displays);
-        const bothFailed = !annOk && !dispOk;
-        setAnnouncements(annOk ? annRes.value.announcements : bothFailed ? MOCK_ANNOUNCEMENTS : []);
-        setDisplays(dispOk ? dispRes.value.displays : bothFailed ? MOCK_DISPLAYS : []);
-        setApiOffline(!annOk || !dispOk);
+    const tasks = [];
+    if (canSeeContent) tasks.push(api.get('/announcements').then((r) => ({ key: 'ann', val: r })));
+    if (canSeeDisplays) tasks.push(api.get('/displays').then((r) => ({ key: 'disp', val: r })));
+    if (tasks.length === 0) {
+      setLoading(false);
+      return;
+    }
+
+    Promise.allSettled(tasks)
+      .then((results) => {
+        let anyFailed = false;
+        results.forEach((res) => {
+          if (res.status === 'fulfilled') {
+            if (res.value.key === 'ann') {
+              setAnnouncements(Array.isArray(res.value.val?.announcements) ? res.value.val.announcements : []);
+            } else if (res.value.key === 'disp') {
+              setDisplays(Array.isArray(res.value.val?.displays) ? res.value.val.displays : []);
+            }
+          } else {
+            anyFailed = true;
+          }
+        });
+        setApiOffline(anyFailed);
       })
       .catch(() => {
-        setAnnouncements(MOCK_ANNOUNCEMENTS);
-        setDisplays(MOCK_DISPLAYS);
         setApiOffline(true);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [canSeeContent, canSeeDisplays]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -50,16 +68,26 @@ export default function Dashboard() {
   const pad = (n) => (loading ? '--' : String(n).padStart(2, '0'));
 
   const summaries = [
-    { label: 'Live now', value: pad(activeCount), note: 'Active broadcasts', tone: 'lime' },
-    { label: 'Queued', value: pad(scheduledCount), note: 'Pending schedule', tone: 'paper' },
-    { label: 'Needs review', value: pad(reviewItems.length), note: 'Pending, draft, expired, or unassigned', tone: 'coral' },
-    {
-      label: 'Screens online',
-      value: loading ? '--/--' : `${pad(onlineCount)}/${pad(pairedDisplays.length)}`,
-      note: loading ? 'Loading...' : `${onlineCount} connected`,
-      tone: 'ink',
-    },
-    { label: 'Total notices', value: pad(announcements.length), note: 'In bulletin system', tone: 'paper' },
+    ...(canSeeContent
+      ? [
+          { label: 'Live now', value: pad(activeCount), note: 'Active broadcasts', tone: 'lime' },
+          { label: 'Queued', value: pad(scheduledCount), note: 'Pending schedule', tone: 'paper' },
+          { label: 'Needs review', value: pad(reviewItems.length), note: 'Pending, draft, expired, or unassigned', tone: 'coral' },
+        ]
+      : []),
+    ...(canSeeDisplays
+      ? [
+          {
+            label: 'Screens online',
+            value: loading ? '--/--' : `${pad(onlineCount)}/${pad(pairedDisplays.length)}`,
+            note: loading ? 'Loading...' : `${onlineCount} connected`,
+            tone: 'ink',
+          },
+        ]
+      : []),
+    ...(canSeeContent
+      ? [{ label: 'Total notices', value: pad(announcements.length), note: 'In bulletin system', tone: 'paper' }]
+      : []),
   ];
 
   const recent = announcements.slice(0, 4);
@@ -80,30 +108,60 @@ export default function Dashboard() {
           <p className="page-description">
             {loading
               ? 'Loading dashboard...'
-              : pairedDisplays.length > 0
-                ? `${onlineCount} of ${pairedDisplays.length} registered displays are broadcasting.`
-                : 'No active displays currently paired.'}
+              : canSeeDisplays
+                ? (pairedDisplays.length > 0
+                    ? `${onlineCount} of ${pairedDisplays.length} registered displays are broadcasting.`
+                    : 'No active displays currently paired.')
+                : canSeeUsers
+                  ? 'Manage user accounts, permissions, and onboarding approvals for your unit.'
+                  : 'Overview of your campus bulletin workspace.'}
           </p>
         </div>
-        <button
-          type="button"
-          className="wire-button dark"
-          onClick={() => navigate('/announcements?new=1')}
-        >
-          Create announcement <span>+</span>
-        </button>
+        {canSeeContent ? (
+          <button
+            type="button"
+            className="wire-button dark"
+            onClick={() => navigate('/announcements?new=1')}
+          >
+            Create announcement <span>+</span>
+          </button>
+        ) : canSeeUsers ? (
+          <button
+            type="button"
+            className="wire-button dark"
+            onClick={() => navigate('/users')}
+          >
+            <Users size={15} /> Manage Users
+          </button>
+        ) : null}
       </div>
 
-      <div className="summary-grid">
-        {summaries.map((item) => (
-          <div className={`sketch-box summary ${item.tone}`} key={item.label}>
-            <span>{item.label}</span>
-            <strong>{item.value}</strong>
-            <small>{item.note}</small>
-          </div>
-        ))}
-      </div>
+      {summaries.length > 0 && (
+        <div className="summary-grid">
+          {summaries.map((item) => (
+            <div className={`sketch-box summary ${item.tone}`} key={item.label}>
+              <span>{item.label}</span>
+              <strong>{item.value}</strong>
+              <small>{item.note}</small>
+            </div>
+          ))}
+        </div>
+      )}
 
+      {!canSeeContent && canSeeUsers && (
+        <div className="sketch-box" style={{ padding: 24, marginTop: 16 }}>
+          <EmptyState
+            compact
+            icon={<Users size={24} />}
+            title="User Management Access"
+            description="Your account is scoped to user administration. Open the Users page to review registrations and manage unit permissions."
+            actionLabel="Open Users"
+            onAction={() => navigate('/users')}
+          />
+        </div>
+      )}
+
+      {canSeeContent && (
       <div className="dashboard-lower">
         <div className="sketch-box table-placeholder clickable-box">
           <div className="block-header">
@@ -135,7 +193,7 @@ export default function Dashboard() {
                   <button
                     type="button"
                     className="broadcast-row"
-                    onClick={() => navigate(`/announcements?edit=${encodeURIComponent(a.id)}`)}
+                    onClick={() => navigate('/announcements')}
                     key={a.id || a.title}
                   >
                     <strong>{a.title}</strong>
@@ -181,7 +239,7 @@ export default function Dashboard() {
                     type="button"
                     className="attention-row"
                     key={item.id || item.title}
-                    onClick={() => navigate(`/announcements?edit=${encodeURIComponent(item.id)}`)}
+                    onClick={() => navigate('/announcements')}
                   >
                     <div>
                       <strong>{item.title}</strong>
@@ -195,7 +253,9 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+      )}
 
+      {canSeeDisplays && (
       <div className="sketch-box fleet-panel">
         <div className="block-header">
           <span>Connected display fleet</span>
@@ -242,6 +302,7 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

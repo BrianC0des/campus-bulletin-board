@@ -85,10 +85,46 @@ export default function CapabilitiesModal({
           )}
         </div>
 
+        {!readOnly && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 8 }}>
+            <button
+              type="button"
+              className="wire-button"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              disabled={saving || enabledCount === CAPABILITIES.length}
+              onClick={() =>
+                setCaps(Object.fromEntries(CAPABILITIES.map(({ key }) => [key, true])))
+              }
+            >
+              Allow all permissions
+            </button>
+            <button
+              type="button"
+              className="wire-button"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              disabled={saving || enabledCount === 0}
+              onClick={() =>
+                setCaps(Object.fromEntries(CAPABILITIES.map(({ key }) => [key, false])))
+              }
+            >
+              Revoke all
+            </button>
+          </div>
+        )}
+
         <PermissionList
           value={caps}
           disabled={readOnly || saving}
           onToggle={(key) => setCaps((prev) => ({ ...prev, [key]: !prev[key] }))}
+          onSetGroup={(keys, nextVal) =>
+            setCaps((prev) => {
+              const patch = { ...prev };
+              keys.forEach((k) => {
+                patch[k] = nextVal;
+              });
+              return patch;
+            })
+          }
         />
 
         <p className="perm-note" aria-live="polite">

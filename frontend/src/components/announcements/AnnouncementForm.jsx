@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronRight, ChevronLeft, Palette, Facebook } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Palette, Facebook, CheckCircle2, Circle } from 'lucide-react';
 import CustomSelect from '../common/CustomSelect.jsx';
 import ConfirmModal from '../common/ConfirmModal.jsx';
 import TemplateGallery from './TemplateGallery.jsx';
@@ -80,16 +80,12 @@ function FieldInput({ field, value, onChange }) {
       <div className="schedule-rows" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {rows.map((r, i) => (
           <div key={i} style={{ display: 'grid', gridTemplateColumns: '92px 115px 1fr 1fr auto', gap: 6 }}>
-            <select
-              className="field"
-              aria-label={`Row ${i + 1} day`}
+            <CustomSelect
+              ariaLabel={`Row ${i + 1} day`}
               value={r.day || 'MON'}
-              onChange={(e) => update(i, { day: e.target.value })}
-            >
-              {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
+              options={['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((d) => ({ value: d, label: d }))}
+              onChange={(val) => update(i, { day: val })}
+            />
             <input
               className="field"
               type="time"
@@ -622,15 +618,27 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
                     {visibleDisplays.map((d) => {
                       const isChecked = selectedDisplays.includes(d.id);
                       return (
-                        <label key={d.id} className={`display-check-item ${isChecked ? 'checked' : ''}`}>
-                          <input type="checkbox" checked={isChecked} onChange={() => toggleDisplay(d.id)} />
+                        <button
+                          type="button"
+                          key={d.id}
+                          role="switch"
+                          aria-checked={isChecked}
+                          onClick={() => toggleDisplay(d.id)}
+                          className={`display-check-item ${isChecked ? 'checked' : ''}`}
+                          style={{ width: '100%', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer' }}
+                        >
+                          {isChecked ? (
+                            <CheckCircle2 size={18} style={{ flexShrink: 0, color: '#15803d' }} />
+                          ) : (
+                            <Circle size={18} style={{ flexShrink: 0, color: '#94a3b8' }} />
+                          )}
                           <div>
                             <strong>{d.name}</strong>
                             <small>
                               {d.location || 'Campus'} • {formatLabel(d.department || d.college || 'Campus-Wide')}
                             </small>
                           </div>
-                        </label>
+                        </button>
                       );
                     })}
                   </div>

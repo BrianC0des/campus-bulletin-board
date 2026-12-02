@@ -12,6 +12,8 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import PaskilLogo from './PaskilLogo.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import DevMailboxDrawer from './DevMailboxDrawer.jsx';
+import ForcePasswordChangeModal from './ForcePasswordChangeModal.jsx';
+import NotificationBell from './NotificationBell.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -22,6 +24,9 @@ export default function Layout() {
   }
 
   const isLeadAdmin = (Boolean(user?.can_manage_users) && user?.scope_code === 'ALL');
+  const canSeeContent = Boolean(user?.can_submit || user?.can_publish || isLeadAdmin);
+  const canSeeDisplays = Boolean(user?.can_manage_displays || isLeadAdmin);
+  const canSeeUsers = Boolean(user?.can_manage_users);
   const userName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'User';
   const userInitials = userName
     .split(' ')
@@ -49,21 +54,25 @@ export default function Layout() {
             <LayoutDashboard size={15} />
             Dashboard
           </NavLink>
-          <NavLink
-            to="/announcements"
-            className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
-          >
-            <Megaphone size={15} />
-            Content
-          </NavLink>
-          <NavLink
-            to="/displays"
-            className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
-          >
-            <Monitor size={15} />
-            Displays
-          </NavLink>
-          {isLeadAdmin && (
+          {canSeeContent && (
+            <NavLink
+              to="/announcements"
+              className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
+            >
+              <Megaphone size={15} />
+              Content
+            </NavLink>
+          )}
+          {canSeeDisplays && (
+            <NavLink
+              to="/displays"
+              className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
+            >
+              <Monitor size={15} />
+              Displays
+            </NavLink>
+          )}
+          {canSeeUsers && (
             <NavLink
               to="/users"
               className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
@@ -95,7 +104,8 @@ export default function Layout() {
       <div className="admin-workspace">
         <header className="admin-header">
           <span>PASKIL Admin Portal</span>
-          <div className="header-actions">
+          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <NotificationBell />
             <div className="admin-profile">
               <span>{userInitials}</span>
               <strong>{userName}</strong>
@@ -121,6 +131,7 @@ export default function Layout() {
       />
 
       <DevMailboxDrawer />
+      <ForcePasswordChangeModal />
     </div>
   );
 }

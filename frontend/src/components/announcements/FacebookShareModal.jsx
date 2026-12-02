@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useId, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Facebook, RotateCcw, ExternalLink, CheckCircle2, Sparkles, Globe, ThumbsUp, MessageCircle, Share2, Download } from 'lucide-react';
+import { Facebook, RotateCcw, ExternalLink, CheckCircle2, Sparkles, Globe, ThumbsUp, MessageCircle, Share2, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import TemplateRenderer, { ScaledStage } from './templates/TemplateRenderer.jsx';
 import { getImageUrl } from '../../utils/imageUrl.js';
 import { renderAnnouncementToPng, getAnnouncementImageBlob } from '../../utils/renderAnnouncementToPng.js';
@@ -20,9 +20,9 @@ export function buildDefaultFbCaption(ann) {
   }
   const data = ann.template_data || {};
   const meta = [];
-  if (data.event_date) meta.push(`📅 Date: ${data.event_date}`);
-  if (data.event_time) meta.push(`🕒 Time: ${data.event_time}${data.event_end_time ? ` – ${data.event_end_time}` : ''}`);
-  if (data.venue) meta.push(`📍 Venue: ${data.venue}`);
+  if (data.event_date) meta.push(`Date: ${data.event_date}`);
+  if (data.event_time) meta.push(`Time: ${data.event_time}${data.event_end_time ? ` - ${data.event_end_time}` : ''}`);
+  if (data.venue) meta.push(`Venue: ${data.venue}`);
   if (meta.length > 0) {
     if (parts.length > 0) parts.push('');
     parts.push(...meta);
@@ -37,11 +37,16 @@ export function FacebookFeedPreview({
   includeMedia = true,
 }) {
   const [resolvedPageName, setResolvedPageName] = useState(pageName || '');
+  const [imagePage, setImagePage] = useState(0);
 
   const collegeParam =
     !announcement?.target_college || announcement.target_college === 'Campus-Wide'
       ? 'ALL'
       : announcement.target_college;
+
+  useEffect(() => {
+    setImagePage(0);
+  }, [announcement?.id]);
 
   useEffect(() => {
     if (pageName) {
@@ -51,16 +56,20 @@ export function FacebookFeedPreview({
     let mounted = true;
     api.get(`/announcements/facebook/status?college=${encodeURIComponent(collegeParam)}`)
       .then((res) => {
-        if (mounted && res?.pageName) setResolvedPageName(res.pageName);
+        if (mounted) {
+          setResolvedPageName(res?.connected && res?.pageName ? res.pageName : '');
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (mounted) setResolvedPageName('');
+      });
     return () => {
       mounted = false;
     };
   }, [pageName, collegeParam]);
 
-  const displayPageName = pageName || resolvedPageName || 'Campus Bulletin Board Page';
-  const avatarLetter = displayPageName.trim().charAt(0).toUpperCase() || 'P';
+  const displayPageName = pageName || resolvedPageName || 'Facebook Page (Not Connected)';
+  const avatarLetter = displayPageName.trim().charAt(0).toUpperCase() || 'F';
 
   const images = Array.isArray(announcement?.image_urls) && announcement.image_urls.length > 0
     ? announcement.image_urls
@@ -93,15 +102,50 @@ export function FacebookFeedPreview({
               className="fb-feed-single-img"
             />
           ) : images.length > 1 ? (
-            <div className={`fb-feed-photo-grid count-${Math.min(4, images.length)}`}>
-              {images.slice(0, 4).map((url, idx) => (
-                <div key={`${url}-${idx}`} className="fb-feed-photo-cell">
-                  <img src={url.startsWith('blob:') ? url : getImageUrl(url)} alt={`Photo ${idx + 1}`} />
-                  {idx === 3 && images.length > 4 && (
-                    <span className="fb-feed-photo-more">+{images.length - 4}</span>
-                  )}
-                </div>
-              ))}
+            <div style={{ position: 'relative' }}>
+              <img
+                src={
+                  images[imagePage % images.length].startsWith('blob:')
+                    ? images[imagePage % images.length]
+                    : getImageUrl(images[imagePage % images.length])
+                }
+                alt={`Photo ${(imagePage % images.length) + 1} of ${images.length}`}
+                className="fb-feed-single-img"
+              />
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '6px 10px',
+                  background: '#f8fafc',
+                  borderTop: '1px solid #e2e8f0',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                <button
+                  type="button"
+                  className="wire-button"
+                  style={{ padding: '4px 8px', minHeight: 28 }}
+                  onClick={() => setImagePage((p) => (p - 1 + images.length) % images.length)}
+                  aria-label="Previous image"
+                >
+                  <ChevronLeft size={14} /> Prev
+                </button>
+                <span>
+                  {(imagePage % images.length) + 1} / {images.length}
+                </span>
+                <button
+                  type="button"
+                  className="wire-button"
+                  style={{ padding: '4px 8px', minHeight: 28 }}
+                  onClick={() => setImagePage((p) => (p + 1) % images.length)}
+                  aria-label="Next image"
+                >
+                  Next <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           ) : (
             <div className="fb-feed-card-stage">

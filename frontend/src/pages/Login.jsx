@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
 import PaskilLogo from '../components/common/PaskilLogo.jsx';
+import PasswordInput, { isPasswordStrong } from '../components/common/PasswordInput.jsx';
+import CustomSelect from '../components/common/CustomSelect.jsx';
+import { useColleges } from '../utils/colleges.js';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -11,13 +14,48 @@ export default function Login() {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState(import.meta.env.DEV ? 'admin@wmsu.edu.ph' : '');
   const [password, setPassword] = useState(import.meta.env.DEV ? 'admin123' : '');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
   const [lastName, setLastName] = useState('');
   const [position, setPosition] = useState('');
+  const [scopeCode, setScopeCode] = useState('CCS');
+  const [organizationId, setOrganizationId] = useState('');
+  const [publicOrgs, setPublicOrgs] = useState([]);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const { getOptions: getCollegeOptions } = useColleges();
+  const unitOptions = useMemo(
+    () => getCollegeOptions({ includeCampusWide: false }),
+    [getCollegeOptions]
+  );
+
+  useEffect(() => {
+    if (mode !== 'signup') return;
+    let cancelled = false;
+    api.get('/organizations/public')
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.organizations)) {
+          setPublicOrgs(res.organizations);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  const orgOptions = useMemo(() => {
+    const filtered = scopeCode && scopeCode !== 'Campus-Wide' && scopeCode !== 'ALL'
+      ? publicOrgs.filter((o) => o.scope_code === scopeCode)
+      : publicOrgs;
+    return [
+      { value: '', label: 'None / Staff or Faculty Account' },
+      ...filtered.map((o) => ({ value: o.id, label: `${o.name} (${o.code})` })),
+    ];
+  }, [publicOrgs, scopeCode]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -55,8 +93,12 @@ export default function Login() {
       setError('First name, last name, institutional email, and password are required.');
       return;
     }
-    if (password.trim().length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (!isPasswordStrong(password)) {
+      setError('Password must be 8+ characters with uppercase, lowercase, number, and symbol.');
+      return;
+    }
+    if (password.trim() !== confirmPassword.trim()) {
+      setError('Passwords do not match.');
       return;
     }
     try {
@@ -67,6 +109,9 @@ export default function Login() {
         full_name: combinedName,
         email: email.trim(),
         password: password.trim(),
+        confirm_password: confirmPassword.trim(),
+        scope_code: scopeCode,
+        organization_id: organizationId || undefined,
         position: position.trim() || 'Staff',
       });
       setSuccessMsg(
@@ -76,6 +121,8 @@ export default function Login() {
       setMiddleName('');
       setLastName('');
       setPassword('');
+      setConfirmPassword('');
+      setOrganizationId('');
       setPosition('');
     } catch (err) {
       setError(err.message || 'Could not submit registration request.');
@@ -198,15 +245,56 @@ export default function Login() {
 
         <label>
           PASSWORD
-          <input
-            className="field"
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
+            placeholder={mode === 'signup' ? 'Create a strong password' : 'Enter your password'}
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            showRequirements={mode === 'signup'}
             required
           />
         </label>
+
+        {mode === 'signup' && (
+          <>
+            <label>
+              CONFIRM PASSWORD
+              <PasswordInput
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter your password"
+                autoComplete="new-password"
+                required
+              />
+            </label>
+
+            <label>
+              UNIT / COLLEGE
+              <CustomSelect
+                ariaLabel="Unit or College"
+                value={scopeCode}
+                options={unitOptions}
+                onChange={(val) => {
+                  setScopeCode(val);
+                  setOrganizationId('');
+                }}
+              />
+            </label>
+
+            <label>
+              ACCREDITED STUDENT ORGANIZATION (IF APPLICABLE)
+              <CustomSelect
+                ariaLabel="Accredited student organization"
+                value={organizationId}
+                options={orgOptions}
+                onChange={setOrganizationId}
+              />
+              <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#64748b' }}>
+                Faculty advisers are verified and assigned by administrators.
+              </small>
+            </label>
+          </>
+        )}
 
         {successMsg && (
           <div className="pairing-success" role="status" style={{ gridTemplateColumns: '1fr', marginBottom: 12 }}>

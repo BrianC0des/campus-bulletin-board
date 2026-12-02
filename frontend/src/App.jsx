@@ -15,13 +15,17 @@ import Users from './pages/Users.jsx';
 import Settings from './pages/Settings.jsx';
 import LiveScreen from './pages/LiveScreen.jsx';
 
-function RequireLeadAdmin({ children }) {
+function RequireCapability({ check, children }) {
   const { user } = useAuth();
-  if (!(Boolean(user?.can_manage_users) && user?.scope_code === 'ALL')) {
+  if (!user || !check(user)) {
     return <Navigate to="/dashboard" replace />;
   }
   return children;
 }
+
+const canAccessContent = (u) => Boolean(u?.can_submit || u?.can_publish || (u?.can_manage_users && u?.scope_code === 'ALL'));
+const canAccessDisplays = (u) => Boolean(u?.can_manage_displays || (u?.can_manage_users && u?.scope_code === 'ALL'));
+const canAccessUsers = (u) => Boolean(u?.can_manage_users);
 
 export default function App() {
   // Refresh the cached session profile so scope/role changes apply without re-login
@@ -63,14 +67,28 @@ export default function App() {
         <Route path="/" element={<Layout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
-          <Route path="announcements" element={<Announcements />} />
-          <Route path="displays" element={<Displays />} />
+          <Route
+            path="announcements"
+            element={
+              <RequireCapability check={canAccessContent}>
+                <Announcements />
+              </RequireCapability>
+            }
+          />
+          <Route
+            path="displays"
+            element={
+              <RequireCapability check={canAccessDisplays}>
+                <Displays />
+              </RequireCapability>
+            }
+          />
           <Route
             path="users"
             element={
-              <RequireLeadAdmin>
+              <RequireCapability check={canAccessUsers}>
                 <Users />
-              </RequireLeadAdmin>
+              </RequireCapability>
             }
           />
           <Route path="settings" element={<Settings />} />

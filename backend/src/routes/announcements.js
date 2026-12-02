@@ -425,7 +425,7 @@ router.post('/facebook/config', requireAuth, requireCanManageFacebook, async (re
 async function findAnnouncement(id) {
   const result = await query(
     `SELECT id, title, author_id, organization_id, display_status, publish_status,
-            target_scope, target_college, image_url, image_urls
+            target_scope, target_college, image_url, image_urls, ends_at
      FROM announcements WHERE id = $1 AND deleted_at IS NULL`,
     [id]
   );
@@ -528,8 +528,11 @@ router.get('/publish-requests', requireAuth, async (req, res, next) => {
 });
 
 // POST /api/announcements/:id/publish-requests - Ask another unit to air one of my approved announcements
-router.post('/:id/publish-requests', requireAuth, requireCanSubmit, async (req, res, next) => {
+router.post('/:id/publish-requests', requireAuth, async (req, res, next) => {
   try {
+    if (!req.user?.can_submit && !req.user?.can_publish) {
+      return res.status(403).json({ error: 'Permission denied: Submit or publish capability required' });
+    }
     if (!UUID_RE.test(req.params.id)) {
       return res.status(404).json({ error: 'Announcement not found' });
     }
@@ -549,6 +552,9 @@ router.post('/:id/publish-requests', requireAuth, requireCanSubmit, async (req, 
     }
     if (existing.publish_status !== 'published' || existing.display_status !== 'approved') {
       return res.status(409).json({ error: 'Only approved, published announcements can be sent to another unit' });
+    }
+    if (existing.ends_at && new Date(existing.ends_at) <= new Date()) {
+      return res.status(409).json({ error: 'Expired announcements cannot be sent to another unit' });
     }
 
     const parsedTarget = parseCollege(req.body?.target_scope ?? req.body?.target_college);

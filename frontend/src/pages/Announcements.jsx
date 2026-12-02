@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, ShieldAlert, Send } from 'lucide-react';
+import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, Ban, Send } from 'lucide-react';
 import AnnouncementForm from '../components/announcements/AnnouncementForm.jsx';
 import AnnouncementPreview from '../components/announcements/AnnouncementPreview.jsx';
 import AssignDisplayModal from '../components/announcements/AssignDisplayModal.jsx';
@@ -145,8 +145,14 @@ export default function Announcements() {
     fetchAnnouncements();
   }, []);
 
-  // Support deep-links from Dashboard (?new=1 or ?edit=<id>) and Displays (?newForDisplay=<id>)
+  // Support deep-links from Dashboard (?new=1 or ?edit=<id>), Displays (?newForDisplay=<id>), and Notifications (?status=pending)
   useEffect(() => {
+    const statusParam = searchParams.get('status');
+    if (statusParam === 'pending') {
+      setStatusFilter('Pending');
+      setSearchParams({}, { replace: true });
+      return;
+    }
     const newForDisplay = searchParams.get('newForDisplay');
     if (searchParams.get('new') === '1') {
       setEditingAnnouncement(null);
@@ -165,9 +171,11 @@ export default function Announcements() {
       if (editId && announcements.length > 0) {
         const match = announcements.find((a) => String(a.id) === String(editId));
         if (match) {
-          if (!isLeadAdmin && isCampusWide(match)) {
-            setActionError(READ_ONLY_TITLE);
-          } else {
+          const readOnly = !isLeadAdmin && isCampusWide(match);
+          const isOwner = Boolean(currentUser?.id && match.author_id === currentUser.id);
+          const isTakenDown = (match.display_status || '') === 'taken_down';
+          const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
+          if (canEdit) {
             setEditingAnnouncement(match);
             setIsFormOpen(true);
           }
@@ -596,6 +604,12 @@ export default function Announcements() {
           ariaLabel="Filter by display"
           options={displayOptions}
         />
+      </div>
+
+      <div className="list-view-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <span className="toolbar-caption">
+          {filteredAnnouncements.length} announcement{filteredAnnouncements.length === 1 ? '' : 's'}
+        </span>
         <LayoutToggle
           value={contentLayout}
           onChange={(layout) => {
@@ -603,12 +617,6 @@ export default function Announcements() {
             setContentPage(1);
           }}
         />
-      </div>
-
-      <div className="list-view-toolbar">
-        <span className="toolbar-caption">
-          {filteredAnnouncements.length} announcement{filteredAnnouncements.length === 1 ? '' : 's'}
-        </span>
       </div>
 
       <div className={`sketch-box content-table ${contentLayout}-layout`}>
@@ -667,11 +675,13 @@ export default function Announcements() {
             const isOwner = Boolean(currentUser?.id && item.author_id === currentUser.id);
             const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
             const canDelete = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner);
-            // Authors stay inside their own unit; an approved, live notice can be sent to another unit for review
+            // Authors and unit moderators stay inside their own unit; an approved, live notice can be sent to another unit for review.
+            // Student org notices must be approved by their adviser (displayStatus === 'approved') before sharing.
             const isOrgMember = Boolean(item.organization_id && item.organization_id === currentUser?.organization_id);
-            const canRequestCrossUnit = !isLeadAdmin && Boolean(currentUser?.can_submit)
-              && (isOwner || isOrgMember) && displayStatus === 'approved'
-              && (rawStatus === 'active' || rawStatus === 'scheduled');
+            const isPublished = (item.publish_status || rawStatus) !== 'draft' && rawStatus !== 'expired';
+            const canRequestCrossUnit = !isLeadAdmin && !readOnly
+              && (Boolean(currentUser?.can_publish) || (Boolean(currentUser?.can_submit) && (isOwner || isOrgMember)))
+              && displayStatus === 'approved' && isPublished;
 
             const renderActions = () => (
               <span className="row-actions">
@@ -714,7 +724,7 @@ export default function Announcements() {
                       setModerationReason('');
                     }}
                   >
-                    <ShieldAlert size={15} />
+                    <Ban size={15} />
                     <span className="btn-label">Take down</span>
                   </button>
                 )}

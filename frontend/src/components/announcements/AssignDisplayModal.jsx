@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useId, useMemo } from 'react';
-import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Monitor } from 'lucide-react';
+import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Monitor, CheckCircle2, Circle } from 'lucide-react';
 import { useColleges } from '../../utils/colleges.js';
 import { readSignageSettings } from '../../utils/signageSettings.js';
 import { DAYS, MIN_DURATION, MAX_DURATION } from './BroadcastScheduler.jsx';
@@ -272,8 +272,20 @@ export default function AssignDisplayModal({ announcement, displays = [], saving
                 scopedDisplays.map((d) => {
                   const isChecked = selectedIds.includes(d.id);
                   return (
-                    <label key={d.id} className={`display-check-item ${isChecked ? 'checked' : ''}`}>
-                      <input type="checkbox" checked={isChecked} onChange={() => toggleDisplay(d.id)} />
+                    <button
+                      type="button"
+                      key={d.id}
+                      role="switch"
+                      aria-checked={isChecked}
+                      onClick={() => toggleDisplay(d.id)}
+                      className={`display-check-item ${isChecked ? 'checked' : ''}`}
+                      style={{ width: '100%', textAlign: 'left', fontFamily: 'inherit', cursor: 'pointer' }}
+                    >
+                      {isChecked ? (
+                        <CheckCircle2 size={18} style={{ flexShrink: 0, color: '#15803d' }} />
+                      ) : (
+                        <Circle size={18} style={{ flexShrink: 0, color: '#94a3b8' }} />
+                      )}
                       <Monitor size={16} style={{ flexShrink: 0, opacity: 0.7 }} />
                       <div style={{ flex: 1 }}>
                         <strong>{d.name}</strong>
@@ -285,7 +297,7 @@ export default function AssignDisplayModal({ announcement, displays = [], saving
                       <span className={`fleet-badge ${d.is_paired ? 'online' : 'offline'}`}>
                         {d.is_paired ? 'ONLINE' : 'UNPAIRED'}
                       </span>
-                    </label>
+                    </button>
                   );
                 })
               )}

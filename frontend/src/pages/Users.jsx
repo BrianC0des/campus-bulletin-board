@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key, PenLine, BadgeCheck, Landmark, Monitor } from 'lucide-react';
 import CustomSelect from '../components/common/CustomSelect.jsx';
+import PasswordInput, { isPasswordStrong } from '../components/common/PasswordInput.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
@@ -136,6 +138,14 @@ export default function Users() {
   const [userSearch, setUserSearch] = useState('');
   const [permissionFilter, setPermissionFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('status') === 'pending') {
+      setStatusFilter('Pending');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [userPage, setUserPage] = useState(1);
   const { colleges, addCollege, removeCollege, getOptions: getCollegeOptions, formatLabel } = useColleges();
@@ -446,8 +456,8 @@ export default function Users() {
       setUserError('First name, last name, and email are required.');
       return;
     }
-    if (newPassword.trim().length < 6) {
-      setUserError('Temporary password must be at least 6 characters.');
+    if (!isPasswordStrong(newPassword)) {
+      setUserError('Temporary password must be 8+ characters with uppercase, lowercase, number, and symbol.');
       return;
     }
     if (!newCollege) {
@@ -480,8 +490,8 @@ export default function Users() {
       setAddUserStep(1);
       return;
     }
-    if (newPassword.trim().length < 6) {
-      setUserError('Temporary password must be at least 6 characters.');
+    if (!isPasswordStrong(newPassword)) {
+      setUserError('Temporary password must be 8+ characters with uppercase, lowercase, number, and symbol.');
       setAddUserStep(1);
       return;
     }
@@ -814,11 +824,16 @@ export default function Users() {
               </label>
               <label>
                 <span className="field-caption">GROUP</span>
-                <select className="field" value={newColCategory} onChange={(e) => setNewColCategory(e.target.value)}>
-                  <option value="Academic Colleges">Academic Colleges</option>
-                  <option value="Administrative Offices">Administrative Offices</option>
-                  <option value="Student Governance">Student Governance</option>
-                </select>
+                <CustomSelect
+                  ariaLabel="Organizational unit group"
+                  value={newColCategory}
+                  options={[
+                    { value: 'Academic Colleges', label: 'Academic Colleges' },
+                    { value: 'Administrative Offices', label: 'Administrative Offices' },
+                    { value: 'Student Governance', label: 'Student Governance' },
+                  ]}
+                  onChange={setNewColCategory}
+                />
               </label>
             </div>
             {colError && <div className="pairing-error" role="alert" style={{ marginTop: 10 }}>{colError}</div>}
@@ -1232,13 +1247,12 @@ export default function Users() {
                 </label>
 
                 <label>
-                  TEMPORARY PASSWORD
-                  <input
-                    className="field"
-                    type="password"
+                  TEMPORARY PASSWORD (USER MUST CHANGE ON FIRST LOGIN)
+                  <PasswordInput
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Create a strong temporary password"
+                    showRequirements
                   />
                 </label>
 
@@ -1268,11 +1282,18 @@ export default function Users() {
                       <span className="field-caption">
                         AFFILIATED STUDENT ORGANIZATION *
                       </span>
-                      <select
-                        className="field"
+                      <CustomSelect
+                        ariaLabel="Affiliated student organization"
                         value={selectedOrgId}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                        options={[
+                          { value: '', label: 'Select accredited organization...' },
+                          ...orgsList.map((org) => ({
+                            value: org.id,
+                            label: `${org.name} (${org.code}), ${org.scope_code}`,
+                          })),
+                          { value: 'new', label: 'Register a new student organization...' },
+                        ]}
+                        onChange={(val) => {
                           setSelectedOrgId(val);
                           if (val && val !== 'new') {
                             const found = orgsList.find((o) => o.id === val);
@@ -1285,15 +1306,7 @@ export default function Users() {
                             setNewAdviserEmail('');
                           }
                         }}
-                      >
-                        <option value="">Select accredited organization...</option>
-                        {orgsList.map((org) => (
-                          <option key={org.id} value={org.id}>
-                            {org.name} ({org.code}), {org.scope_code}
-                          </option>
-                        ))}
-                        <option value="new">Register a new student organization...</option>
-                      </select>
+                      />
                     </label>
 
                     {(selectedOrgId === 'new' || (!selectedOrgId && orgsList.length === 0)) && (

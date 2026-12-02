@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
 
-export default function CustomSelect({ value, onChange, options, className = '', ariaLabel }) {
+export default function CustomSelect({ value, onChange, options, className = '', ariaLabel, disabled = false, id }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef(null);
@@ -73,13 +73,17 @@ export default function CustomSelect({ value, onChange, options, className = '',
     <div className={`custom-select ${className}`} ref={rootRef}>
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         className="custom-select-trigger"
+        disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          if (!disabled) setOpen((current) => !current);
+        }}
         onKeyDown={handleTriggerKeyDown}
       >
         <span>{triggerLabel}</span>

@@ -417,6 +417,19 @@ html, body, #root {
   cursor: pointer;
 }
 
+.custom-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.custom-select-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  text-align: left;
+}
+
 .custom-select-trigger svg {
   width: 14px;
   height: 14px;
@@ -566,11 +579,15 @@ html, body, #root {
 }
 
 .confirm-modal {
-  width: min(440px, 100%);
+  width: min(580px, 100%);
   padding: 24px;
   border-radius: 14px;
   background: var(--white, #fffdf8);
   box-shadow: 0 24px 60px rgba(16, 24, 39, 0.28);
+}
+
+.confirm-modal.perm-modal {
+  width: min(640px, 100%);
 }
 
 .confirm-modal h3 {
@@ -690,6 +707,91 @@ html, body, #root {
 .display-check-item small {
   font-size: 11px;
   color: var(--muted);
+}
+
+/* 18.27 Display Card View & Mini Preview */
+.display-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  padding: 16px;
+}
+
+.display-card {
+  border: 1px solid #d4d1c7;
+  border-radius: 12px;
+  background: #fffdf8;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.display-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.display-card-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.display-card-preview {
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 12px 14px;
+  border: 2px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 74px;
+  justify-content: center;
+}
+
+.display-card-preview-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+.display-card-preview-main {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+
+.display-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.display-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.display-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #ece9df;
 }
 
 .modal-actions {

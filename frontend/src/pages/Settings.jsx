@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Facebook, CheckCircle2, AlertCircle, Shield, Monitor, Unplug, RotateCcw, Pencil, Check, HelpCircle, Upload, Trash2 } from 'lucide-react';
+import { Facebook, CheckCircle2, AlertCircle, User, Monitor, Unplug, RotateCcw, Pencil, Check, HelpCircle, Upload, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useColleges } from '../utils/colleges.js';
 import { getImageUrl } from '../utils/imageUrl.js';
@@ -32,10 +32,14 @@ export default function Settings() {
     return String(raw).trim().toUpperCase();
   }, [isLeadAdmin, user]);
 
+  const activeLogoUnitCode = primaryCollegeCode || (isLeadAdmin ? 'ALL' : null);
+  const [campusLogoUrl, setCampusLogoUrl] = useState(null);
+
   const activeCollegeRecord = useMemo(
     () => (primaryCollegeCode ? colleges.find((c) => String(c.code).toUpperCase() === primaryCollegeCode) : null),
     [colleges, primaryCollegeCode]
   );
+  const displayedLogoUrl = activeCollegeRecord?.logo_url || (activeLogoUnitCode === 'ALL' ? campusLogoUrl : null);
 
   const fbScopeChoices = useMemo(() => {
     if (isLeadAdmin) {
@@ -199,15 +203,18 @@ export default function Settings() {
   const handleUploadCollegeLogo = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !primaryCollegeCode) return;
+    if (!file || !activeLogoUnitCode) return;
     try {
       setSavingLogo(true);
       setProfileError('');
       const form = new FormData();
       form.append('image', file);
-      await api.post(`/colleges/${encodeURIComponent(primaryCollegeCode)}/logo`, form);
+      const res = await api.post(`/colleges/${encodeURIComponent(activeLogoUnitCode)}/logo`, form);
+      if (activeLogoUnitCode === 'ALL' && res?.college?.logo_url) {
+        setCampusLogoUrl(res.college.logo_url);
+      }
       await reloadColleges?.();
-      setProfileSavedMsg(`${primaryCollegeCode} logo updated.`);
+      setProfileSavedMsg(`${activeLogoUnitCode === 'ALL' ? 'Campus-Wide' : activeLogoUnitCode} logo updated.`);
       setTimeout(() => setProfileSavedMsg(''), 3500);
     } catch (err) {
       setProfileError(err.message || 'Could not upload unit logo.');
@@ -217,13 +224,16 @@ export default function Settings() {
   };
 
   const handleRemoveCollegeLogo = async () => {
-    if (!primaryCollegeCode) return;
+    if (!activeLogoUnitCode) return;
     try {
       setSavingLogo(true);
       setProfileError('');
-      await api.delete(`/colleges/${encodeURIComponent(primaryCollegeCode)}/logo`);
+      await api.delete(`/colleges/${encodeURIComponent(activeLogoUnitCode)}/logo`);
+      if (activeLogoUnitCode === 'ALL') {
+        setCampusLogoUrl(null);
+      }
       await reloadColleges?.();
-      setProfileSavedMsg(`${primaryCollegeCode} logo removed.`);
+      setProfileSavedMsg(`${activeLogoUnitCode === 'ALL' ? 'Campus-Wide' : activeLogoUnitCode} logo removed.`);
       setTimeout(() => setProfileSavedMsg(''), 3500);
     } catch (err) {
       setProfileError(err.message || 'Could not remove unit logo.');
@@ -249,23 +259,23 @@ export default function Settings() {
       </div>
 
       <div className="settings-stack">
-        {/* 1. Profile & Scoping Card */}
+        {/* 1. Account Profile & Unit Card */}
         <div className="sketch-box form-section settings-card">
           <div className="settings-card-head">
-            <div className="settings-icon-badge" aria-hidden="true" style={{ overflow: 'hidden', padding: activeCollegeRecord?.logo_url ? 0 : undefined }}>
-              {activeCollegeRecord?.logo_url ? (
+            <div className="settings-icon-badge" aria-hidden="true" style={{ overflow: 'hidden', padding: displayedLogoUrl ? 0 : undefined }}>
+              {displayedLogoUrl ? (
                 <img
-                  src={getImageUrl(activeCollegeRecord.logo_url)}
-                  alt={`${primaryCollegeCode} logo`}
+                  src={getImageUrl(displayedLogoUrl)}
+                  alt={`${activeLogoUnitCode || 'Unit'} logo`}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
-                <Shield size={18} />
+                <User size={18} />
               )}
             </div>
             <div style={{ flex: 1 }}>
               <span className="eyebrow">YOUR ACCOUNT</span>
-              <h3>Profile &amp; Scoping</h3>
+              <h3>Account Profile &amp; Unit</h3>
             </div>
             <span className="content-status active">
               {isLeadAdmin ? 'Campus Admin' : 'Unit Admin'}
@@ -326,12 +336,12 @@ export default function Settings() {
               <strong>{isLeadAdmin ? 'Campus Admin' : 'Unit Admin'}</strong>
             </div>
             <div className="settings-kv-row">
-              <span>Assigned Scope</span>
+              <span>Assigned Unit</span>
               <strong>{isLeadAdmin ? 'Campus-Wide & All Units' : assignedScopes}</strong>
             </div>
-            {primaryCollegeCode && user?.can_publish && (
+            {activeLogoUnitCode && (user?.can_publish || user?.can_manage_users) && (
               <div className="settings-kv-row">
-                <span>Unit Logo</span>
+                <span>{activeLogoUnitCode === 'ALL' ? 'Campus Logo' : 'Unit Logo'}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <input
                     ref={logoInputRef}
@@ -346,9 +356,9 @@ export default function Settings() {
                     disabled={savingLogo}
                     onClick={() => logoInputRef.current?.click()}
                   >
-                    <Upload size={13} /> {savingLogo ? 'Uploading...' : (activeCollegeRecord?.logo_url ? 'Change Logo' : 'Upload Logo')}
+                    <Upload size={13} /> {savingLogo ? 'Uploading...' : (displayedLogoUrl ? 'Change Logo' : 'Upload Logo')}
                   </button>
-                  {activeCollegeRecord?.logo_url && (
+                  {displayedLogoUrl && (
                     <button
                       type="button"
                       className="wire-button danger-outline"

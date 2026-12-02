@@ -70,10 +70,13 @@ router.post('/', requireLeadAdmin, async (req, res, next) => {
 });
 
 // POST /api/colleges/:code/logo - Upload or replace a unit logo
-router.post('/:code/logo', requireAdmin, requireCanPublish, upload.fields([{ name: 'image', maxCount: 1 }]), async (req, res, next) => {
+router.post('/:code/logo', requireAdmin, upload.fields([{ name: 'image', maxCount: 1 }]), async (req, res, next) => {
   try {
+    if (!req.user?.can_publish && !req.user?.can_manage_users) {
+      return res.status(403).json({ error: 'Permission denied: Publishing or user management capability required' });
+    }
     const code = String(req.params.code || '').trim().toUpperCase();
-    if (!CODE_RE.test(code) || RESERVED_COLLEGE_CODES.includes(code)) {
+    if (!CODE_RE.test(code) || (code !== 'ALL' && RESERVED_COLLEGE_CODES.includes(code))) {
       return res.status(400).json({ error: 'Invalid unit code' });
     }
     if (!canAccessCollege(req.user, code)) {
@@ -98,10 +101,13 @@ router.post('/:code/logo', requireAdmin, requireCanPublish, upload.fields([{ nam
 });
 
 // DELETE /api/colleges/:code/logo - Remove a unit logo
-router.delete('/:code/logo', requireAdmin, requireCanPublish, async (req, res, next) => {
+router.delete('/:code/logo', requireAdmin, async (req, res, next) => {
   try {
+    if (!req.user?.can_publish && !req.user?.can_manage_users) {
+      return res.status(403).json({ error: 'Permission denied: Publishing or user management capability required' });
+    }
     const code = String(req.params.code || '').trim().toUpperCase();
-    if (!CODE_RE.test(code) || RESERVED_COLLEGE_CODES.includes(code)) {
+    if (!CODE_RE.test(code) || (code !== 'ALL' && RESERVED_COLLEGE_CODES.includes(code))) {
       return res.status(400).json({ error: 'Invalid unit code' });
     }
     if (!canAccessCollege(req.user, code)) {

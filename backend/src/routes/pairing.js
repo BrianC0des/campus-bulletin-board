@@ -74,11 +74,36 @@ router.post('/code', async (req, res, next) => {
   }
 });
 
-// GET /api/pairing/status?code=XXXX-XXXX - Check if a pairing code has been claimed
+// GET /api/pairing/status?code=XXXX-XXXX or ?display_id=<uuid> - Check if a pairing code or display has been claimed
 router.get('/status', async (req, res, next) => {
   try {
-    const { code } = req.query;
-    if (!code) return res.status(400).json({ error: 'code is required' });
+    const { code, display_id: displayId } = req.query;
+    if (!code && !displayId) return res.status(400).json({ error: 'code or display_id is required' });
+
+    if (displayId) {
+      const cleanId = String(displayId).trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId)) {
+        return res.json({ found: false, isPaired: false });
+      }
+      const byId = await query(
+        'SELECT id, name, location, is_paired, created_at FROM displays WHERE id = $1',
+        [cleanId]
+      );
+      if (byId.rows.length === 0) return res.json({ found: false, isPaired: false });
+      const d = byId.rows[0];
+      if (d.is_paired) {
+        await query('UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1', [d.id]);
+      }
+      return res.json({
+        found: true,
+        isPaired: d.is_paired,
+        displayId: d.id,
+        name: d.name,
+        displayName: d.name,
+        createdAt: d.created_at,
+      });
+    }
+
     const cleanCode = String(code).trim().toUpperCase();
     const result = await query(
       `SELECT id, name, location, is_paired, created_at,

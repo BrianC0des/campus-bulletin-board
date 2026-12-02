@@ -24,7 +24,8 @@ export async function runMigration() {
     { file: '008_pairing_code_prev2.sql', name: 'Phase 3: Extend Pairing Grace Window to 3 Minutes' },
     { file: '009_action_tokens.sql', name: 'Phase 3b: Faculty Adviser 1-Click Action Tokens' },
     { file: '010_user_organization_link.sql', name: 'Phase 3b: Link Users to Student Organizations' },
-    { file: '011_publish_requests.sql', name: 'Phase 3c: Cross-Unit Publish Requests' }
+    { file: '011_publish_requests.sql', name: 'Phase 3c: Cross-Unit Publish Requests' },
+    { file: '012_must_change_password.sql', name: 'Fix 18.7: Forced First-Login Password Change' }
   ];
 
   const client = await pool.connect();

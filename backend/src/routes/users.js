@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import { query } from '../config/db.js';
 import { requireAuth, requireCanManageUsers } from '../middleware/auth.js';
 import { normalizeScope } from '../utils/scope.js';
+import { validatePasswordStrength } from '../utils/password.js';
+import { validateAdviserEmail } from '../utils/adviserValidation.js';
 
 const router = express.Router();
 
@@ -19,8 +21,9 @@ const USER_COLUMNS = `
   u.can_submit, 
   u.can_publish, 
   u.can_manage_displays, 
-  u.can_manage_users, 
-  u.can_manage_facebook, 
+  u.can_manage_users,
+  u.can_manage_facebook,
+  u.must_change_password,
   u.status, 
   u.disabled_reason, 
   (u.status = 'active') AS is_active, 
@@ -47,6 +50,7 @@ function formatUserRow(row) {
     can_manage_displays: Boolean(row.can_manage_displays),
     can_manage_users: Boolean(row.can_manage_users),
     can_manage_facebook: Boolean(row.can_manage_facebook),
+    must_change_password: Boolean(row.must_change_password),
     status: row.status,
     disabled_reason: row.disabled_reason,
     is_active: row.status === 'active',
@@ -196,26 +200,60 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
       return res.status(403).json({ error: ceilingError });
     }
 
+    const pwCheck = validatePasswordStrength(String(password));
+    if (!pwCheck.valid) {
+      return res.status(400).json({ error: pwCheck.error });
+    }
+
     const passwordHash = await bcrypt.hash(String(password).trim(), 10);
 
     // Resolve or upsert student organization & faculty adviser
     let resolvedOrgId = organization_id || null;
-    if (organization_id && adviser_email) {
-      const cleanAdvEmail = String(adviser_email).trim().toLowerCase();
-      const cleanAdvName = adviser_name ? String(adviser_name).trim() : null;
-      await query(
-        `UPDATE student_organizations 
-         SET adviser_email = $1,
-             adviser_name = COALESCE($2, adviser_name)
-         WHERE id = $3`,
-        [cleanAdvEmail, cleanAdvName, organization_id]
-      );
+    if (organization_id) {
+      const orgCheck = await query('SELECT id, scope_code, code, adviser_email FROM student_organizations WHERE id = $1', [organization_id]);
+      if (orgCheck.rows.length === 0) {
+        return res.status(404).json({ error: 'Student organization not found' });
+      }
+      if (req.user.scope_code !== 'ALL' && orgCheck.rows[0].scope_code !== targetScope) {
+        return res.status(403).json({ error: 'Permission denied: Cannot link or modify an organization outside your unit' });
+      }
+      if (adviser_email) {
+        const advCheck = await validateAdviserEmail(adviser_email, { studentEmail: cleanEmail });
+        if (!advCheck.valid) {
+          return res.status(400).json({ error: advCheck.error });
+        }
+        const cleanAdvEmail = advCheck.email;
+        const cleanAdvName = adviser_name ? String(adviser_name).trim() : null;
+        await query(
+          `UPDATE student_organizations
+           SET adviser_email = $1,
+               adviser_name = COALESCE($2, adviser_name)
+           WHERE id = $3`,
+          [cleanAdvEmail, cleanAdvName, organization_id]
+        );
+        if (orgCheck.rows[0].adviser_email !== cleanAdvEmail) {
+          await recordAuditLog(req.user.id, 'organization_adviser_updated', 'student_organization', organization_id, {
+            org_code: orgCheck.rows[0].code,
+            old_adviser_email: orgCheck.rows[0].adviser_email,
+            new_adviser_email: cleanAdvEmail,
+          }, req.ip);
+        }
+      }
       resolvedOrgId = organization_id;
     } else if (adviser_email && (org_name || org_code)) {
       const cleanOrgCode = String(org_code || org_name.slice(0, 8)).trim().toUpperCase();
       const cleanOrgName = String(org_name || org_code).trim();
-      const cleanAdvEmail = String(adviser_email).trim().toLowerCase();
+      const advCheck = await validateAdviserEmail(adviser_email, { studentEmail: cleanEmail });
+      if (!advCheck.valid) {
+        return res.status(400).json({ error: advCheck.error });
+      }
+      const cleanAdvEmail = advCheck.email;
       const cleanAdvName = adviser_name ? String(adviser_name).trim() : 'Faculty Adviser';
+
+      const existingOrg = await query('SELECT id, scope_code, adviser_email FROM student_organizations WHERE code = $1', [cleanOrgCode]);
+      if (existingOrg.rows.length > 0 && req.user.scope_code !== 'ALL' && existingOrg.rows[0].scope_code !== targetScope) {
+        return res.status(403).json({ error: 'Permission denied: Organization belongs to another unit' });
+      }
 
       const upsertOrg = await query(
         `INSERT INTO student_organizations (code, name, scope_code, adviser_name, adviser_email)
@@ -229,22 +267,31 @@ router.post('/', requireAuth, requireCanManageUsers, async (req, res, next) => {
         [cleanOrgCode, cleanOrgName, targetScope, cleanAdvName, cleanAdvEmail]
       );
       resolvedOrgId = upsertOrg.rows[0].id;
+      const oldAdv = existingOrg.rows[0]?.adviser_email || null;
+      if (oldAdv !== cleanAdvEmail) {
+        await recordAuditLog(req.user.id, 'organization_adviser_updated', 'student_organization', resolvedOrgId, {
+          org_code: cleanOrgCode,
+          old_adviser_email: oldAdv,
+          new_adviser_email: cleanAdvEmail,
+        }, req.ip);
+      }
     }
 
     const result = await query(
       `INSERT INTO users (
-         email, 
-         password_hash, 
-         full_name, 
-         scope_code, 
+         email,
+         password_hash,
+         full_name,
+         scope_code,
          organization_id,
-         can_submit, 
-         can_publish, 
-         can_manage_displays, 
-         can_manage_users, 
-         can_manage_facebook, 
+         can_submit,
+         can_publish,
+         can_manage_displays,
+         can_manage_users,
+         can_manage_facebook,
+         must_change_password,
          status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE, $11)
        RETURNING id`,
       [
         cleanEmail,
@@ -499,6 +546,9 @@ router.delete('/:id', requireAuth, requireCanManageUsers, async (req, res, next)
 // POST /api/users/import - Bulk import with scope protection
 router.post('/import', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
+    if (!req.user.can_submit && req.user.scope_code !== 'ALL') {
+      return res.status(403).json({ error: 'Permission denied: Cannot import submitter accounts without can_submit capability' });
+    }
     const rows = Array.isArray(req.body?.users) ? req.body.users : req.body?.administrators;
     if (!Array.isArray(rows) || rows.length === 0) {
       return res.status(400).json({ error: 'users must be a non-empty array' });
@@ -539,8 +589,8 @@ router.post('/import', requireAuth, requireCanManageUsers, async (req, res, next
           `INSERT INTO users (
              email, password_hash, full_name, scope_code,
              can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook,
-             status
-           ) VALUES ($1, $2, $3, $4, TRUE, FALSE, FALSE, FALSE, FALSE, 'active')
+             must_change_password, status
+           ) VALUES ($1, $2, $3, $4, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE, 'active')
            ON CONFLICT (email) DO NOTHING
            RETURNING id`,
           [email, passwordHash, fullName, scope]
