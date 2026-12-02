@@ -10,7 +10,6 @@ import {
   Radio,
   ArrowUpRight,
   ListChecks,
-  Search,
   Bell,
   ChevronDown,
 } from 'lucide-react';
@@ -26,7 +25,6 @@ export default function Dashboard() {
   const [displays, setDisplays] = useState([]);
   const [apiOffline, setApiOffline] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [quickSearch, setQuickSearch] = useState('');
 
   const isLeadAdmin = Boolean(user?.can_manage_users && user?.scope_code === 'ALL');
   const canSeeContent = Boolean(user?.can_submit || user?.can_publish || isLeadAdmin);
@@ -98,42 +96,11 @@ export default function Dashboard() {
     .substring(0, 2)
     .toUpperCase();
 
-  const handleQuickSearch = (e) => {
-    e.preventDefault();
-    const q = quickSearch.trim();
-    if (!q) return;
-    navigate(canSeeContent ? `/announcements?search=${encodeURIComponent(q)}` : `/displays`);
-  };
-
   return (
     <div className="dashboard-dark">
-      {/* In-panel top header (left: profile, right: search + notifications) */}
+      {/* In-panel top header (right-aligned: notifications + profile) */}
       <div className="dash-panel-header">
-        <button
-          type="button"
-          className="dash-profile-trigger"
-          onClick={() => navigate('/settings')}
-          title="Account & Settings"
-        >
-          <span className="dash-profile-avatar">{userInitials}</span>
-          <span className="dash-profile-meta">
-            <strong>{displayName}</strong>
-            <small>{user?.email || 'admin@wmsu.edu.ph'}</small>
-          </span>
-          <ChevronDown size={15} className="dash-profile-chevron" />
-        </button>
-
         <div className="dash-panel-tools">
-          <form className="dash-search-box" onSubmit={handleQuickSearch}>
-            <Search size={14} />
-            <input
-              type="search"
-              value={quickSearch}
-              onChange={(e) => setQuickSearch(e.target.value)}
-              placeholder="Search notices or screens..."
-              aria-label="Search notices or screens"
-            />
-          </form>
           <button
             type="button"
             className="dash-bell-btn"
@@ -143,6 +110,20 @@ export default function Dashboard() {
           >
             <Bell size={16} />
             {reviewItems.length > 0 && <span className="dash-bell-dot" />}
+          </button>
+
+          <button
+            type="button"
+            className="dash-profile-trigger"
+            onClick={() => navigate('/settings')}
+            title="Account & Settings"
+          >
+            <span className="dash-profile-avatar">{userInitials}</span>
+            <span className="dash-profile-meta">
+              <strong>{displayName}</strong>
+              <small>{user?.email || 'admin@wmsu.edu.ph'}</small>
+            </span>
+            <ChevronDown size={15} className="dash-profile-chevron" />
           </button>
         </div>
       </div>
