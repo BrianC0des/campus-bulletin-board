@@ -2688,11 +2688,11 @@ body {
   border-color: #383b45;
 }
 
-/* Cream exception card */
+/* Light contrast exception card */
 .dashboard-dark .dash-card-cream {
-  background: var(--paper, #f4f1e8);
+  background: #F5F5F3;
   color: var(--ink, #101827);
-  border: 1px solid #dcd7c9;
+  border: 1px solid #dcdcd8;
 }
 
 .dashboard-dark .dash-card-cream:hover {
