@@ -6,6 +6,7 @@
   --line: #858b85;
   --muted: #4b524c;
   --lime: #c9f23a;
+  --violet: #8B7FE8;
   --coral: #ff6b57;
   --blue: #3158de;
   --space-1: 4px;
@@ -1649,4 +1650,30 @@ html, body, #root { min-height: 100%; }
   }
   .confirmation-actions { justify-content: stretch; }
   .confirmation-actions > * { flex: 1; }
+}
+
+/* Dark theme token variant (preserves light :root tokens above) */
+.theme-dark,
+.dashboard-dark,
+[data-theme="dark"] {
+  --bg-base: #0f0f0f;
+  --bg-elevated: #121212;
+  --surface-card: #1a1a1a;
+  --surface-card-alt: #1e1e1e;
+  --surface-subtle: #252525;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f4f4f0;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --lime: #c9f23a;
+  --violet: #8B7FE8;
+  --coral: #ff6b57;
+  --blue: #3158de;
+  --paper: #f4f1e8;
+  --ink: #101827;
+  --radius-card: 18px;
+  --radius-pill: 999px;
+  --focus-ring: 0 0 0 2px #0f0f0f, 0 0 0 5px var(--blue);
+  color: var(--text-primary);
 }
