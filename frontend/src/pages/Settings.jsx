@@ -237,7 +237,7 @@ export default function Settings() {
     : (user?.scope_code ? formatLabel(user.scope_code) : 'No unit assigned');
 
   return (
-    <div>
+    <div className="page-dark">
       <div className="page-heading">
         <div>
           <div className="eyebrow">CONTROL ROOM / SETTINGS</div>

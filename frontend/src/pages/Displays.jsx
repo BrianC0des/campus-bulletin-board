@@ -1,6 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Monitor, Unplug, PlusCircle, Megaphone, Tv } from 'lucide-react';
+import {
+  AlertCircle,
+  Monitor,
+  Unplug,
+  PlusCircle,
+  Megaphone,
+  Tv,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  LayoutGrid,
+  List,
+  BadgeCheck,
+  Radio,
+} from 'lucide-react';
 import PairingModal from '../components/displays/PairingModal.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
@@ -34,6 +50,13 @@ export default function Displays() {
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [locationFilter, setLocationFilter] = useState('All');
   const [displayPage, setDisplayPage] = useState(1);
+  const [displayLayout, setDisplayLayout] = useState('cards');
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [liveOnly, setLiveOnly] = useState(false);
+  const [sortBy, setSortBy] = useState('newest');
+  const [unitSearch, setUnitSearch] = useState('');
+  const [unitsOpen, setUnitsOpen] = useState(true);
+  const [locationsOpen, setLocationsOpen] = useState(true);
   const { getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [initialPairCode, setInitialPairCode] = useState('');
@@ -139,29 +162,50 @@ export default function Displays() {
         ? 'Online'
         : 'Offline';
     const matchesStatus = registrationFilter === 'All' || status === registrationFilter;
+    const matchesLive = !liveOnly || Boolean(display.is_paired && display.is_online);
     const matchesCollege =
       collegeFilter === 'All' || dept.toLowerCase() === collegeFilter.toLowerCase();
     const matchesLocation =
       locationFilter === 'All' ||
       String(display.location || '').trim().toLowerCase() === locationFilter.toLowerCase();
-    return matchesSearch && matchesStatus && matchesCollege && matchesLocation;
+    return matchesSearch && matchesStatus && matchesLive && matchesCollege && matchesLocation;
+  }).sort((a, b) => {
+    if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+    if (sortBy === 'online') return Number(Boolean(b.is_online)) - Number(Boolean(a.is_online));
+    return 0;
   });
+
+  const unitRows = useMemo(() => {
+    const map = new Map();
+    displays.forEach((d) => {
+      const code = String(d.department || d.college || 'Campus-Wide').trim();
+      const prev = map.get(code) || { code, total: 0, online: 0 };
+      prev.total += 1;
+      if (d.is_paired && d.is_online) prev.online += 1;
+      map.set(code, prev);
+    });
+    return [...map.values()].filter((u) =>
+      `${u.code} ${formatLabel(u.code)}`.toLowerCase().includes(unitSearch.toLowerCase())
+    );
+  }, [displays, unitSearch, formatLabel]);
 
   const hasActiveFilters =
     displaySearch.trim() !== '' ||
     registrationFilter !== 'All' ||
+    liveOnly ||
     collegeFilter !== 'All' ||
     locationFilter !== 'All';
 
   const clearFilters = () => {
     setDisplaySearch('');
     setRegistrationFilter('All');
+    setLiveOnly(false);
     setCollegeFilter('All');
     setLocationFilter('All');
     setDisplayPage(1);
   };
 
-  const displayPageSize = 5;
+  const displayPageSize = displayLayout === 'cards' ? 8 : 5;
   const safeDisplayPage = Math.min(
     displayPage,
     Math.max(1, Math.ceil(visibleDisplays.length / displayPageSize))
@@ -172,7 +216,7 @@ export default function Displays() {
   );
 
   return (
-    <div>
+    <div className="page-dark">
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
@@ -194,7 +238,7 @@ export default function Displays() {
         {canManageDisplays && (
           <button
             type="button"
-            className="wire-button dark"
+            className="wire-button lime"
             onClick={() => setShowPairingModal(true)}
           >
             Register display <span>+</span>
@@ -202,84 +246,334 @@ export default function Displays() {
         )}
       </div>
 
-      <div className="sketch-box toolbar">
-        <input
-          className="toolbar-search"
-          aria-label="Search displays by name, location, or unit"
-          value={displaySearch}
-          onChange={(e) => {
-            setDisplaySearch(e.target.value);
-            setDisplayPage(1);
-          }}
-          placeholder="Search name, location, or unit"
-        />
-        {isLeadAdmin && (
-          <CustomSelect
-            className="toolbar-filter"
-            value={collegeFilter}
-            onChange={(val) => {
-              setCollegeFilter(val);
+      {/* 1. Secondary horizontal tab row */}
+      <div className="page-tabs-row" role="tablist" aria-label="Display status tabs">
+        {[
+          { value: 'All', label: 'All' },
+          { value: 'Online', label: 'Online' },
+          { value: 'Offline', label: 'Offline' },
+          { value: 'Pending Pairing', label: 'Pending Pairing' },
+        ].map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={registrationFilter === tab.value}
+            className={`page-tab ${registrationFilter === tab.value ? 'active' : ''}`}
+            onClick={() => {
+              setRegistrationFilter(tab.value);
               setDisplayPage(1);
             }}
-            ariaLabel="Filter by unit"
-            options={collegeOptions}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 2. Toolbar row */}
+      <div className="market-toolbar">
+        <button
+          type="button"
+          className={`filter-toggle-pill ${filtersOpen ? 'active' : ''}`}
+          onClick={() => setFiltersOpen((o) => !o)}
+          aria-expanded={filtersOpen}
+        >
+          {filtersOpen ? <ChevronLeft size={14} /> : <SlidersHorizontal size={14} />}
+          Filters
+        </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={liveOnly}
+          className={`live-mode-switch ${liveOnly ? 'on' : ''}`}
+          onClick={() => {
+            setLiveOnly((v) => !v);
+            setDisplayPage(1);
+          }}
+        >
+          <span className="live-mode-track">
+            <span className="live-mode-thumb" />
+          </span>
+          Live only
+        </button>
+
+        <div className="market-search-pill">
+          <Search size={14} />
+          <input
+            aria-label="Search displays by name, location, or unit"
+            value={displaySearch}
+            onChange={(e) => {
+              setDisplaySearch(e.target.value);
+              setDisplayPage(1);
+            }}
+            placeholder="Search name, location, or unit..."
           />
-        )}
-        <CustomSelect
-          className="toolbar-filter"
-          value={locationFilter}
-          onChange={(val) => {
-            setLocationFilter(val);
-            setDisplayPage(1);
-          }}
-          ariaLabel="Filter by location"
-          options={locationOptions}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={registrationFilter}
-          onChange={(val) => {
-            setRegistrationFilter(val);
-            setDisplayPage(1);
-          }}
-          ariaLabel="Filter by connection status"
-          options={[
-            { value: 'All', label: 'All statuses' },
-            { value: 'Online', label: 'Online' },
-            { value: 'Offline', label: 'Offline' },
-            { value: 'Pending Pairing', label: 'Pending Pairing' },
-          ]}
-        />
-      </div>
-
-      <div className="list-view-toolbar display-view-toolbar">
-        <span>{visibleDisplays.length} registered and pending displays</span>
-      </div>
-
-      <div className="sketch-box display-table table-layout">
-        <div className="display-list-head table-head">
-          <span>DISPLAY NAME</span>
-          <span>LOCATION</span>
-          <span>STATUS &amp; CONNECTION</span>
-          <span>ACTIONS</span>
         </div>
 
-        {loading ? (
-          <div className="empty-row">Loading displays...</div>
-        ) : pagedDisplays.length === 0 ? (
-          <EmptyState
-            icon={<Monitor size={26} />}
-            title={hasActiveFilters ? 'No displays match your filters' : 'No campus displays registered'}
-            description={
-              hasActiveFilters
-                ? 'Try clearing your search or unit/status filters.'
-                : 'Open /live on a campus TV or monitor and register it with its pairing code.'
-            }
-            actionLabel={hasActiveFilters ? 'Clear filters' : canManageDisplays ? 'Register display +' : undefined}
-            onAction={hasActiveFilters ? clearFilters : canManageDisplays ? () => setShowPairingModal(true) : undefined}
-          />
-        ) : (
-          pagedDisplays.map((display) => {
+        <CustomSelect
+          ariaLabel="Sort displays"
+          value={sortBy}
+          onChange={setSortBy}
+          options={[
+            { value: 'newest', label: 'Sort: Newest' },
+            { value: 'online', label: 'Sort: Online first' },
+            { value: 'name', label: 'Sort: Name A–Z' },
+          ]}
+        />
+
+        <div className="density-toggle-group" role="group" aria-label="View density">
+          <button
+            type="button"
+            className={`density-toggle-btn ${displayLayout === 'cards' ? 'active' : ''}`}
+            onClick={() => {
+              setDisplayLayout('cards');
+              setDisplayPage(1);
+            }}
+            aria-label="Grid view"
+            title="Grid view"
+          >
+            <LayoutGrid size={15} />
+          </button>
+          <button
+            type="button"
+            className={`density-toggle-btn ${displayLayout === 'table' ? 'active' : ''}`}
+            onClick={() => {
+              setDisplayLayout('table');
+              setDisplayPage(1);
+            }}
+            aria-label="List view"
+            title="List view"
+          >
+            <List size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Collapsible Filter Sidebar + Main Content */}
+      <div className="market-workspace">
+        {filtersOpen && (
+          <aside className="market-filter-sidebar" aria-label="Display filters">
+            {isLeadAdmin && (
+              <div className="filter-accordion">
+                <button
+                  type="button"
+                  className="filter-accordion-head"
+                  onClick={() => setUnitsOpen((o) => !o)}
+                  aria-expanded={unitsOpen}
+                >
+                  <span>Units</span>
+                  {unitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                </button>
+                {unitsOpen && (
+                  <>
+                    <div className="filter-sidebar-search">
+                      <Search size={13} />
+                      <input
+                        value={unitSearch}
+                        onChange={(e) => setUnitSearch(e.target.value)}
+                        placeholder="Filter units..."
+                        aria-label="Filter units"
+                      />
+                    </div>
+                    <div className="filter-sidebar-list">
+                      <button
+                        type="button"
+                        className={`filter-sidebar-row ${collegeFilter === 'All' ? 'active' : ''}`}
+                        onClick={() => {
+                          setCollegeFilter('All');
+                          setDisplayPage(1);
+                        }}
+                      >
+                        <span className="filter-sidebar-row-left">
+                          <span className="filter-row-avatar">ALL</span>
+                          <span className="filter-row-text">
+                            <span className="filter-row-name">All Units</span>
+                            <span className="filter-row-sub">Across campus</span>
+                          </span>
+                        </span>
+                        <span className="filter-row-stat">{displays.length}</span>
+                      </button>
+                      {unitRows.map((u) => (
+                        <button
+                          key={u.code}
+                          type="button"
+                          className={`filter-sidebar-row ${collegeFilter.toLowerCase() === u.code.toLowerCase() ? 'active' : ''}`}
+                          onClick={() => {
+                            setCollegeFilter(u.code);
+                            setDisplayPage(1);
+                          }}
+                        >
+                          <span className="filter-sidebar-row-left">
+                            <span className="filter-row-avatar">{u.code.slice(0, 3)}</span>
+                            <span className="filter-row-text">
+                              <span className="filter-row-name">
+                                {formatLabel(u.code)}
+                                <BadgeCheck size={12} style={{ color: 'var(--lime)', flexShrink: 0 }} />
+                              </span>
+                              <span className="filter-row-sub">{u.online} online</span>
+                            </span>
+                          </span>
+                          <span className="filter-row-stat">{u.total}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="filter-accordion">
+              <button
+                type="button"
+                className="filter-accordion-head"
+                onClick={() => setLocationsOpen((o) => !o)}
+                aria-expanded={locationsOpen}
+              >
+                <span>Locations</span>
+                {locationsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {locationsOpen && (
+                <div className="filter-sidebar-list">
+                  {locationOptions.map((loc) => (
+                    <button
+                      key={loc.value}
+                      type="button"
+                      className={`filter-sidebar-row ${locationFilter === loc.value ? 'active' : ''}`}
+                      onClick={() => {
+                        setLocationFilter(loc.value);
+                        setDisplayPage(1);
+                      }}
+                    >
+                      <span className="filter-row-name">{loc.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        <div className="market-content-area">
+          {loading ? (
+            <div className="sketch-box display-table"><div className="empty-row">Loading displays...</div></div>
+          ) : pagedDisplays.length === 0 ? (
+            <div className="sketch-box display-table">
+              <EmptyState
+                icon={<Monitor size={26} />}
+                title={hasActiveFilters ? 'No displays match your filters' : 'No campus displays registered'}
+                description={
+                  hasActiveFilters
+                    ? 'Try clearing your search or unit/status filters.'
+                    : 'Open /live on a campus TV or monitor and register it with its pairing code.'
+                }
+                actionLabel={hasActiveFilters ? 'Clear filters' : canManageDisplays ? 'Register display +' : undefined}
+                onAction={hasActiveFilters ? clearFilters : canManageDisplays ? () => setShowPairingModal(true) : undefined}
+              />
+            </div>
+          ) : displayLayout === 'cards' ? (
+            <div className="market-card-grid">
+              {pagedDisplays.map((display) => {
+                const dept = display.department || display.college || 'Campus-Wide';
+                const isCampusWideDisplay = ['ALL', 'CAMPUS-WIDE'].includes(String(dept).trim().toUpperCase());
+                const isReadOnly = isCampusWideDisplay && !hasCampusWideScope;
+                const isOnline = Boolean(display.is_paired && display.is_online);
+                const badgeTone = !display.is_paired ? 'coral' : isOnline ? 'lime' : 'violet';
+                const statusText = !display.is_paired ? 'Unpaired' : isOnline ? 'Online' : 'Offline';
+                const lastSeenText = display.last_seen_at
+                  ? new Date(display.last_seen_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  : 'Standby';
+
+                return (
+                  <article className="market-card" key={display.id || display.pairing_code || display.name}>
+                    <div className="market-card-thumb">
+                      <div style={{ textAlign: 'center', padding: 14 }}>
+                        <Monitor size={28} style={{ color: '#8f97a6', marginBottom: 6 }} />
+                        <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: '#9ba3b0' }}>
+                          {!display.is_paired ? (display.pairing_code || 'UNPAIRED') : (display.layout_mode || 'CAROUSEL').toUpperCase()}
+                        </div>
+                      </div>
+                      <span className={`market-card-corner-badge ${badgeTone}`} title={statusText}>
+                        <Radio size={14} />
+                      </span>
+                    </div>
+
+                    <div className="market-card-title-row">
+                      <h4 className="market-card-title">{display.name}</h4>
+                      {display.is_paired && (
+                        <BadgeCheck size={15} style={{ color: isOnline ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
+                      )}
+                    </div>
+
+                    <div className="market-card-stats">
+                      <div className="market-stat-col">
+                        <span>Status</span>
+                        <strong>{statusText}</strong>
+                      </div>
+                      <div className="market-stat-col">
+                        <span>Last seen</span>
+                        <strong>{lastSeenText}</strong>
+                      </div>
+                    </div>
+
+                    <div className="market-card-actions">
+                      {display.id != null && (
+                        <>
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              className="icon-action-btn"
+                              title="Create announcement for this display"
+                              onClick={() => navigate(`/announcements?newForDisplay=${encodeURIComponent(display.id)}`)}
+                            >
+                              <Megaphone size={14} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="icon-action-btn"
+                            title="Open live screen preview"
+                            onClick={() => window.open(`/live?display_id=${encodeURIComponent(display.id)}`, '_blank', 'noopener')}
+                          >
+                            <Tv size={14} />
+                          </button>
+                        </>
+                      )}
+                      {isReadOnly ? (
+                        <span className="fleet-badge standby">Read-only</span>
+                      ) : canManageDisplays && display.is_paired ? (
+                        <button
+                          type="button"
+                          className="icon-action-btn danger"
+                          title="Remove display"
+                          onClick={() => setRemoveDisplayTarget(display)}
+                        >
+                          <Unplug size={14} />
+                        </button>
+                      ) : canManageDisplays ? (
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title="Register display"
+                          onClick={() => setShowPairingModal(true)}
+                        >
+                          <PlusCircle size={14} />
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="sketch-box display-table table-layout">
+              <div className="display-list-head table-head">
+                <span>DISPLAY NAME</span>
+                <span>LOCATION</span>
+                <span>STATUS &amp; CONNECTION</span>
+                <span>ACTIONS</span>
+              </div>
+              {pagedDisplays.map((display) => {
             const dept = display.department || display.college || 'Campus-Wide';
             const isCampusWideDisplay = ['ALL', 'CAMPUS-WIDE'].includes(String(dept).trim().toUpperCase());
             const isReadOnly = isCampusWideDisplay && !hasCampusWideScope;
@@ -381,8 +675,10 @@ export default function Displays() {
                 </span>
               </div>
             );
-          })
-        )}
+          })}
+            </div>
+          )}
+        </div>
       </div>
 
       <Pagination

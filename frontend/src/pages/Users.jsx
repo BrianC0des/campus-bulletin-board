@@ -1,5 +1,29 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
-import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key, PenLine, BadgeCheck, Landmark, Monitor } from 'lucide-react';
+import {
+  AlertCircle,
+  Users as UsersIcon,
+  Upload,
+  UserX,
+  UserCheck,
+  Building2,
+  Check,
+  X,
+  Shield,
+  Plus,
+  Trash2,
+  Key,
+  PenLine,
+  BadgeCheck,
+  Landmark,
+  Monitor,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  LayoutGrid,
+  List,
+} from 'lucide-react';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
@@ -138,6 +162,12 @@ export default function Users() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [userPage, setUserPage] = useState(1);
+  const [userLayout, setUserLayout] = useState('table');
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [sortBy, setSortBy] = useState('newest');
+  const [unitSearch, setUnitSearch] = useState('');
+  const [unitsOpen, setUnitsOpen] = useState(true);
+  const [permsOpen, setPermsOpen] = useState(true);
   const { colleges, addCollege, removeCollege, getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [activeTab, setActiveTab] = useState('users');
   const [newColCode, setNewColCode] = useState('');
@@ -707,7 +737,7 @@ export default function Users() {
   };
 
   return (
-    <div>
+    <div className="page-dark">
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
@@ -752,7 +782,7 @@ export default function Users() {
             </button>
             <button
               type="button"
-              className="wire-button dark"
+              className="wire-button lime"
               onClick={openAddUserModal}
             >
               Add user <span>+</span>
@@ -761,24 +791,68 @@ export default function Users() {
         )}
       </div>
 
-      <div className="users-tabs-bar" role="tablist" aria-label="User and unit management sections">
+      {/* 1. Secondary horizontal tab row */}
+      <div className="page-tabs-row" role="tablist" aria-label="User and unit management sections">
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'users'}
-          className={`wizard-step-tab ${activeTab === 'users' ? 'active' : ''}`}
-          onClick={() => setActiveTab('users')}
+          aria-selected={activeTab === 'users' && statusFilter === 'All'}
+          className={`page-tab ${activeTab === 'users' && statusFilter === 'All' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('users');
+            setStatusFilter('All');
+            setUserPage(1);
+          }}
         >
-          <UsersIcon size={15} /> Users ({users.length})
+          All Users ({users.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'users' && statusFilter === 'Active'}
+          className={`page-tab ${activeTab === 'users' && statusFilter === 'Active' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('users');
+            setStatusFilter('Active');
+            setUserPage(1);
+          }}
+        >
+          Active
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'users' && statusFilter === 'Pending'}
+          className={`page-tab ${activeTab === 'users' && statusFilter === 'Pending' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('users');
+            setStatusFilter('Pending');
+            setUserPage(1);
+          }}
+        >
+          Pending Approval
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'users' && statusFilter === 'Disabled'}
+          className={`page-tab ${activeTab === 'users' && statusFilter === 'Disabled' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('users');
+            setStatusFilter('Disabled');
+            setUserPage(1);
+          }}
+        >
+          Disabled
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'colleges'}
-          className={`wizard-step-tab ${activeTab === 'colleges' ? 'active' : ''}`}
+          className={`page-tab ${activeTab === 'colleges' ? 'active' : ''}`}
           onClick={() => setActiveTab('colleges')}
         >
-          <Building2 size={15} /> Units ({colleges.length})
+          Units ({colleges.length})
         </button>
       </div>
 
@@ -884,69 +958,259 @@ export default function Users() {
         <small>{activeCount} active accounts</small>
       </div>
 
-      <div className="sketch-box toolbar">
-        <input
-          className="toolbar-search"
-          aria-label="Search users by name or email"
-          value={userSearch}
-          onChange={(e) => {
-            setUserSearch(e.target.value);
-            setUserPage(1);
-          }}
-          placeholder="Search name or email"
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={permissionFilter}
-          onChange={(val) => {
-            setPermissionFilter(val);
-            setUserPage(1);
-          }}
-          ariaLabel="Filter by permission"
-          options={[
-            { value: 'All', label: 'All permissions' },
-            ...CAPABILITIES.map(({ key, label }) => ({ value: key, label })),
-          ]}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={collegeFilter}
-          onChange={(val) => {
-            setCollegeFilter(val);
-            setUserPage(1);
-          }}
-          ariaLabel="Filter by unit"
-          options={collegeOptions}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={statusFilter}
-          onChange={(val) => {
-            setStatusFilter(val);
-            setUserPage(1);
-          }}
-          ariaLabel="Filter by account status"
-          options={[
-            { value: 'All', label: 'All statuses' },
-            { value: 'Active', label: 'Active' },
-            { value: 'Pending', label: 'Pending Approval' },
-            { value: 'Disabled', label: 'Disabled' },
-          ]}
-        />
-      </div>
+      {/* 2. Toolbar row */}
+      <div className="market-toolbar">
+        <button
+          type="button"
+          className={`filter-toggle-pill ${filtersOpen ? 'active' : ''}`}
+          onClick={() => setFiltersOpen((o) => !o)}
+          aria-expanded={filtersOpen}
+        >
+          {filtersOpen ? <ChevronLeft size={14} /> : <SlidersHorizontal size={14} />}
+          Filters
+        </button>
 
-      <div className="list-view-toolbar user-view-toolbar">
-        <span>User directory ({visibleUsers.length})</span>
-      </div>
-
-      <div className="sketch-box user-table table-layout">
-        <div className="user-head">
-          <span>USER</span>
-          <span>CONTACT</span>
-          <span>UNIT</span>
-          <span>STATUS</span>
-          <span>ACTIONS</span>
+        <div className="market-search-pill">
+          <Search size={14} />
+          <input
+            aria-label="Search users by name or email"
+            value={userSearch}
+            onChange={(e) => {
+              setUserSearch(e.target.value);
+              setUserPage(1);
+            }}
+            placeholder="Search name or email..."
+          />
         </div>
+
+        <CustomSelect
+          ariaLabel="Sort users"
+          value={sortBy}
+          onChange={setSortBy}
+          options={[
+            { value: 'newest', label: 'Sort: Newest' },
+            { value: 'name', label: 'Sort: Name A–Z' },
+          ]}
+        />
+
+        <div className="density-toggle-group" role="group" aria-label="View density">
+          <button
+            type="button"
+            className={`density-toggle-btn ${userLayout === 'cards' ? 'active' : ''}`}
+            onClick={() => {
+              setUserLayout('cards');
+              setUserPage(1);
+            }}
+            aria-label="Grid view"
+            title="Grid view"
+          >
+            <LayoutGrid size={15} />
+          </button>
+          <button
+            type="button"
+            className={`density-toggle-btn ${userLayout === 'table' ? 'active' : ''}`}
+            onClick={() => {
+              setUserLayout('table');
+              setUserPage(1);
+            }}
+            aria-label="List view"
+            title="List view"
+          >
+            <List size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Collapsible Filter Sidebar + Main Workspace */}
+      <div className="market-workspace">
+        {filtersOpen && (
+          <aside className="market-filter-sidebar" aria-label="User filters">
+            <div className="filter-accordion">
+              <button
+                type="button"
+                className="filter-accordion-head"
+                onClick={() => setUnitsOpen((o) => !o)}
+                aria-expanded={unitsOpen}
+              >
+                <span>Units</span>
+                {unitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {unitsOpen && (
+                <>
+                  <div className="filter-sidebar-search">
+                    <Search size={13} />
+                    <input
+                      value={unitSearch}
+                      onChange={(e) => setUnitSearch(e.target.value)}
+                      placeholder="Filter units..."
+                      aria-label="Filter units"
+                    />
+                  </div>
+                  <div className="filter-sidebar-list">
+                    {collegeOptions
+                      .filter((o) => o.label.toLowerCase().includes(unitSearch.toLowerCase()))
+                      .map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`filter-sidebar-row ${collegeFilter === opt.value ? 'active' : ''}`}
+                          onClick={() => {
+                            setCollegeFilter(opt.value);
+                            setUserPage(1);
+                          }}
+                        >
+                          <span className="filter-row-name">{opt.label}</span>
+                        </button>
+                      ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="filter-accordion">
+              <button
+                type="button"
+                className="filter-accordion-head"
+                onClick={() => setPermsOpen((o) => !o)}
+                aria-expanded={permsOpen}
+              >
+                <span>Permissions</span>
+                {permsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {permsOpen && (
+                <div className="filter-sidebar-list">
+                  {[
+                    { value: 'All', label: 'All permissions' },
+                    ...CAPABILITIES.map(({ key, label }) => ({ value: key, label })),
+                  ].map((perm) => (
+                    <button
+                      key={perm.value}
+                      type="button"
+                      className={`filter-sidebar-row ${permissionFilter === perm.value ? 'active' : ''}`}
+                      onClick={() => {
+                        setPermissionFilter(perm.value);
+                        setUserPage(1);
+                      }}
+                    >
+                      <span className="filter-row-name">{perm.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        <div className="market-content-area">
+      {userLayout === 'cards' ? (
+        loading ? (
+          <div className="sketch-box user-table"><div className="empty-row">Loading users...</div></div>
+        ) : pagedUsers.length === 0 ? (
+          <div className="sketch-box user-table">
+            <EmptyState
+              icon={<UsersIcon size={26} />}
+              title={hasActiveFilters ? 'No users match your filters' : 'No users found'}
+              description={
+                hasActiveFilters
+                  ? 'Try clearing your search, role, unit, or status filters.'
+                  : 'Add an administrator account or import multiple accounts from a CSV file.'
+              }
+              actionLabel={hasActiveFilters ? 'Clear filters' : 'Add user +'}
+              onAction={hasActiveFilters ? clearFilters : openAddUserModal}
+            />
+          </div>
+        ) : (
+          <div className="market-card-grid">
+            {pagedUsers.map((u) => {
+              const name = u.full_name || u.name || 'Admin';
+              const initials = name
+                .split(' ')
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase();
+              const isActive = u.status === 'active' || (u.status == null && u.is_active !== false);
+              const isPending = u.status === 'pending';
+              const statusLabel = isPending ? 'Pending' : isActive ? 'Active' : 'Disabled';
+              const badgeTone = isPending ? 'coral' : isActive ? 'lime' : 'violet';
+              const unitText = u.scope_code === 'ALL' ? 'Campus-Wide' : formatLabel(u.scope_code || u.college);
+
+              return (
+                <article className="market-card" key={u.id || u.email}>
+                  <div className="market-card-thumb">
+                    <div
+                      style={{
+                        width: 56,
+                        height: 56,
+                        borderRadius: 999,
+                        background: '#2A2C2F',
+                        color: 'var(--lime)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 18,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {initials}
+                    </div>
+                    <span className={`market-card-corner-badge ${badgeTone}`} title={statusLabel}>
+                      <Shield size={14} />
+                    </span>
+                  </div>
+
+                  <div className="market-card-title-row">
+                    <h4 className="market-card-title">{name}</h4>
+                    {isCampusAdminUser(u) && (
+                      <BadgeCheck size={15} style={{ color: 'var(--lime)', flexShrink: 0 }} />
+                    )}
+                  </div>
+
+                  <div className="market-card-stats">
+                    <div className="market-stat-col">
+                      <span>Unit</span>
+                      <strong>{unitText}</strong>
+                    </div>
+                    <div className="market-stat-col">
+                      <span>Status</span>
+                      <strong>{statusLabel}</strong>
+                    </div>
+                  </div>
+
+                  <div className="market-card-actions">
+                    <button
+                      type="button"
+                      className="icon-action-btn"
+                      title="Manage permissions"
+                      onClick={() => openCapabilitiesModal(u)}
+                    >
+                      <Key size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-action-btn"
+                      title="Change unit"
+                      onClick={() => openEditScope(u)}
+                    >
+                      <PenLine size={14} />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+      <div className={`sketch-box user-table ${userLayout === 'cards' ? 'cards-layout' : 'table-layout'}`}>
+        {userLayout === 'table' && (
+          <div className="user-head">
+            <span>USER</span>
+            <span>CONTACT</span>
+            <span>UNIT</span>
+            <span>STATUS</span>
+            <span>ACTIONS</span>
+          </div>
+        )}
 
         {loading ? (
           <div className="empty-row">Loading users...</div>
@@ -1103,6 +1367,9 @@ export default function Users() {
             );
           })
         )}
+      </div>
+      )}
+        </div>
       </div>
 
       <Pagination

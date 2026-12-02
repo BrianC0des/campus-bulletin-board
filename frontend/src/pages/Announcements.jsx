@@ -1,6 +1,29 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, ShieldAlert, Send } from 'lucide-react';
+import {
+  AlertCircle,
+  Megaphone,
+  Share2,
+  CheckCircle2,
+  Monitor,
+  Eye,
+  Pencil,
+  Trash2,
+  Star,
+  CheckCircle,
+  XCircle,
+  ShieldAlert,
+  Send,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  LayoutGrid,
+  List,
+  BadgeCheck,
+  Radio,
+} from 'lucide-react';
 import AnnouncementForm from '../components/announcements/AnnouncementForm.jsx';
 import AnnouncementPreview from '../components/announcements/AnnouncementPreview.jsx';
 import AssignDisplayModal from '../components/announcements/AssignDisplayModal.jsx';
@@ -98,8 +121,13 @@ export default function Announcements() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [displayFilter, setDisplayFilter] = useState('All');
   const [collegeFilter, setCollegeFilter] = useState('All');
-  const [contentLayout, setContentLayout] = useState('table');
+  const [contentLayout, setContentLayout] = useState('cards');
   const [contentPage, setContentPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [sortBy, setSortBy] = useState('newest');
+  const [unitSearch, setUnitSearch] = useState('');
+  const [unitsOpen, setUnitsOpen] = useState(true);
+  const [displaysOpen, setDisplaysOpen] = useState(true);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState(null);
@@ -233,9 +261,25 @@ export default function Announcements() {
         return false;
       });
     return matchesSearch && matchesStatus && matchesCollege && matchesDisplay;
+  }).sort((a, b) => {
+    if (sortBy === 'title') return String(a.title || '').localeCompare(String(b.title || ''));
+    if (sortBy === 'priority') return Number(Boolean(b.priority === 'emergency')) - Number(Boolean(a.priority === 'emergency'));
+    return 0;
   });
 
-  const contentPageSize = contentLayout === 'table' ? 5 : 4;
+  const unitCounts = useMemo(() => {
+    const map = new Map();
+    announcements.forEach((a) => {
+      const code = isCampusWide(a) ? 'Campus-Wide' : String(a.target_college || a.target_scope || 'Campus-Wide').trim();
+      map.set(code, (map.get(code) || 0) + 1);
+    });
+    return collegeOptions
+      .filter((opt) => opt.value !== 'All')
+      .map((opt) => ({ ...opt, count: map.get(opt.value) || 0 }))
+      .filter((opt) => opt.label.toLowerCase().includes(unitSearch.toLowerCase()));
+  }, [announcements, collegeOptions, unitSearch]);
+
+  const contentPageSize = contentLayout === 'table' ? 5 : 8;
   const safeContentPage = Math.min(
     contentPage,
     Math.max(1, Math.ceil(filteredAnnouncements.length / contentPageSize))
@@ -511,7 +555,7 @@ export default function Announcements() {
   ];
 
   return (
-    <div>
+    <div className="page-dark">
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
@@ -537,7 +581,7 @@ export default function Announcements() {
             </svg>
             Export CSV
           </button>
-          <button type="button" className="wire-button dark" onClick={handleOpenCreate}>
+          <button type="button" className="wire-button lime" onClick={handleOpenCreate}>
             Create announcement <span>+</span>
           </button>
         </div>
@@ -545,96 +589,223 @@ export default function Announcements() {
 
       <PublishRequestsPanel refreshKey={requestsRefreshKey} onChanged={fetchAnnouncements} />
 
-      <div className="sketch-box toolbar">
-        <input
-          className="toolbar-search"
-          aria-label="Search announcements"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setContentPage(1);
-          }}
-          placeholder="Search announcements"
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={collegeFilter}
-          onChange={(val) => {
-            setCollegeFilter(val);
-            setContentPage(1);
-          }}
-          ariaLabel="Filter by unit"
-          options={collegeOptions}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={statusFilter}
-          onChange={(val) => {
-            setStatusFilter(val);
-            setContentPage(1);
-          }}
-          ariaLabel="Filter by announcement status"
-          options={[
-            { value: 'All', label: 'All statuses' },
-            { value: 'pending', label: 'Pending Review' },
-            { value: 'approved', label: 'Approved' },
-            { value: 'active', label: 'Active' },
-            { value: 'draft', label: 'Draft' },
-            { value: 'scheduled', label: 'Scheduled' },
-            { value: 'expired', label: 'Expired' },
-            { value: 'rejected', label: 'Rejected' },
-            { value: 'taken_down', label: 'Taken Down' },
-          ]}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={displayFilter}
-          onChange={(val) => {
-            setDisplayFilter(val);
-            setContentPage(1);
-          }}
-          ariaLabel="Filter by display"
-          options={displayOptions}
-        />
-        <LayoutToggle
-          value={contentLayout}
-          onChange={(layout) => {
-            setContentLayout(layout);
-            setContentPage(1);
-          }}
-        />
+      {/* 1. Secondary horizontal tab row */}
+      <div className="page-tabs-row" role="tablist" aria-label="Announcement status tabs">
+        {[
+          { value: 'All', label: 'All' },
+          { value: 'active', label: 'Active' },
+          { value: 'scheduled', label: 'Scheduled' },
+          { value: 'pending', label: 'Pending Review' },
+          { value: 'draft', label: 'Draft' },
+          { value: 'expired', label: 'Expired' },
+        ].map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === tab.value}
+            className={`page-tab ${statusFilter === tab.value ? 'active' : ''}`}
+            onClick={() => {
+              setStatusFilter(tab.value);
+              setContentPage(1);
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      <div className="list-view-toolbar">
-        <span className="toolbar-caption">
-          {filteredAnnouncements.length} announcement{filteredAnnouncements.length === 1 ? '' : 's'}
-        </span>
-      </div>
+      {/* 2. Toolbar row */}
+      <div className="market-toolbar">
+        <button
+          type="button"
+          className={`filter-toggle-pill ${filtersOpen ? 'active' : ''}`}
+          onClick={() => setFiltersOpen((o) => !o)}
+          aria-expanded={filtersOpen}
+        >
+          {filtersOpen ? <ChevronLeft size={14} /> : <SlidersHorizontal size={14} />}
+          Filters
+        </button>
 
-      <div className={`sketch-box content-table ${contentLayout}-layout`}>
-        <div className="table-head">
-          <span>CONTENT</span>
-          <span>STATUS</span>
-          <span>DISPLAY</span>
-          <span>ACTIONS</span>
+        <div className="market-search-pill">
+          <Search size={14} />
+          <input
+            aria-label="Search announcements"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setContentPage(1);
+            }}
+            placeholder="Search announcements..."
+          />
         </div>
 
-        {loading ? (
-          <div className="empty-row">Loading announcements...</div>
-        ) : pagedContent.length === 0 ? (
-          <EmptyState
-            icon={<Megaphone size={26} />}
-            title={filtersActive ? 'No announcements match your filters' : 'No announcements yet'}
-            description={
-              filtersActive
-                ? 'Try clearing or adjusting your search, unit, status, or display filters.'
-                : 'Create your first announcement using a ready-made template or upload a graphic poster.'
-            }
-            actionLabel={filtersActive ? 'Clear filters' : 'Create announcement +'}
-            onAction={filtersActive ? handleClearFilters : handleOpenCreate}
-          />
-        ) : (
-          pagedContent.map((item, index) => {
+        <CustomSelect
+          ariaLabel="Sort announcements"
+          value={sortBy}
+          onChange={setSortBy}
+          options={[
+            { value: 'newest', label: 'Sort: Newest' },
+            { value: 'priority', label: 'Sort: Priority first' },
+            { value: 'title', label: 'Sort: Title A–Z' },
+          ]}
+        />
+
+        <div className="density-toggle-group" role="group" aria-label="View density">
+          <button
+            type="button"
+            className={`density-toggle-btn ${contentLayout === 'cards' ? 'active' : ''}`}
+            onClick={() => {
+              setContentLayout('cards');
+              setContentPage(1);
+            }}
+            aria-label="Grid view"
+            title="Grid view"
+          >
+            <LayoutGrid size={15} />
+          </button>
+          <button
+            type="button"
+            className={`density-toggle-btn ${contentLayout === 'table' ? 'active' : ''}`}
+            onClick={() => {
+              setContentLayout('table');
+              setContentPage(1);
+            }}
+            aria-label="List view"
+            title="List view"
+          >
+            <List size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Collapsible Filter Sidebar + Main Workspace */}
+      <div className="market-workspace">
+        {filtersOpen && (
+          <aside className="market-filter-sidebar" aria-label="Content filters">
+            <div className="filter-accordion">
+              <button
+                type="button"
+                className="filter-accordion-head"
+                onClick={() => setUnitsOpen((o) => !o)}
+                aria-expanded={unitsOpen}
+              >
+                <span>Units</span>
+                {unitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {unitsOpen && (
+                <>
+                  <div className="filter-sidebar-search">
+                    <Search size={13} />
+                    <input
+                      value={unitSearch}
+                      onChange={(e) => setUnitSearch(e.target.value)}
+                      placeholder="Filter units..."
+                      aria-label="Filter units"
+                    />
+                  </div>
+                  <div className="filter-sidebar-list">
+                    <button
+                      type="button"
+                      className={`filter-sidebar-row ${collegeFilter === 'All' ? 'active' : ''}`}
+                      onClick={() => {
+                        setCollegeFilter('All');
+                        setContentPage(1);
+                      }}
+                    >
+                      <span className="filter-sidebar-row-left">
+                        <span className="filter-row-avatar">ALL</span>
+                        <span className="filter-row-text">
+                          <span className="filter-row-name">All Units</span>
+                          <span className="filter-row-sub">Visible notices</span>
+                        </span>
+                      </span>
+                      <span className="filter-row-stat">{announcements.length}</span>
+                    </button>
+                    {unitCounts.map((u) => (
+                      <button
+                        key={u.value}
+                        type="button"
+                        className={`filter-sidebar-row ${collegeFilter === u.value ? 'active' : ''}`}
+                        onClick={() => {
+                          setCollegeFilter(u.value);
+                          setContentPage(1);
+                        }}
+                      >
+                        <span className="filter-sidebar-row-left">
+                          <span className="filter-row-avatar">{String(u.shortLabel || u.value).slice(0, 3)}</span>
+                          <span className="filter-row-text">
+                            <span className="filter-row-name">{u.label}</span>
+                            <span className="filter-row-sub">{u.count} notice{u.count === 1 ? '' : 's'}</span>
+                          </span>
+                        </span>
+                        <span className="filter-row-stat">{u.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="filter-accordion">
+              <button
+                type="button"
+                className="filter-accordion-head"
+                onClick={() => setDisplaysOpen((o) => !o)}
+                aria-expanded={displaysOpen}
+              >
+                <span>Displays</span>
+                {displaysOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {displaysOpen && (
+                <div className="filter-sidebar-list">
+                  {displayOptions.map((d) => (
+                    <button
+                      key={d.value}
+                      type="button"
+                      className={`filter-sidebar-row ${displayFilter === d.value ? 'active' : ''}`}
+                      onClick={() => {
+                        setDisplayFilter(d.value);
+                        setContentPage(1);
+                      }}
+                    >
+                      <span className="filter-row-name">{d.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        <div className="market-content-area">
+          {loading ? (
+            <div className="sketch-box content-table"><div className="empty-row">Loading announcements...</div></div>
+          ) : pagedContent.length === 0 ? (
+            <div className="sketch-box content-table">
+              <EmptyState
+                icon={<Megaphone size={26} />}
+                title={filtersActive ? 'No announcements match your filters' : 'No announcements yet'}
+                description={
+                  filtersActive
+                    ? 'Try clearing or adjusting your search, unit, status, or display filters.'
+                    : 'Create your first announcement using a ready-made template or upload a graphic poster.'
+                }
+                actionLabel={filtersActive ? 'Clear filters' : 'Create announcement +'}
+                onAction={filtersActive ? handleClearFilters : handleOpenCreate}
+              />
+            </div>
+          ) : (
+            <div className={contentLayout === 'cards' ? 'market-card-grid' : 'sketch-box content-table table-layout'}>
+              {contentLayout === 'table' && (
+                <div className="table-head">
+                  <span>CONTENT</span>
+                  <span>STATUS</span>
+                  <span>DISPLAY</span>
+                  <span>ACTIONS</span>
+                </div>
+              )}
+              {pagedContent.map((item, index) => {
             const displayCount = item.assigned_displays?.length || 0;
             const rawStatus = getStatusKey(item);
             const displayStatus = (item.display_status || '').toLowerCase();
@@ -805,6 +976,76 @@ export default function Announcements() {
               </span>
             );
 
+            if (isCards) {
+              const badgeTone =
+                rawStatus === 'active'
+                  ? 'lime'
+                  : rawStatus === 'scheduled'
+                    ? 'violet'
+                    : 'coral';
+              const expiryDisplay = expiryNote ? expiryNote.text : (displayCount > 0 ? `${displayCount} display${displayCount > 1 ? 's' : ''}` : 'Indefinite');
+
+              return (
+                <article className="market-card" key={item.id || item.title}>
+                  <div
+                    className="market-card-thumb"
+                    role="button"
+                    tabIndex={0}
+                    title={`Preview ${item.title}`}
+                    aria-label={`Preview of ${item.title}`}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setPreviewData(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setPreviewData(item);
+                      }
+                    }}
+                  >
+                    {thumbSrc ? (
+                      <img
+                        src={getImageUrl(thumbSrc)}
+                        alt={item.title}
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div style={{ textAlign: 'center', padding: 14 }}>
+                        <Megaphone size={26} style={{ color: '#8f97a6', marginBottom: 6 }} />
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#9ba3b0' }}>
+                          {formatLabel(item.target_college || 'Campus-Wide')}
+                        </div>
+                      </div>
+                    )}
+                    <span className={`market-card-corner-badge ${badgeTone}`} title={statusBadgeTitle}>
+                      <Radio size={14} />
+                    </span>
+                  </div>
+
+                  <div className="market-card-title-row">
+                    <h4 className="market-card-title">{item.title}</h4>
+                    {displayStatus === 'approved' && (
+                      <BadgeCheck size={15} style={{ color: rawStatus === 'active' ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
+                    )}
+                  </div>
+
+                  <div className="market-card-stats">
+                    <div className="market-stat-col">
+                      <span>Status</span>
+                      <strong>{statusText}</strong>
+                    </div>
+                    <div className="market-stat-col">
+                      <span>{expiryNote ? 'Expires' : 'Displays'}</span>
+                      <strong>{expiryDisplay}</strong>
+                    </div>
+                  </div>
+
+                  <div className="market-card-actions">{renderActions()}</div>
+                </article>
+              );
+            }
+
             return (
               <div className="content-row" key={item.id || item.title}>
                 <div
@@ -888,8 +1129,10 @@ export default function Announcements() {
                 {isCards ? <div className="card-footer">{renderActions()}</div> : renderActions()}
               </div>
             );
-          })
-        )}
+          })}
+            </div>
+          )}
+        </div>
       </div>
 
       <Pagination
