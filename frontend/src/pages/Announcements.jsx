@@ -511,7 +511,7 @@ export default function Announcements() {
   // the in-progress draft is not lost when the preview closes.
   if (previewData || isFormOpen) {
     return (
-      <>
+      <div className="page-dark">
         {isFormOpen && (
           <div style={previewData ? { display: 'none' } : undefined}>
             <AnnouncementForm
@@ -531,7 +531,7 @@ export default function Announcements() {
             onClose={() => setPreviewData(null)}
           />
         )}
-      </>
+      </div>
     );
   }
 

@@ -3806,32 +3806,188 @@ body {
 }
 
 .page-dark .icon-action-btn {
-  background: #26282B;
-  border: 0;
-  color: #b0b7c3;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 4px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  box-shadow: none !important;
+  color: #9ba3b0;
+  transition: color 0.12s ease, transform 0.12s ease;
 }
 
-.page-dark .icon-action-btn:hover {
-  background: #303337;
-  color: #eef0f4;
+.page-dark .icon-action-btn:hover,
+.page-dark .icon-action-btn:focus-visible {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lime, #c9f23a) !important;
+  transform: scale(1.08);
+}
+
+.page-dark .icon-action-btn.danger,
+.page-dark .icon-action-btn.takedown-btn {
+  background: transparent !important;
+  border: 0 !important;
+  color: #ff8a7a !important;
 }
 
 .page-dark .icon-action-btn.danger:hover,
 .page-dark .icon-action-btn.takedown-btn:hover {
-  background: rgba(255, 107, 87, 0.18) !important;
-  color: #ff9a8c !important;
+  background: transparent !important;
+  color: #ff6b57 !important;
 }
 
-/* Override all legacy light .sketch-box, .field, .pagination, .empty-state, and panels inside .page-dark */
+.page-dark .icon-action-btn.approve-btn:hover {
+  background: transparent !important;
+  color: var(--lime, #c9f23a) !important;
+}
+
+.page-dark .icon-action-btn.priority-star-btn.is-starred {
+  color: var(--lime, #c9f23a) !important;
+}
+
+/* Override all legacy light .sketch-box, .field, .pagination, .empty-state, modals, and panels inside .page-dark */
 .page-dark .sketch-box,
 .page-dark .form-section,
 .page-dark .settings-card,
-.page-dark .publish-requests-panel {
+.page-dark .publish-requests,
+.page-dark .publish-requests-panel,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .confirm-modal,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .add-user-modal,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mailbox-drawer {
   background: #1F2123 !important;
   border: 0 !important;
   border-radius: 16px !important;
   color: #eef0f4 !important;
-  box-shadow: none !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.confirm-modal, .add-user-modal, .dev-mailbox-drawer) :is(h2, h3, h4, strong) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.confirm-modal, .add-user-modal, .dev-mailbox-drawer) :is(p, small, .perm-email, .perm-note, .perm-row-desc) {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .perm-row,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .display-check-item {
+  background: #17191B !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .display-check-item.checked {
+  background: rgba(201, 242, 58, 0.12) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .perm-row-title,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .perm-scope-value,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .display-check-item strong {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .display-check-item small {
+  color: #9ba3b0 !important;
+}
+
+.page-dark .publish-request-row {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  background: #25272A;
+  border-radius: 12px;
+  padding: 12px 14px !important;
+  margin-bottom: 8px;
+}
+
+.page-dark .publish-request-status,
+.page-dark .publish-request-status.is-approved,
+.page-dark .publish-request-status.is-pending {
+  color: #eef0f4 !important;
+}
+
+.page-dark .publish-request-meta,
+.page-dark .text-action,
+.page-dark .toolbar-caption,
+.page-dark .list-view-toolbar span {
+  color: #b0b7c3 !important;
+}
+
+.page-dark .text-action:hover {
+  color: var(--lime, #c9f23a) !important;
+}
+
+.page-dark .wizard-step-tab,
+.page-dark .template-card {
+  background: #1F2123 !important;
+  border: 0 !important;
+  color: #b0b7c3 !important;
+}
+
+.page-dark .wizard-step-tab.active,
+.page-dark .template-card.selected {
+  background: #2A2C2F !important;
+  color: #eef0f4 !important;
+}
+
+.page-dark .content-status,
+.page-dark .content-status.draft,
+.page-dark .content-status.expired {
+  background: #282A2E !important;
+  color: #b0b7c3 !important;
+  border: 0 !important;
+}
+
+.page-dark .content-status.active,
+.page-dark .content-status.approved {
+  background: rgba(201, 242, 58, 0.16) !important;
+  color: #cce866 !important;
+  border: 0 !important;
+}
+
+.page-dark .content-status.scheduled,
+.page-dark .content-status.pending {
+  background: rgba(139, 127, 232, 0.18) !important;
+  color: #c2bbf7 !important;
+  border: 0 !important;
+}
+
+.page-dark .content-status.rejected,
+.page-dark .content-status.taken_down {
+  background: rgba(255, 107, 87, 0.16) !important;
+  color: #ff9a8c !important;
+  border: 0 !important;
+}
+
+.page-dark .fleet-badge.online {
+  background: rgba(201, 242, 58, 0.16) !important;
+  color: #cce866 !important;
+}
+
+.page-dark .fleet-badge.standby {
+  background: rgba(139, 127, 232, 0.18) !important;
+  color: #c2bbf7 !important;
+}
+
+.page-dark .fleet-badge.offline {
+  background: rgba(255, 107, 87, 0.16) !important;
+  color: #ff9a8c !important;
+}
+
+.page-dark .wire-button.danger-outline {
+  background: rgba(255, 107, 87, 0.14) !important;
+  color: #ff9a8c !important;
+  border: 0 !important;
+}
+
+@media (max-width: 768px) {
+  .admin-workspace:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 10px !important;
+  }
+  .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 18px 16px !important;
+  }
 }
 
 .page-dark .field,
