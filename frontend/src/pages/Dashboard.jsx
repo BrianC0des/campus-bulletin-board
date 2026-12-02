@@ -10,6 +10,9 @@ import {
   Radio,
   ArrowUpRight,
   ListChecks,
+  Search,
+  Bell,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
@@ -23,6 +26,7 @@ export default function Dashboard() {
   const [displays, setDisplays] = useState([]);
   const [apiOffline, setApiOffline] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [quickSearch, setQuickSearch] = useState('');
 
   const isLeadAdmin = Boolean(user?.can_manage_users && user?.scope_code === 'ALL');
   const canSeeContent = Boolean(user?.can_submit || user?.can_publish || isLeadAdmin);
@@ -86,9 +90,63 @@ export default function Dashboard() {
 
   const pad = (n) => (loading ? '--' : String(n).padStart(2, '0'));
   const recent = announcements.slice(0, 5);
+  const displayName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'Admin';
+  const userInitials = displayName
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .substring(0, 2)
+    .toUpperCase();
+
+  const handleQuickSearch = (e) => {
+    e.preventDefault();
+    const q = quickSearch.trim();
+    if (!q) return;
+    navigate(canSeeContent ? `/announcements?search=${encodeURIComponent(q)}` : `/displays`);
+  };
 
   return (
     <div className="dashboard-dark">
+      {/* In-panel top header (left: profile, right: search + notifications) */}
+      <div className="dash-panel-header">
+        <button
+          type="button"
+          className="dash-profile-trigger"
+          onClick={() => navigate('/settings')}
+          title="Account & Settings"
+        >
+          <span className="dash-profile-avatar">{userInitials}</span>
+          <span className="dash-profile-meta">
+            <strong>{displayName}</strong>
+            <small>{user?.email || 'admin@wmsu.edu.ph'}</small>
+          </span>
+          <ChevronDown size={15} className="dash-profile-chevron" />
+        </button>
+
+        <div className="dash-panel-tools">
+          <form className="dash-search-box" onSubmit={handleQuickSearch}>
+            <Search size={14} />
+            <input
+              type="search"
+              value={quickSearch}
+              onChange={(e) => setQuickSearch(e.target.value)}
+              placeholder="Search notices or screens..."
+              aria-label="Search notices or screens"
+            />
+          </form>
+          <button
+            type="button"
+            className="dash-bell-btn"
+            onClick={() => navigate(canSeeContent ? '/announcements' : canSeeUsers ? '/users' : '/settings')}
+            aria-label={`Notifications (${reviewItems.length} needing attention)`}
+            title="View items needing attention"
+          >
+            <Bell size={16} />
+            {reviewItems.length > 0 && <span className="dash-bell-dot" />}
+          </button>
+        </div>
+      </div>
+
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
