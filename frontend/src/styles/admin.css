@@ -2567,29 +2567,35 @@ body {
 
 .admin-shell:has(.dashboard-dark) .sidebar .side-link {
   color: #b0b7c3 !important;
-  border-radius: 10px;
+  background: transparent !important;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .admin-shell:has(.dashboard-dark) .sidebar .side-link:hover {
-  background: #1b1e22 !important;
-  border-color: #2b2f36 !important;
+  background: #1F2124 !important;
+  border-color: transparent !important;
   color: #eef0f4 !important;
 }
 
 .admin-shell:has(.dashboard-dark) .sidebar .side-link.active {
-  background: #1e2126 !important;
-  border: 1px solid #2e323a !important;
+  background: #2A2C2F !important;
+  border: 1px solid transparent !important;
   color: #eef0f4 !important;
-  box-shadow: inset 3px 0 0 var(--lime, #c9f23a);
+  box-shadow: none !important;
 }
 
 .admin-shell:has(.dashboard-dark) .sidebar .sidebar-bottom {
   color: #9ba3b0 !important;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .admin-shell:has(.dashboard-dark) .sidebar .sidebar-bottom:hover {
-  background: #1b1e22 !important;
-  color: #eef0f4 !important;
+  background: rgba(255, 107, 87, 0.12) !important;
+  border-color: rgba(255, 107, 87, 0.35) !important;
+  color: #ff9a8c !important;
 }
 
 .admin-workspace:has(.dashboard-dark) {
@@ -2633,8 +2639,8 @@ body {
 }
 
 .dashboard-dark .dash-profile-trigger:hover {
-  border-color: #3d414a;
-  background: #282b31;
+  border-color: rgba(201, 242, 58, 0.45);
+  background: #262930;
 }
 
 .dashboard-dark .dash-profile-avatar {
@@ -2721,8 +2727,9 @@ body {
 }
 
 .dashboard-dark .dash-bell-btn:hover {
-  border-color: #3d414a;
-  background: #282b31;
+  border-color: rgba(201, 242, 58, 0.45);
+  background: rgba(201, 242, 58, 0.1);
+  color: var(--lime, #c9f23a);
 }
 
 .dashboard-dark .dash-bell-dot {
@@ -2768,6 +2775,20 @@ body {
   color: #b0b7c3;
 }
 
+.dashboard-dark .wire-button {
+  background: #23262b;
+  color: #eef0f4;
+  border: 1px solid #32363f;
+  border-radius: 999px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.dashboard-dark .wire-button:hover {
+  background: rgba(201, 242, 58, 0.12);
+  border-color: rgba(201, 242, 58, 0.45);
+  color: var(--lime, #c9f23a);
+}
+
 .dashboard-dark .wire-button.lime {
   background: var(--lime, #c9f23a);
   color: var(--ink, #101827);
@@ -2779,11 +2800,14 @@ body {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: transform 0.15s ease, filter 0.15s ease;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .dashboard-dark .wire-button.lime:hover {
-  filter: brightness(0.95);
+  background: #d6f75b;
+  border-color: #d6f75b;
+  color: var(--ink, #101827);
+  box-shadow: 0 6px 20px rgba(201, 242, 58, 0.22);
   transform: translateY(-1px);
 }
 
@@ -2855,13 +2879,20 @@ body {
 }
 
 .dashboard-dark .dash-icon-btn:hover {
-  border-color: #454a57;
-  color: #eef0f4;
+  border-color: rgba(201, 242, 58, 0.5);
+  background: rgba(201, 242, 58, 0.12);
+  color: var(--lime, #c9f23a);
 }
 
 .dashboard-dark .dash-card-cream .dash-icon-btn {
   border-color: rgba(16, 24, 39, 0.18);
   color: var(--ink, #101827);
+}
+
+.dashboard-dark .dash-card-cream .dash-icon-btn:hover {
+  background: var(--ink, #101827);
+  border-color: var(--ink, #101827);
+  color: var(--lime, #c9f23a);
 }
 
 .dashboard-dark .dash-link-btn {
@@ -2871,10 +2902,11 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: color 0.15s ease;
 }
 
 .dashboard-dark .dash-link-btn:hover {
-  color: #eef0f4;
+  color: var(--lime, #c9f23a);
 }
 
 .dashboard-dark .dash-metric-row {
@@ -3007,8 +3039,8 @@ body {
 }
 
 .dashboard-dark .dash-fleet-row:hover {
-  border-color: #383b45;
-  background: #24262e;
+  border-color: rgba(201, 242, 58, 0.4);
+  background: #23262d;
 }
 
 .dashboard-dark .dash-fleet-name {
@@ -3078,8 +3110,8 @@ body {
 }
 
 .dashboard-dark .dash-fleet-card:hover {
-  border-color: #3a3e49;
-  background: #24262e;
+  border-color: rgba(201, 242, 58, 0.4);
+  background: #23262d;
 }
 
 .dashboard-dark .dash-fleet-card-top {
@@ -3133,7 +3165,7 @@ body {
 }
 
 .dashboard-dark .block-header button:hover {
-  color: #eef0f4;
+  color: var(--lime, #c9f23a);
 }
 
 .dashboard-dark .broadcast-row {
@@ -3193,8 +3225,8 @@ body {
 }
 
 .dashboard-dark .attention-row:hover {
-  border-color: #3a3e49;
-  background: #24262e;
+  border-color: rgba(201, 242, 58, 0.4);
+  background: #23262d;
 }
 
 .dashboard-dark .attention-row small {
