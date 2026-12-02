@@ -7,57 +7,14 @@ import {
   Megaphone,
   CheckCircle2,
   Users,
-  Layers,
-  BarChart3,
   Radio,
   ArrowUpRight,
+  ListChecks,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import api from '../services/api.js';
 import { STATUS_LABELS, getStatusKey } from '../utils/announcementStatus.js';
-
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function buildMonthlySeries(announcements) {
-  const now = new Date();
-  const buckets = [];
-  for (let offset = 6; offset >= 0; offset -= 1) {
-    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-    buckets.push({
-      key: `${d.getFullYear()}-${d.getMonth()}`,
-      label: MONTH_NAMES[d.getMonth()],
-      count: 0,
-      isCurrent: offset === 0,
-    });
-  }
-
-  announcements.forEach((item) => {
-    const rawDate = item.starts_at || item.created_at;
-    if (!rawDate) return;
-    const parsed = new Date(rawDate);
-    if (Number.isNaN(parsed.getTime())) return;
-    const key = `${parsed.getFullYear()}-${parsed.getMonth()}`;
-    const match = buckets.find((b) => b.key === key);
-    if (match) match.count += 1;
-  });
-
-  const hasData = buckets.some((b) => b.count > 0);
-  const peakCount = hasData ? Math.max(...buckets.map((b) => b.count)) : 0;
-
-  return buckets.map((b, idx) => {
-    const fallbackWeights = [34, 52, 44, 68, 58, 86, 62];
-    const heightPct = hasData
-      ? Math.max(14, Math.round((b.count / Math.max(peakCount, 1)) * 100))
-      : fallbackWeights[idx];
-    const isHighlight = hasData ? b.count === peakCount && peakCount > 0 : idx === 5;
-    return {
-      ...b,
-      heightPct,
-      isHighlight,
-    };
-  });
-}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -111,38 +68,24 @@ export default function Dashboard() {
     (a) => a.status === 'active' && (a.assigned_displays?.length > 0)
   ).length;
   const scheduledCount = announcements.filter((a) => a.status === 'scheduled').length;
+  const pendingApprovalCount = announcements.filter((a) => getStatusKey(a) === 'pending').length;
+  const draftCount = announcements.filter((a) => getStatusKey(a) === 'draft').length;
+  const unassignedCount = announcements.filter(
+    (a) => !['pending', 'draft', 'expired'].includes(getStatusKey(a)) && !(a.assigned_displays?.length > 0)
+  ).length;
+
   const reviewItems = announcements.filter(
     (a) => ['pending', 'draft', 'expired'].includes(getStatusKey(a)) || !(a.assigned_displays?.length > 0)
   );
   const pairedDisplays = displays.filter((d) => d.is_paired);
   const onlineCount = pairedDisplays.filter((d) => d.is_online).length;
-
-  const pad = (n) => (loading ? '--' : String(n).padStart(2, '0'));
-
-  const totalNotices = announcements.length;
-  const liveShare = totalNotices > 0 ? Math.round((activeCount / totalNotices) * 100) : 0;
-  const schedShare = totalNotices > 0 ? Math.round((scheduledCount / totalNotices) * 100) : 0;
-  const reviewShare = totalNotices > 0 ? Math.max(0, 100 - liveShare - schedShare) : 0;
-
+  const offlineCount = Math.max(0, pairedDisplays.length - onlineCount);
   const onlinePct = pairedDisplays.length > 0
     ? Math.round((onlineCount / pairedDisplays.length) * 100)
     : 0;
 
-  const readinessIndex = canSeeContent
-    ? (totalNotices > 0 ? Math.round(((activeCount + scheduledCount) / totalNotices) * 100) : 0)
-    : onlinePct;
-
-  const totalDots = 35;
-  const filledDots = loading ? 0 : Math.round((readinessIndex / 100) * totalDots);
-
-  const ringItems = [
-    { label: 'Live now', pct: liveShare, color: 'var(--lime)', r: 42 },
-    { label: 'Scheduled', pct: schedShare, color: 'var(--violet)', r: 31 },
-    { label: 'Needs review', pct: reviewShare, color: 'var(--coral)', r: 20 },
-  ];
-
-  const monthlySeries = buildMonthlySeries(announcements);
-  const recent = announcements.slice(0, 4);
+  const pad = (n) => (loading ? '--' : String(n).padStart(2, '0'));
+  const recent = announcements.slice(0, 5);
 
   return (
     <div className="dashboard-dark">
@@ -159,14 +102,14 @@ export default function Dashboard() {
           <h2>{greeting}, {firstName}.</h2>
           <p className="page-description">
             {loading
-              ? 'Loading dashboard...'
+              ? 'Loading live campus bulletin status...'
               : canSeeDisplays
                 ? (pairedDisplays.length > 0
-                    ? `${onlineCount} of ${pairedDisplays.length} registered displays are broadcasting.`
+                    ? `${onlineCount} of ${pairedDisplays.length} registered displays are currently online.`
                     : 'No active displays currently paired.')
                 : canSeeUsers
                   ? 'Manage user accounts, permissions, and onboarding approvals for your unit.'
-                  : 'Overview of your campus bulletin workspace.'}
+                  : 'Overview of your campus bulletin status and updates.'}
           </p>
         </div>
         {canSeeContent ? (
@@ -188,218 +131,155 @@ export default function Dashboard() {
         ) : null}
       </div>
 
-      {/* 3 Stat Cards in a row */}
-      <div className="dash-stat-grid">
-        {/* Card 1: Cream exception card with Dot-Matrix Grid */}
-        <div className="dash-card dash-card-cream">
-          <div className="dash-card-header">
-            <span className="dash-card-title">
-              <Radio size={15} />
-              <span>{canSeeContent ? 'Broadcast index' : 'Readiness index'}</span>
-            </span>
-            <button
-              type="button"
-              className="dash-icon-btn"
-              onClick={() => navigate(canSeeContent ? '/announcements' : '/displays')}
-              aria-label="Open details"
-            >
-              <ArrowUpRight size={15} />
-            </button>
-          </div>
-
-          <div className="dash-metric-row">
-            <strong className="dash-metric-value">
-              {loading ? '--' : `${readinessIndex}%`}
-            </strong>
-            <span className="dash-delta-pill dark">
-              {canSeeContent ? `${pad(activeCount)} live` : `${pad(onlineCount)} online`}
-            </span>
-          </div>
-
-          <div className="dot-matrix-wrap" aria-label={`Readiness index ${readinessIndex}%`}>
-            <div className="dot-matrix-grid">
-              {Array.from({ length: totalDots }).map((_, idx) => (
-                <span
-                  key={idx}
-                  className={`dot-matrix-cell${idx < filledDots ? ' active' : ''}`}
-                />
-              ))}
-            </div>
-            <div className="dot-matrix-caption">
-              <span>{canSeeContent ? 'Active + queued ratio' : 'Fleet availability'}</span>
-              <strong>{loading ? '--' : `${filledDots}/${totalDots} cells`}</strong>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Concentric Circular Progress Rings + Horizontal Bar-List */}
-        <div className="dash-card">
-          <div className="dash-card-header">
-            <span className="dash-card-title">
-              <Layers size={15} />
-              <span>{canSeeContent ? 'Notice breakdown' : 'Workspace status'}</span>
-            </span>
-            <span className="dash-delta-pill violet">
-              {loading ? '--' : `${pad(totalNotices)} total`}
-            </span>
-          </div>
-
-          <div className="dash-metric-row">
-            <strong className="dash-metric-value">
-              {canSeeContent ? pad(totalNotices) : pad(pairedDisplays.length)}
-            </strong>
-            <span className={`dash-delta-pill ${reviewItems.length > 0 ? 'coral' : 'lime'}`}>
-              {canSeeContent ? `${reviewItems.length} review` : `${onlinePct}% up`}
-            </span>
-          </div>
-
-          <div className="rings-viz">
-            <svg className="rings-svg" viewBox="0 0 104 104" width="104" height="104" aria-hidden="true">
-              {ringItems.map((ring) => {
-                const circumference = 2 * Math.PI * ring.r;
-                const dashOffset = circumference - (ring.pct / 100) * circumference;
-                return (
-                  <g key={ring.label}>
-                    <circle
-                      className="ring-track"
-                      cx="52"
-                      cy="52"
-                      r={ring.r}
-                      fill="none"
-                      strokeWidth="6"
-                    />
-                    <circle
-                      className="ring-progress"
-                      cx="52"
-                      cy="52"
-                      r={ring.r}
-                      fill="none"
-                      stroke={ring.color}
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                      strokeDasharray={circumference}
-                      strokeDashoffset={loading ? circumference : dashOffset}
-                      transform="rotate(-90 52 52)"
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-
-            <div className="breakdown-list">
-              {ringItems.map((ring) => (
-                <div className="breakdown-row" key={ring.label}>
-                  <span className="breakdown-label">
-                    <i className="breakdown-dot" style={{ background: ring.color }} />
-                    {ring.label}
-                  </span>
-                  <strong className="breakdown-pct">{loading ? '--' : `${ring.pct}%`}</strong>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Display Fleet / Queue Status */}
-        <div className="dash-card">
-          <div className="dash-card-header">
-            <span className="dash-card-title">
-              <Monitor size={15} />
-              <span>{canSeeDisplays ? 'Screens online' : 'Queued notices'}</span>
-            </span>
-            <button
-              type="button"
-              className="dash-icon-btn"
-              onClick={() => navigate(canSeeDisplays ? '/displays' : '/announcements')}
-              aria-label="Manage screens"
-            >
-              <ArrowUpRight size={15} />
-            </button>
-          </div>
-
-          <div className="dash-metric-row">
-            <strong className="dash-metric-value">
-              {canSeeDisplays
-                ? (loading ? '--/--' : `${pad(onlineCount)}/${pad(pairedDisplays.length)}`)
-                : pad(scheduledCount)}
-            </strong>
-            <span className={`dash-delta-pill ${onlinePct >= 50 || !canSeeDisplays ? 'lime' : 'coral'}`}>
-              {canSeeDisplays ? `${onlinePct}% live` : 'Scheduled'}
-            </span>
-          </div>
-
-          {canSeeDisplays ? (
-            loading ? (
-              <p className="dash-muted-note">Loading displays...</p>
-            ) : displays.length === 0 ? (
-              <p className="dash-muted-note">No displays paired yet. Pair a screen to monitor status.</p>
-            ) : (
-              <div className="dash-fleet-list">
-                {displays.slice(0, 3).map((d) => (
-                  <button
-                    type="button"
-                    className="dash-fleet-row"
-                    key={d.id || d.name}
-                    onClick={() => navigate('/displays')}
-                  >
-                    <span className="dash-fleet-name">
-                      <i className={`dash-status-dot ${d.is_paired && d.is_online ? 'online' : d.is_paired ? 'standby' : 'offline'}`} />
-                      {d.name}
-                    </span>
-                    <span className="dash-fleet-meta">
-                      <Clock size={11} />
-                      {d.rotation_speed || d.rotationSpeed || 10}s
-                    </span>
-                  </button>
-                ))}
+      {/* 3 Operational Status Cards */}
+      {(canSeeContent || canSeeDisplays) && (
+        <div className="dash-stat-grid">
+          {canSeeContent && (
+            <div className="dash-card dash-card-cream">
+              <div className="dash-card-header">
+                <span className="dash-card-title">
+                  <Radio size={15} />
+                  <span>Live broadcasts</span>
+                </span>
+                <button
+                  type="button"
+                  className="dash-icon-btn"
+                  onClick={() => navigate('/announcements')}
+                  aria-label="Open content management"
+                >
+                  <ArrowUpRight size={15} />
+                </button>
               </div>
-            )
-          ) : (
-            <p className="dash-muted-note">
-              {scheduledCount > 0
-                ? `${scheduledCount} announcement${scheduledCount > 1 ? 's' : ''} queued for upcoming broadcast.`
-                : 'No announcements currently queued.'}
-            </p>
+
+              <div className="dash-metric-row">
+                <strong className="dash-metric-value">{pad(activeCount)}</strong>
+                <span className="dash-delta-pill dark">
+                  {loading ? '--' : `${scheduledCount} queued`}
+                </span>
+              </div>
+
+              <div className="breakdown-list cream-list">
+                <div className="breakdown-row">
+                  <span className="breakdown-label">Active on screens</span>
+                  <strong className="breakdown-pct">{pad(activeCount)}</strong>
+                </div>
+                <div className="breakdown-row">
+                  <span className="breakdown-label">Scheduled upcoming</span>
+                  <strong className="breakdown-pct">{pad(scheduledCount)}</strong>
+                </div>
+                <div className="breakdown-row">
+                  <span className="breakdown-label">Total notices</span>
+                  <strong className="breakdown-pct">{pad(announcements.length)}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {canSeeContent && (
+            <div className="dash-card">
+              <div className="dash-card-header">
+                <span className="dash-card-title">
+                  <ListChecks size={15} />
+                  <span>Approvals &amp; attention</span>
+                </span>
+                <button
+                  type="button"
+                  className="dash-icon-btn"
+                  onClick={() => navigate('/announcements?status=pending')}
+                  aria-label="Review pending announcements"
+                >
+                  <ArrowUpRight size={15} />
+                </button>
+              </div>
+
+              <div className="dash-metric-row">
+                <strong className="dash-metric-value">{pad(reviewItems.length)}</strong>
+                <span className={`dash-delta-pill ${reviewItems.length > 0 ? 'coral' : 'lime'}`}>
+                  {reviewItems.length > 0 ? `${pendingApprovalCount} pending` : 'All clear'}
+                </span>
+              </div>
+
+              <div className="breakdown-list">
+                <div className="breakdown-row">
+                  <span className="breakdown-label">
+                    <i className="breakdown-dot" style={{ background: 'var(--coral)' }} />
+                    Awaiting approval
+                  </span>
+                  <strong className="breakdown-pct">{pad(pendingApprovalCount)}</strong>
+                </div>
+                <div className="breakdown-row">
+                  <span className="breakdown-label">
+                    <i className="breakdown-dot" style={{ background: 'var(--violet)' }} />
+                    Saved drafts
+                  </span>
+                  <strong className="breakdown-pct">{pad(draftCount)}</strong>
+                </div>
+                <div className="breakdown-row">
+                  <span className="breakdown-label">
+                    <i className="breakdown-dot" style={{ background: 'var(--lime)' }} />
+                    Unassigned to screens
+                  </span>
+                  <strong className="breakdown-pct">{pad(unassignedCount)}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {canSeeDisplays && (
+            <div className="dash-card">
+              <div className="dash-card-header">
+                <span className="dash-card-title">
+                  <Monitor size={15} />
+                  <span>Display fleet status</span>
+                </span>
+                <button
+                  type="button"
+                  className="dash-icon-btn"
+                  onClick={() => navigate('/displays')}
+                  aria-label="Manage displays"
+                >
+                  <ArrowUpRight size={15} />
+                </button>
+              </div>
+
+              <div className="dash-metric-row">
+                <strong className="dash-metric-value">
+                  {loading ? '--/--' : `${pad(onlineCount)}/${pad(pairedDisplays.length)}`}
+                </strong>
+                <span className={`dash-delta-pill ${offlineCount === 0 && pairedDisplays.length > 0 ? 'lime' : 'muted'}`}>
+                  {loading ? '--' : `${onlinePct}% online`}
+                </span>
+              </div>
+
+              {loading ? (
+                <p className="dash-muted-note">Loading displays...</p>
+              ) : displays.length === 0 ? (
+                <p className="dash-muted-note">No displays paired yet. Pair a screen to monitor status.</p>
+              ) : (
+                <div className="dash-fleet-list">
+                  {displays.slice(0, 3).map((d) => (
+                    <button
+                      type="button"
+                      className="dash-fleet-row"
+                      key={d.id || d.name}
+                      onClick={() => navigate('/displays')}
+                    >
+                      <span className="dash-fleet-name">
+                        <i className={`dash-status-dot ${d.is_paired && d.is_online ? 'online' : d.is_paired ? 'standby' : 'offline'}`} />
+                        {d.name}
+                      </span>
+                      <span className="dash-fleet-meta">
+                        <Clock size={11} />
+                        {d.rotation_speed || d.rotationSpeed || 15}s
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
-      </div>
-
-      {/* Wide Card Below: 7-Bar Monthly Activity Chart */}
-      <div className="dash-card dash-card-wide">
-        <div className="dash-card-header">
-          <span className="dash-card-title">
-            <BarChart3 size={16} />
-            <span>Broadcast cadence</span>
-          </span>
-          <div className="dash-wide-actions">
-            <span className="dash-delta-pill muted">Last 7 months</span>
-            {canSeeContent && (
-              <button
-                type="button"
-                className="dash-link-btn"
-                onClick={() => navigate('/announcements')}
-              >
-                View all →
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="bar-chart-grid" role="img" aria-label="Monthly broadcast activity bar chart">
-          {monthlySeries.map((bar) => (
-            <div className="bar-chart-col" key={bar.key}>
-              <span className="bar-value">{bar.count > 0 ? bar.count : ''}</span>
-              <div className="bar-track">
-                <div
-                  className={`bar-fill${bar.isHighlight ? ' highlight' : ''}`}
-                  style={{ height: `${bar.heightPct}%` }}
-                />
-              </div>
-              <span className={`bar-label${bar.isHighlight ? ' highlight' : ''}`}>{bar.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
 
       {!canSeeContent && canSeeUsers && (
         <div className="dash-card dash-user-card">
@@ -418,7 +298,7 @@ export default function Dashboard() {
         <div className="dashboard-lower">
           <div className="dash-card table-placeholder clickable-box">
             <div className="block-header">
-              <span>Recent broadcasts</span>
+              <span>Recent broadcasts &amp; updates</span>
               <button type="button" onClick={() => navigate('/announcements')}>
                 View all →
               </button>
@@ -482,7 +362,7 @@ export default function Dashboard() {
                   description="All announcements are assigned and actively broadcasting."
                 />
               ) : (
-                reviewItems.slice(0, 4).map((item) => {
+                reviewItems.slice(0, 5).map((item) => {
                   const statusKey = getStatusKey(item);
                   const reason = ['pending', 'draft', 'expired'].includes(statusKey)
                     ? STATUS_LABELS[statusKey]
@@ -505,6 +385,64 @@ export default function Dashboard() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {canSeeDisplays && (
+        <div className="dash-card dash-card-wide">
+          <div className="dash-card-header">
+            <span className="dash-card-title">
+              <Monitor size={15} />
+              <span>Connected display fleet</span>
+            </span>
+            <button
+              type="button"
+              className="dash-link-btn"
+              onClick={() => navigate('/displays')}
+            >
+              Manage screens →
+            </button>
+          </div>
+          {loading ? (
+            <p className="dash-muted-note">Loading displays...</p>
+          ) : displays.length === 0 ? (
+            <EmptyState
+              compact
+              icon={<Monitor size={22} />}
+              title="No displays paired yet"
+              description="Pair a campus display to monitor its connection and playback status here."
+              actionLabel="Pair a Display"
+              onAction={() => navigate('/displays')}
+            />
+          ) : (
+            <div className="dash-fleet-grid">
+              {displays.slice(0, 4).map((d) => {
+                const statusClass = !d.is_paired ? 'offline' : d.is_online ? 'online' : 'standby';
+                const statusText = !d.is_paired ? 'UNPAIRED' : d.is_online ? 'ONLINE' : 'OFFLINE';
+                return (
+                  <button
+                    type="button"
+                    className="dash-fleet-card"
+                    key={d.id || d.name}
+                    onClick={() => navigate('/displays')}
+                  >
+                    <div className="dash-fleet-card-top">
+                      <Monitor size={14} />
+                      <span className={`dash-delta-pill ${statusClass === 'online' ? 'lime' : statusClass === 'standby' ? 'violet' : 'coral'}`}>
+                        {statusText}
+                      </span>
+                    </div>
+                    <strong>{d.name}</strong>
+                    <small>{d.location || 'Campus Building'} • {d.department || d.college || 'Campus-Wide'}</small>
+                    <div className="dash-fleet-meta">
+                      <Clock size={11} />
+                      <span>{d.rotation_speed || d.rotationSpeed || 15}s slide</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
