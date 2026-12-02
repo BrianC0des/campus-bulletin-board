@@ -196,7 +196,7 @@ textarea:focus-visible {
   box-shadow: none;
 }
 .wire-button.dark { background: var(--ink); color: white; }
-.wire-button.dark:hover { background: var(--ink-soft); border-color: var(--ink); color: var(--lime); }
+.wire-button.dark:hover { background: #273244; border-color: #273244; color: #ffffff; }
 .field {
   height: 44px;
   border: 1px solid #7f877f;
