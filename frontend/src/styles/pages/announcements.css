@@ -1,0 +1,165 @@
+/* Announcements page dark styles: content table, statuses, priority, scheduler, and Facebook composer */
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .content-table,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .content-table.table-layout {
+  background: #1f2123 !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .content-table .table-head {
+  background: #181a1c !important;
+  color: #8f97a6 !important;
+  border-bottom: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .content-table .content-row {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .content-table .content-row:hover {
+  background: #25272a !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-title-cell strong, .assignment-summary) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-meta, .assignment-none, .expiry-note) {
+  color: #b0b7c3 !important;
+}
+
+/* Status & priority badges */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-status.expired, .priority-badge) {
+  background: #25272a !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.priority-card, .priority-desc-box) {
+  background: #1f2123 !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .priority-card strong {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.priority-card span, .priority-desc-box) {
+  color: #b0b7c3 !important;
+}
+
+/* Scheduler, scope pills, and Facebook composer wrappers (.fb-feed-mockup stays light) */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.locked-scope-pill, .fb-share-check, .scheduler-segmented, .pill-switch, .fb-orientation-pills, .inline-fb-composer, .fb-dev-config-box, .fb-options-panel, .fb-preview-card, .fb-preview-card-top) {
+  background: #1f2123 !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .end-date-slot.is-indefinite .field {
+  background: #17191b !important;
+  border: 0 !important;
+  color: #8f97a6 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.scope-chip, .college-toggle-card) {
+  background: #25272a !important;
+  border: 0 !important;
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.scope-chip, .college-toggle-card):hover {
+  background: #2e3136 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .scope-chip.active {
+  background: var(--lime, #c9f23a) !important;
+  color: #121416 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-toggle-card strong {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-toggle-card.wide {
+  background: #1f2123 !important;
+}
+
+/* Create Announcement wizard: remove horizontal breaklines & fix contrast */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.form-step-head, .scheduler-head, .scheduler-block, .wizard-nav-footer, .fb-preview-card-top, .content-table.cards-layout .assignment-cell, .content-table.cards-layout .card-footer) {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.form-step-head strong, .scheduler-head h3, .scheduler-toggle-row strong, .duration-readout) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.scheduler-toggle-row small, .scheduler-label, .scheduler-seg-btn) {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .scheduler-seg-btn.active,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .scheduler-day-pills button.active {
+  background: var(--lime, #c9f23a) !important;
+  color: #121416 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .step-pill {
+  background: rgba(201, 242, 58, 0.14) !important;
+  color: var(--lime, #c9f23a) !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pill-switch {
+  background: #25272a !important;
+  color: #b0b7c3 !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pill-switch.on {
+  background: rgba(201, 242, 58, 0.16) !important;
+  color: var(--lime, #c9f23a) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .step-badge {
+  background: rgba(139, 127, 232, 0.2) !important;
+  color: #c2bbf7 !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.end-date-slot em, .priority-desc-box em) {
+  color: #c2bbf7 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.scheduler-slider, .fb-share-check input) {
+  accent-color: var(--lime, #c9f23a) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .template-card {
+  background: #25272a !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .template-card.selected {
+  background: #2e3136 !important;
+  box-shadow: 0 0 0 2px var(--lime, #c9f23a) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .image-drop {
+  background: #17191b !important;
+  border: 1px dashed rgba(255, 255, 255, 0.16) !important;
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .image-drop:hover {
+  background: #1f2123 !important;
+  border-color: var(--lime, #c9f23a) !important;
+  color: #eef0f4 !important;
+}

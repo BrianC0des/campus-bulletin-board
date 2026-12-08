@@ -16,7 +16,7 @@ html, body, #root {
 /* Browser surface theming from PASKIL palette */
 ::selection {
   background: var(--lime, #c9f23a);
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
 }
 
 ::-webkit-scrollbar {
@@ -795,7 +795,7 @@ html, body, #root {
 .table-head,
 .user-head,
 .display-list-head {
-  background: var(--ink, #101827) !important;
+  background: var(--ink, #121416) !important;
   color: #f8fafc !important;
   font-size: 12px !important;
   font-weight: 700 !important;
@@ -1100,7 +1100,7 @@ html, body, #root {
   padding: 12px 14px;
   border: 1px solid #c9c6bb;
   border-radius: 8px;
-  background: #f8f7f2;
+  background: var(--white);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -1983,7 +1983,7 @@ html, body, #root {
   padding: 12px 14px;
   border-radius: 10px;
   background: #e5f5ad;
-  color: #101827;
+  color: #121416;
 }
 
 .fb-success-toast strong {
@@ -2216,7 +2216,7 @@ html, body, #root {
   padding: 14px;
   border: 1px solid #d5d2c7;
   border-radius: 10px;
-  background: #f8f7f2;
+  background: var(--white);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2255,7 +2255,7 @@ html, body, #root {
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  background: #101827;
+  background: #121416;
   color: var(--lime);
   display: grid;
   place-items: center;
@@ -2296,7 +2296,7 @@ html, body, #root {
   width: 100%;
   max-height: 340px;
   object-fit: contain;
-  background: #101827;
+  background: #121416;
 }
 
 .fb-feed-photo-grid {
@@ -3143,7 +3143,7 @@ h1, h2, h3, .page-heading h2, .modal-head h2, .summary > strong {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  background: var(--ink, #101827);
+  background: var(--ink, #121416);
   color: #ffffff;
   border: 1px solid #334155;
   border-radius: 999px;
@@ -3168,7 +3168,7 @@ h1, h2, h3, .page-heading h2, .modal-head h2, .summary > strong {
   padding: 0 4px;
   border-radius: 999px;
   background: var(--lime, #c9f23a);
-  color: #101827;
+  color: #121416;
   font-size: 10px;
   font-weight: 800;
 }
@@ -3200,7 +3200,7 @@ h1, h2, h3, .page-heading h2, .modal-head h2, .summary > strong {
 }
 
 .dev-mailbox-header {
-  background: #101827;
+  background: #121416;
   color: #ffffff;
   padding: 20px;
   display: flex;

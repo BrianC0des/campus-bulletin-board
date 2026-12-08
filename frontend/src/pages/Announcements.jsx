@@ -35,6 +35,7 @@ import LayoutToggle from '../components/common/LayoutToggle.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
+import CardActionMenu from '../components/common/CardActionMenu.jsx';
 import { MOCK_ANNOUNCEMENTS, MOCK_DISPLAYS } from '../mocks/mockData.js';
 import api from '../services/api.js';
 import { getImageUrl } from '../utils/imageUrl.js';
@@ -984,6 +985,79 @@ export default function Announcements() {
                     ? 'violet'
                     : 'coral';
               const expiryDisplay = expiryNote ? expiryNote.text : (displayCount > 0 ? `${displayCount} display${displayCount > 1 ? 's' : ''}` : 'Indefinite');
+              const cardActions = [
+                canModerate && isPending && {
+                  key: 'approve',
+                  label: approvingId === item.id ? 'Approving...' : 'Approve notice',
+                  icon: <CheckCircle size={14} />,
+                  tone: 'lime',
+                  disabled: approvingId === item.id,
+                  onClick: () => handleApprove(item),
+                },
+                canModerate && isPending && {
+                  key: 'reject',
+                  label: 'Reject notice',
+                  icon: <XCircle size={14} />,
+                  tone: 'danger',
+                  onClick: () => {
+                    setRejectTarget(item);
+                    setModerationReason('');
+                  },
+                },
+                {
+                  key: 'preview',
+                  label: 'Preview on screen',
+                  icon: <Eye size={14} />,
+                  onClick: () => setPreviewData(item),
+                },
+                !readOnly && {
+                  key: 'assign',
+                  label: 'Assign displays',
+                  icon: <Monitor size={14} />,
+                  onClick: () => handleOpenAssign(item),
+                },
+                !readOnly && {
+                  key: 'star',
+                  label: isStarred ? 'Remove priority' : 'Mark as priority',
+                  icon: <Star size={14} />,
+                  onClick: () => handleTogglePriority(item),
+                },
+                canRequestCrossUnit && {
+                  key: 'crossunit',
+                  label: 'Request other unit',
+                  icon: <Send size={14} />,
+                  onClick: () => setCrossUnitTarget(item),
+                },
+                canShareFb && {
+                  key: 'fb',
+                  label: item.fb_post_id ? 'Shared on Facebook' : 'Share to Facebook',
+                  icon: <Share2 size={14} />,
+                  onClick: () => setFbShareTarget(item),
+                },
+                canEdit && {
+                  key: 'edit',
+                  label: 'Edit announcement',
+                  icon: <Pencil size={14} />,
+                  onClick: () => handleOpenEdit(item),
+                },
+                canModerate && displayStatus === 'approved' && {
+                  key: 'takedown',
+                  label: 'Take down',
+                  icon: <ShieldAlert size={14} />,
+                  tone: 'danger',
+                  onClick: () => {
+                    setTakedownTarget(item);
+                    setModerationReason('');
+                  },
+                },
+                canDelete && {
+                  key: 'delete',
+                  label: 'Delete announcement',
+                  icon: <Trash2 size={14} />,
+                  tone: 'danger',
+                  onClick: () => setDeleteTarget(item),
+                },
+              ].filter(Boolean);
 
               return (
                 <article className="market-card" key={item.id || item.title}>
@@ -1024,10 +1098,13 @@ export default function Announcements() {
                   </div>
 
                   <div className="market-card-title-row">
-                    <h4 className="market-card-title">{item.title}</h4>
-                    {displayStatus === 'approved' && (
-                      <BadgeCheck size={15} style={{ color: rawStatus === 'active' ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                      <h4 className="market-card-title">{item.title}</h4>
+                      {displayStatus === 'approved' && (
+                        <BadgeCheck size={15} style={{ color: rawStatus === 'active' ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
+                      )}
+                    </div>
+                    <CardActionMenu actions={cardActions} label={`Actions for ${item.title}`} />
                   </div>
 
                   <div className="market-card-stats">
@@ -1040,8 +1117,6 @@ export default function Announcements() {
                       <strong>{expiryDisplay}</strong>
                     </div>
                   </div>
-
-                  <div className="market-card-actions">{renderActions()}</div>
                 </article>
               );
             }

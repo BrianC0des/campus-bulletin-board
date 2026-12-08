@@ -284,14 +284,14 @@ export default function LiveScreen() {
 
   if (!isPaired) {
     return (
-      <div className="public-page" style={{ width: '100vw', height: '100vh', padding: 0, justifyContent: 'center', background: '#0b1120' }}>
+      <div className="public-page" style={{ width: '100vw', height: '100vh', padding: 0, justifyContent: 'center', background: '#121416' }}>
         <div
           className="public-screen unregistered-screen"
           style={{
             width: 'min(1280px, 95vw)',
             height: 'min(880px, 94vh)',
-            background: 'linear-gradient(180deg, #131c31 0%, #0d1527 100%)',
-            border: '2px solid rgba(255, 255, 255, 0.16)',
+            background: 'linear-gradient(180deg, #1f2123 0%, #17191b 100%)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '24px',
             boxShadow: '0 30px 80px rgba(0, 0, 0, 0.75)',
             display: 'flex',
@@ -306,15 +306,15 @@ export default function LiveScreen() {
               padding: '16px 32px',
               fontSize: '15px',
               fontWeight: 700,
-              background: 'rgba(0, 0, 0, 0.35)',
-              borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+              background: '#181a1c',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between'
             }}
           >
             <span>PASKIL / UNREGISTERED DISPLAY</span>
-            <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500, letterSpacing: '0.08em' }}>
+            <span style={{ fontSize: '12px', color: '#8f97a6', fontWeight: 500, letterSpacing: '0.08em' }}>
               HARDWARE SETUP MODE
             </span>
           </div>
@@ -410,13 +410,13 @@ export default function LiveScreen() {
                     <span style={{ fontSize: '16px', color: '#94a3b8' }}>Generating QR Code...</span>
                   </div>
                 )}
-                <p style={{ margin: '0 0 16px', fontSize: '17px', color: '#f1f5f9', fontWeight: 600, letterSpacing: '0.01em' }}>
+                <p style={{ margin: '0 0 16px', fontSize: '17px', color: '#eef0f4', fontWeight: 600, letterSpacing: '0.01em' }}>
                   Point mobile camera at QR code to pair display
                 </p>
 
                 {/* Ultra-High Contrast Monospace Pairing Code */}
-                <div style={{ padding: '0 24px', borderTop: '1px solid rgba(255, 255, 255, 0.12)', width: '100%', maxWidth: '680px', paddingTop: '16px' }}>
-                  <div style={{ fontSize: '13px', color: '#94a3b8', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: '4px', fontWeight: 600 }}>
+                <div style={{ padding: '0 24px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', width: '100%', maxWidth: '680px', paddingTop: '16px' }}>
+                  <div style={{ fontSize: '13px', color: '#8f97a6', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: '4px', fontWeight: 600 }}>
                     Or enter code manually
                   </div>
                   <strong
@@ -426,7 +426,9 @@ export default function LiveScreen() {
                       fontFamily: '"Space Grotesk", monospace',
                       fontSize: '52px',
                       fontWeight: 800,
-                      color: 'var(--ink)',
+                      background: '#25272a',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      color: '#eef0f4',
                       display: 'inline-block',
                       margin: '10px auto',
                       padding: '8px 36px',
@@ -440,7 +442,7 @@ export default function LiveScreen() {
                   >
                     {pairingCode}
                   </strong>
-                  <div style={{ fontSize: '15px', color: '#cbd5e1', marginTop: '6px' }}>
+                  <div style={{ fontSize: '15px', color: '#b0b7c3', marginTop: '6px' }}>
                     In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 700 }}>Displays → + Register display</span>
                   </div>
                 </div>
@@ -479,20 +481,32 @@ export default function LiveScreen() {
 
   if (!slides || slides.length === 0) {
     return (
-      <div className="public-page" style={{ width: '100vw', height: '100vh', padding: 0, justifyContent: 'center', position: 'relative' }}>
-        <div className="public-screen state-screen" style={{ width: 'min(980px, 92vw)', height: 'min(580px, 85vh)' }}>
-          <div className="pairing-display-header">PASKIL / {displayName.toUpperCase()}</div>
+      <div className="public-page" style={{ width: '100vw', height: '100vh', padding: 0, justifyContent: 'center', position: 'relative', background: '#121416' }}>
+        <div
+          className="public-screen state-screen"
+          style={{
+            width: 'min(980px, 92vw)',
+            height: 'min(580px, 85vh)',
+            background: '#1f2123',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            borderRadius: '24px',
+            color: '#eef0f4',
+          }}
+        >
+          <div className="pairing-display-header" style={{ background: '#181a1c', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
+            PASKIL / {displayName.toUpperCase()}
+          </div>
           <div className="state-message">
-            <strong style={{ fontSize: '28px' }}>
+            <strong style={{ fontSize: '28px', color: '#eef0f4' }}>
               {connectionError ? 'CONNECTION LOST' : 'NO ANNOUNCEMENTS SCHEDULED'}
             </strong>
-            <span style={{ color: '#b8c0cc' }}>
+            <span style={{ color: '#b0b7c3' }}>
               {connectionError
                 ? 'Cannot reach PASKIL server — retrying automatically...'
                 : 'All broadcasts are up to date'}
             </span>
             {signageSettings.showClockAndTimezone && (
-              <div style={{ color: '#9ca5b3', marginTop: '20px' }}>{currentTime} • Philippine Standard Time</div>
+              <div style={{ color: '#8f97a6', marginTop: '20px' }}>{currentTime} • Philippine Standard Time</div>
             )}
           </div>
         </div>
@@ -506,9 +520,9 @@ export default function LiveScreen() {
               zIndex: 20,
               padding: '7px 14px',
               borderRadius: 999,
-              background: 'rgba(16, 24, 39, 0.88)',
-              border: '1px solid rgba(255, 255, 255, 0.2)',
-              color: '#f8fafc',
+              background: 'rgba(18, 20, 22, 0.92)',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              color: '#eef0f4',
               fontSize: 12,
               fontWeight: 600,
             }}
@@ -530,7 +544,7 @@ export default function LiveScreen() {
         height: '100vh',
         margin: 0,
         padding: 0,
-        background: '#101827',
+        background: '#121416',
         position: 'relative',
         overflow: 'hidden',
       }}
@@ -550,7 +564,7 @@ export default function LiveScreen() {
           gridTemplateColumns: groupSize >= 2 ? 'repeat(2, minmax(0, 1fr))' : '1fr',
           gridTemplateRows: groupSize >= 3 ? 'repeat(2, minmax(0, 1fr))' : '1fr',
           gap: groupSize > 1 ? 6 : 0,
-          background: '#101827',
+          background: '#121416',
         }}
       >
         {visibleSlides.map((slide, idx) => {
@@ -583,9 +597,9 @@ export default function LiveScreen() {
             zIndex: 20,
             padding: '7px 14px',
             borderRadius: 999,
-            background: 'rgba(16, 24, 39, 0.88)',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            color: '#f8fafc',
+            background: 'rgba(18, 20, 22, 0.92)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+            color: '#eef0f4',
             fontSize: 12,
             fontWeight: 600,
           }}

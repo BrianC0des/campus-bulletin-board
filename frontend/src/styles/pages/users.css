@@ -1,0 +1,120 @@
+/* Users page dark styles: user table, college management, CSV import, and accordions */
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .user-table,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .user-table.table-layout {
+  background: #1f2123 !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .user-head {
+  background: #181a1c !important;
+  color: #8f97a6 !important;
+  border-bottom: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .user-table .user-row {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .user-table .user-row:hover {
+  background: #25272a !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.user-name-cell strong, .user-row strong, .college-directory-row strong) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.user-email, .user-row small, .college-directory-row small) {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.manage-college-form, .accordion-toggle-btn, .accordion-body) {
+  background: #17191b !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .accordion-toggle-btn:hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .import-csv-dropzone:hover {
+  background: #25272a !important;
+}
+
+/* Campus Units directory: clean 2-column dark card grid */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .campus-units-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .campus-units-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #25272a;
+  color: #b0b7c3;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-directory-list {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-directory-row {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background: #25272a !important;
+  border-radius: 14px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 0 !important;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-directory-row:hover {
+  background: #2c2f34 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-unit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-unit-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(201, 242, 58, 0.14);
+  color: var(--lime, #c9f23a);
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .college-unit-name {
+  color: #eef0f4;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}

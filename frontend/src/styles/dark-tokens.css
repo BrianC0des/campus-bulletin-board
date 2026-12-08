@@ -1,0 +1,237 @@
+/* Shared dark-mode tokens, scrollbars, focus rings, inputs, buttons, and generic surfaces.
+   Loaded after index.css so all overrides cleanly beat legacy light-mode rules. */
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) ::selection {
+  background: var(--lime, #c9f23a);
+  color: #121416;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .skip-link {
+  background: #121416;
+  color: var(--lime, #c9f23a);
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) * {
+  scrollbar-width: thin;
+  scrollbar-color: #343841 transparent;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) *::-webkit-scrollbar-thumb {
+  background: #343841;
+  border-radius: 999px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) *::-webkit-scrollbar-thumb:hover {
+  background: #484d59;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(button, input, select, textarea):focus-visible {
+  box-shadow: 0 0 0 2px #1c1e21, 0 0 0 4px var(--violet, #8B7FE8) !important;
+}
+
+/* Cream contrast card on Dashboard keeps dark ink tokens locally */
+.dashboard-dark .dash-card-cream {
+  --ink: #121416;
+  --muted: #4b524c;
+  --paper: #f4f1e8;
+}
+
+/* Primary, secondary, lime & danger buttons */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button:not(.lime):not(.dark):not(.danger-solid):not(.danger-outline) {
+  background: #25272a !important;
+  color: #eef0f4 !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button:not(.lime):not(.dark):not(.danger-solid):not(.danger-outline):hover {
+  background: #2e3136 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button.lime,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button.dark {
+  background: var(--lime, #c9f23a) !important;
+  color: #121416 !important;
+  border: 0 !important;
+  font-weight: 700 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button.lime:hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button.dark:hover {
+  background: #d6f75b !important;
+  color: #121416 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button.danger-outline {
+  background: rgba(255, 107, 87, 0.12) !important;
+  color: #ff9a8c !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button.danger-outline:hover {
+  background: rgba(255, 107, 87, 0.22) !important;
+  color: #ffd3cc !important;
+}
+
+/* Shared fields, search bars, and custom selects (beats .custom-select.toolbar-filter) */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.field, .sketch-input, input.field, textarea.field, .toolbar-search) {
+  background: #17191b !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.field, .sketch-input, .toolbar-search)::placeholder {
+  color: #767e8c !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.field-caption, label) {
+  color: #9ba3b0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .custom-select-trigger,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .custom-select.toolbar-filter .custom-select-trigger {
+  background: #17191b !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .custom-select-trigger:hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .custom-select.toolbar-filter .custom-select-trigger:hover {
+  background: #25272a !important;
+}
+
+/* Shared panels, empty states, pagination, and attention rows */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .attention-row {
+  background: #1f2123 !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .attention-row:hover {
+  background: #25272a !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.empty-row, .empty-state) {
+  background: #1f2123 !important;
+  color: #b0b7c3 !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.empty-icon-wrap, .empty-state-icon) {
+  background: #25272a !important;
+  color: var(--lime, #c9f23a) !important;
+  border: 0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .empty-title {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .empty-description {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pagination button {
+  background: #1f2123 !important;
+  border: 0 !important;
+  color: #b0b7c3 !important;
+  border-radius: 999px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pagination button.active,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pagination button:hover:not(:disabled) {
+  background: #2a2c2f !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .offline-banner {
+  background: rgba(255, 107, 87, 0.14) !important;
+  border: 0 !important;
+  color: #ffd3cc !important;
+  border-radius: 12px !important;
+}
+
+/* Prevent legacy `background: var(--ink)` selectors from turning #eef0f4 in dark mode */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.item-thumb.has-image, .row-actions button, .row-actions button:hover) {
+  background: #25272a !important;
+  color: #eef0f4 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .row-actions button:hover {
+  background: #2e3136 !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn {
+  background: #25272a !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn:not(:disabled):focus-visible {
+  background: #2e3136 !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn .btn-label {
+  background: #121416 !important;
+  color: #eef0f4 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.priority-card.active, .theme-preset-chip.active, .fb-orientation-pills button.active, .college-toggle-card.active, .preview-orientation button[aria-pressed="true"], .layout-toggle button.active) {
+  background: var(--lime, #c9f23a) !important;
+  color: #121416 !important;
+  border-color: transparent !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.priority-card.active strong, .priority-card.active span, .priority-card.active small, .college-toggle-card.active strong, .college-toggle-card.active span) {
+  color: #121416 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .priority-card.is-emergency.active {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .priority-card.is-emergency.active :is(strong, span, small) {
+  color: #ffffff !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.empty-state-box, .overview-placeholder, .summary.ink, .page-tabs button.selected, .pagination-controls button.active, .confirmation-button) {
+  background: #25272a !important;
+  color: #eef0f4 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .perm-row[aria-checked="true"] .perm-switch {
+  background: var(--lime, #c9f23a) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .perm-row[aria-checked="true"] .perm-switch-thumb {
+  background: #121416 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wizard-modal-step-btn.active .wizard-modal-step-badge {
+  background: #121416 !important;
+  color: var(--lime, #c9f23a) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .item-thumb {
+  border: 0 !important;
+  border-radius: 10px !important;
+}

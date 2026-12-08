@@ -1,0 +1,78 @@
+/* 3-dots Card Action Menu */
+.card-action-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.card-dots-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #9ba3b0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.card-dots-btn:hover {
+  background: #2a2c2f;
+  color: #eef0f4;
+}
+
+.card-dots-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #25272a;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 45;
+}
+
+.card-dots-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #eef0f4;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.card-dots-item:hover:not(:disabled) {
+  background: #303338;
+}
+
+.card-dots-item.lime:hover:not(:disabled) {
+  color: var(--lime, #c9f23a);
+}
+
+.card-dots-item.danger {
+  color: #ff9a8c;
+}
+
+.card-dots-item.danger:hover:not(:disabled) {
+  background: rgba(255, 107, 87, 0.16);
+  color: #ff6b57;
+}
+
+.card-dots-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

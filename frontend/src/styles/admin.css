@@ -22,7 +22,7 @@ html, body, #root {
   height: 100vh !important;
   position: sticky !important;
   top: 0 !important;
-  background: var(--ink, #101827) !important;
+  background: var(--ink, #121416) !important;
   color: #ffffff !important;
   padding: 24px 16px 20px !important;
   box-sizing: border-box !important;
@@ -177,13 +177,13 @@ html, body, #root {
 
 .summary.lime {
   background: var(--lime, #c9f23a) !important;
-  color: #101827 !important;
+  color: #121416 !important;
   border: 1px solid #a3ca23 !important;
 }
 
 .summary.paper {
   background: #ffffff !important;
-  color: #101827 !important;
+  color: #121416 !important;
   border: 1px solid var(--line, #858b85) !important;
 }
 
@@ -194,7 +194,7 @@ html, body, #root {
 }
 
 .summary.ink {
-  background: #101827 !important;
+  background: #121416 !important;
   color: #ffffff !important;
   border: 1px solid #000000 !important;
 }
@@ -309,7 +309,7 @@ html, body, #root {
 
 
 :root {
-  --ink: #101827;
+  --ink: #121416;
   --ink-soft: #1c2738;
   --paper: #f4f1e8;
   --white: #fffdf8;
@@ -509,7 +509,7 @@ textarea:focus-visible {
   border: 1px solid #7f877f;
   border-radius: 7px;
   padding: 0 13px;
-  background: #f8f7f2;
+  background: var(--white);
   color: var(--ink);
   font-size: 11px;
 }
@@ -1431,7 +1431,7 @@ html, body, #root { min-height: 100%; }
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8f7f2;
+  background: var(--white);
   padding: var(--space-3);
   color: var(--ink);
   font-size: 11px;
@@ -1506,7 +1506,7 @@ html, body, #root { min-height: 100%; }
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: #f8f7f2;
+  background: var(--white);
   padding: 0 6px;
 }
 .user-count-card {
@@ -2006,7 +2006,7 @@ html, body, #root {
 
 body {
   background: var(--paper, #f4f1e8) !important;
-  color: var(--ink, #101827) !important;
+  color: var(--ink, #121416) !important;
   font-family: 'DM Sans', -apple-system, sans-serif !important;
 }
 
@@ -2031,7 +2031,7 @@ body {
   height: 100vh !important;
   position: sticky !important;
   top: 0 !important;
-  background: var(--ink, #101827) !important;
+  background: var(--ink, #121416) !important;
   color: #ffffff !important;
   padding: 24px 16px 20px !important;
   box-sizing: border-box !important;
@@ -2194,13 +2194,13 @@ body {
 
 .summary.lime {
   background: var(--lime, #c9f23a) !important;
-  color: #101827 !important;
+  color: #121416 !important;
   border: 1px solid #a3ca23 !important;
 }
 
 .summary.paper {
   background: #ffffff !important;
-  color: #101827 !important;
+  color: #121416 !important;
   border: 1px solid var(--line, #858b85) !important;
 }
 
@@ -2211,7 +2211,7 @@ body {
 }
 
 .summary.ink {
-  background: #101827 !important;
+  background: #121416 !important;
   color: #ffffff !important;
   border: 1px solid #000000 !important;
 }
@@ -2336,7 +2336,7 @@ body {
   gap: var(--space-2);
   border: 1px dashed var(--line);
   border-radius: 8px;
-  background: #f8f7f2;
+  background: var(--white);
   padding: var(--space-3);
   font-size: 12px;
   font-weight: bold;
@@ -2478,7 +2478,7 @@ body {
   gap: var(--space-2) !important;
   border: 1px dashed var(--line) !important;
   border-radius: 10px !important;
-  background: #f8f7f2 !important;
+  background: var(--white) !important;
   padding: var(--space-3) !important;
   font-size: 12px !important;
 }
@@ -2649,7 +2649,7 @@ body {
   height: 32px;
   border-radius: 999px;
   background: var(--lime, #c9f23a);
-  color: #101827;
+  color: #121416;
   font-family: 'Space Grotesk', sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -2791,7 +2791,7 @@ body {
 
 .dashboard-dark .wire-button.lime {
   background: var(--lime, #c9f23a);
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
   border: 1px solid var(--lime, #c9f23a);
   border-radius: 999px;
   padding: 10px 18px;
@@ -2806,7 +2806,7 @@ body {
 .dashboard-dark .wire-button.lime:hover {
   background: #d6f75b;
   border-color: #d6f75b;
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
   box-shadow: 0 6px 20px rgba(201, 242, 58, 0.22);
   transform: translateY(-1px);
 }
@@ -2837,7 +2837,7 @@ body {
 /* Light contrast exception card */
 .dashboard-dark .dash-card-cream {
   background: #F5F5F3;
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
   border: 0;
 }
 
@@ -2887,12 +2887,12 @@ body {
 .dashboard-dark .dash-card-cream .dash-icon-btn {
   border: 0;
   background: rgba(16, 24, 39, 0.08);
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
 }
 
 .dashboard-dark .dash-card-cream .dash-icon-btn:hover {
-  background: var(--ink, #101827);
-  border-color: var(--ink, #101827);
+  background: var(--ink, #121416);
+  border-color: var(--ink, #121416);
   color: var(--lime, #c9f23a);
 }
 
@@ -2951,7 +2951,7 @@ body {
 }
 
 .dashboard-dark .dash-delta-pill.dark {
-  background: var(--ink, #101827);
+  background: var(--ink, #121416);
   color: var(--lime, #c9f23a);
 }
 
@@ -3013,7 +3013,7 @@ body {
 }
 
 .dashboard-dark .cream-list .breakdown-pct {
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
 }
 
 /* Fleet compact list inside Card 3 */
@@ -3300,7 +3300,7 @@ body {
 
 .page-dark .wire-button.lime {
   background: var(--lime, #c9f23a);
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
   border: 0;
   border-radius: 999px;
   font-weight: 700;
@@ -3308,7 +3308,7 @@ body {
 
 .page-dark .wire-button.lime:hover {
   background: #d6f75b;
-  color: var(--ink, #101827);
+  color: var(--ink, #121416);
 }
 
 /* 1. Secondary horizontal tab row (bold + full opacity active, muted gray inactive, no underline) */
@@ -3411,7 +3411,7 @@ body {
 }
 
 .live-mode-switch.on .live-mode-thumb {
-  background: #101827;
+  background: #121416;
 }
 
 .market-search-pill {
@@ -3805,46 +3805,76 @@ body {
   background: #25272A !important;
 }
 
-.page-dark .icon-action-btn {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn {
+  width: auto !important;
+  min-width: 0 !important;
+  height: auto !important;
   background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
   padding: 4px !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
   box-shadow: none !important;
-  color: #9ba3b0;
-  transition: color 0.12s ease, transform 0.12s ease;
+  color: #b0b7c3 !important;
+  transition: color 0.12s ease, transform 0.12s ease !important;
 }
 
-.page-dark .icon-action-btn:hover,
-.page-dark .icon-action-btn:focus-visible {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn:not(:disabled):focus-visible {
   background: transparent !important;
   border: 0 !important;
   color: var(--lime, #c9f23a) !important;
   transform: scale(1.08);
 }
 
-.page-dark .icon-action-btn.danger,
-.page-dark .icon-action-btn.takedown-btn {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.danger,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.takedown-btn,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.reject-btn {
   background: transparent !important;
   border: 0 !important;
   color: #ff8a7a !important;
 }
 
-.page-dark .icon-action-btn.danger:hover,
-.page-dark .icon-action-btn.takedown-btn:hover {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.danger:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.danger:not(:disabled):focus-visible,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.takedown-btn:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.takedown-btn:not(:disabled):focus-visible,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.reject-btn:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.reject-btn:not(:disabled):focus-visible {
   background: transparent !important;
+  border: 0 !important;
   color: #ff6b57 !important;
 }
 
-.page-dark .icon-action-btn.approve-btn:hover {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.approve-btn,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.fb-posted-btn {
   background: transparent !important;
+  border: 0 !important;
+  color: #cce866 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.approve-btn:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.fb-posted-btn:not(:disabled):hover {
+  background: transparent !important;
+  border: 0 !important;
   color: var(--lime, #c9f23a) !important;
 }
 
-.page-dark .icon-action-btn.priority-star-btn.is-starred {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.priority-star-btn.is-starred,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn.priority-star-btn.is-starred:hover {
+  background: transparent !important;
+  border: 0 !important;
   color: var(--lime, #c9f23a) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button .button-icon,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wire-button svg {
+  stroke: currentColor;
+  color: currentColor;
 }
 
 /* Override all legacy light .sketch-box, .field, .pagination, .empty-state, modals, and panels inside .page-dark */
@@ -3990,116 +4020,8 @@ body {
   }
 }
 
-.page-dark .field,
-.page-dark .sketch-input,
-.page-dark input.field,
-.page-dark textarea.field {
-  background: #17191B !important;
-  border: 0 !important;
-  border-radius: 10px !important;
-  color: #eef0f4 !important;
-}
 
-.page-dark .field::placeholder {
-  color: #767e8c !important;
-}
-
-.page-dark .field-caption,
-.page-dark label {
-  color: #9ba3b0 !important;
-}
-
-.page-dark .settings-kv-row,
-.page-dark .college-directory-row,
-.page-dark .publish-request-row {
-  border-bottom: 0 !important;
-  background: #25272A;
-  border-radius: 12px;
-  padding: 12px 14px !important;
-  margin-bottom: 8px;
-}
-
-.page-dark .settings-kv-row span,
-.page-dark .settings-hint,
-.page-dark .empty-description,
-.page-dark .user-email,
-.page-dark .display-location,
-.page-dark .content-meta,
-.page-dark .assignment-none {
-  color: #9ba3b0 !important;
-}
-
-.page-dark .settings-kv-row strong,
-.page-dark .empty-title,
-.page-dark .content-title-cell strong,
-.page-dark .user-name-cell strong,
-.page-dark .display-row strong {
-  color: #eef0f4 !important;
-}
-
-.page-dark .empty-icon-wrap {
-  background: #25272A !important;
-  color: var(--lime, #c9f23a) !important;
-  border: 0 !important;
-}
-
-.page-dark .pagination button {
-  background: #1F2123 !important;
-  border: 0 !important;
-  color: #b0b7c3 !important;
-  border-radius: 999px !important;
-}
-
-.page-dark .pagination button.active,
-.page-dark .pagination button:hover:not(:disabled) {
-  background: #2A2C2F !important;
-  color: #eef0f4 !important;
-}
-
-.page-dark .fb-setup-guide {
-  background: #181A1C !important;
-  border: 0 !important;
-  border-radius: 12px !important;
-  color: #b0b7c3 !important;
-}
-
-.page-dark .fb-setup-guide a {
-  color: var(--lime, #c9f23a) !important;
-}
-
-.page-dark .offline-banner {
-  background: rgba(255, 107, 87, 0.14);
-  border: 0;
-  color: #ffd3cc;
-  border-radius: 12px;
-}
-
-.page-dark .table-head,
-.page-dark .user-head,
-.page-dark .display-list-head {
-  background: #181A1C !important;
-  color: #8f97a6 !important;
-  border-bottom: 0 !important;
-}
-
-.page-dark .content-row,
-.page-dark .display-row,
-.page-dark .user-row {
-  border-bottom: 0 !important;
-  background: transparent !important;
-  color: #eef0f4 !important;
-}
-
-.page-dark .content-row:hover,
-.page-dark .display-row:hover,
-.page-dark .user-row:hover {
-  background: #25272A !important;
-}
-
-.page-dark .item-thumb {
-  border: 0 !important;
-  border-radius: 10px !important;
-}
+/* Page/component dark overrides moved to styles/dark-tokens.css, styles/components/*, styles/pages/* */
 
 @media (max-width: 960px) {
   .market-workspace {

@@ -1,0 +1,117 @@
+/* Dark overrides for modals, drawers, wizards, permission rows, and checklists */
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.confirm-modal, .add-user-modal, .assignment-modal, .template-preview-modal, .fb-confirm-modal, .dev-mailbox-drawer) {
+  background: #1f2123 !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  color: #eef0f4 !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.confirm-modal, .add-user-modal, .assignment-modal, .template-preview-modal, .fb-confirm-modal, .dev-mailbox-drawer) :is(h2, h3, h4, strong) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.confirm-modal, .add-user-modal, .assignment-modal, .template-preview-modal, .fb-confirm-modal, .dev-mailbox-drawer) :is(p, small, .perm-email, .perm-note, .perm-row-desc) {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .modal-head {
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-confirm-summary {
+  background: #17191b !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-confirm-summary p {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.perm-row, .display-check-item, .disable-reason-item) {
+  background: #17191b !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .perm-row:hover:not(:disabled) {
+  background: #25272a !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .display-check-item.checked {
+  background: rgba(201, 242, 58, 0.12) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.perm-row-title, .perm-scope-value, .display-check-item strong) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.display-check-item small, .disable-reason-item span) {
+  color: #9ba3b0 !important;
+}
+
+/* Wizard tabs & Add User account type picker */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.wizard-step-tab, .wizard-modal-step-btn, .account-type) {
+  background: #25272a !important;
+  border: 0 !important;
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.wizard-step-tab, .wizard-modal-step-btn, .account-type):hover {
+  background: #2e3136 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.wizard-step-tab.active, .wizard-modal-step-btn.active) {
+  background: var(--lime, #c9f23a) !important;
+  color: #121416 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .account-type[aria-pressed="true"] {
+  background: rgba(139, 127, 232, 0.22) !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .account-type-desc {
+  color: #9ba3b0 !important;
+}
+
+/* Dev Mailbox drawer inner cards */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mailbox-trigger {
+  background: #25272a !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mailbox-trigger:hover {
+  background: #2e3136 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mailbox-body {
+  background: #17191b !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mail-card {
+  background: #1f2123 !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mail-btn.outline {
+  background: #25272a !important;
+  border: 0 !important;
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mail-result.approved {
+  background: rgba(34, 197, 94, 0.14) !important;
+  color: #bbf7d0 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mail-result.rejected,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mail-result.error {
+  background: rgba(255, 107, 87, 0.14) !important;
+  color: #ffd3cc !important;
+}

@@ -28,6 +28,7 @@ import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
+import CardActionMenu from '../components/common/CardActionMenu.jsx';
 import CapabilitiesModal from '../components/users/CapabilitiesModal.jsx';
 import PermissionList from '../components/users/PermissionList.jsx';
 import { readCapabilities, isCampusAdminUser, getAccountLabel, CAPABILITIES } from '../components/users/capabilities.js';
@@ -858,10 +859,15 @@ export default function Users() {
 
       {activeTab === 'colleges' ? (
         <div className="sketch-box form-section" style={{ padding: 20 }}>
-          <h3 style={{ margin: '0 0 6px', fontFamily: 'Space Grotesk, sans-serif' }}>Campus Units</h3>
-          <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--muted)' }}>
-            Configure the colleges, offices, and student governance units for your institution. Campus Admins manage this directory.
-          </p>
+          <div className="campus-units-header">
+            <div>
+              <h3 style={{ margin: '0 0 6px', fontFamily: 'Space Grotesk, sans-serif' }}>Campus Units</h3>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>
+                Configure the colleges, offices, and student governance units for your institution. Campus Admins manage this directory.
+              </p>
+            </div>
+            <span className="campus-units-count">{colleges.length} units</span>
+          </div>
 
           {isCampusAdmin && (
           <form onSubmit={handleAddCollege} className="manage-college-form">
@@ -904,15 +910,14 @@ export default function Users() {
           </form>
           )}
 
-          <div className="college-directory-list" style={{ maxHeight: 420 }}>
+          <div className="college-directory-list">
             {colleges.map((c) => (
               <div key={c.code} className="college-directory-row">
-                <div>
-                  <strong>{c.code}</strong>
-                  <span>{c.name}</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="orientation-badge">{c.category}</span>
+                <div className="college-unit-top">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <span className="college-unit-code">{c.code}</span>
+                    <span className="orientation-badge">{c.category}</span>
+                  </div>
                   {isCampusAdmin && (
                   <button
                     type="button"
@@ -922,10 +927,10 @@ export default function Users() {
                     onClick={() => setRemoveCollegeTarget(c)}
                   >
                     <Trash2 size={14} />
-                    <span className="btn-label">Remove</span>
                   </button>
                   )}
                 </div>
+                <div className="college-unit-name">{c.name}</div>
               </div>
             ))}
           </div>
@@ -1160,10 +1165,40 @@ export default function Users() {
                   </div>
 
                   <div className="market-card-title-row">
-                    <h4 className="market-card-title">{name}</h4>
-                    {isCampusAdminUser(u) && (
-                      <BadgeCheck size={15} style={{ color: 'var(--lime)', flexShrink: 0 }} />
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                      <h4 className="market-card-title">{name}</h4>
+                      {isCampusAdminUser(u) && (
+                        <BadgeCheck size={15} style={{ color: 'var(--lime)', flexShrink: 0 }} />
+                      )}
+                    </div>
+                    <CardActionMenu
+                      label={`Actions for ${name}`}
+                      actions={[
+                        ...(isCampusAdmin
+                          ? [{
+                              key: 'perms',
+                              label: 'Manage permissions',
+                              icon: <Key size={14} />,
+                              onClick: () => {
+                                setCapabilitiesTarget(u);
+                                setCapError('');
+                              },
+                            }]
+                          : []),
+                        ...(!isCampusAdminUser(u)
+                          ? [{
+                              key: 'unit',
+                              label: 'Change unit',
+                              icon: <PenLine size={14} />,
+                              onClick: () => {
+                                setScopeError('');
+                                setEditScopeCollege(getSingleAdminCollege(u));
+                                setEditScopeTarget(u);
+                              },
+                            }]
+                          : []),
+                      ]}
+                    />
                   </div>
 
                   <div className="market-card-stats">
@@ -1175,25 +1210,6 @@ export default function Users() {
                       <span>Status</span>
                       <strong>{statusLabel}</strong>
                     </div>
-                  </div>
-
-                  <div className="market-card-actions">
-                    <button
-                      type="button"
-                      className="icon-action-btn"
-                      title="Manage permissions"
-                      onClick={() => openCapabilitiesModal(u)}
-                    >
-                      <Key size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-action-btn"
-                      title="Change unit"
-                      onClick={() => openEditScope(u)}
-                    >
-                      <PenLine size={14} />
-                    </button>
                   </div>
                 </article>
               );

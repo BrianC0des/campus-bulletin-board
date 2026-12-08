@@ -22,6 +22,7 @@ import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
+import CardActionMenu from '../components/common/CardActionMenu.jsx';
 import { MOCK_DISPLAYS } from '../mocks/mockData.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useColleges } from '../utils/colleges.js';
@@ -408,7 +409,7 @@ export default function Displays() {
                             <span className="filter-row-avatar">{u.code.slice(0, 3)}</span>
                             <span className="filter-row-text">
                               <span className="filter-row-name">
-                                {formatLabel(u.code)}
+                                {['ALL', 'CAMPUS-WIDE'].includes(u.code.toUpperCase()) ? 'Campus-Wide Only' : formatLabel(u.code)}
                                 <BadgeCheck size={12} style={{ color: 'var(--lime)', flexShrink: 0 }} />
                               </span>
                               <span className="filter-row-sub">{u.online} online</span>
@@ -484,6 +485,35 @@ export default function Displays() {
                   ? new Date(display.last_seen_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                   : 'Standby';
 
+                const cardActions = [
+                  display.id != null && !isReadOnly && {
+                    key: 'announce',
+                    label: 'Create announcement',
+                    icon: <Megaphone size={14} />,
+                    onClick: () => navigate(`/announcements?newForDisplay=${encodeURIComponent(display.id)}`),
+                  },
+                  display.id != null && {
+                    key: 'preview',
+                    label: 'Open live preview',
+                    icon: <Tv size={14} />,
+                    onClick: () => window.open(`/live?display_id=${encodeURIComponent(display.id)}`, '_blank', 'noopener'),
+                  },
+                  !isReadOnly && canManageDisplays && display.is_paired && {
+                    key: 'remove',
+                    label: 'Remove display',
+                    icon: <Unplug size={14} />,
+                    tone: 'danger',
+                    onClick: () => setRemoveDisplayTarget(display),
+                  },
+                  !isReadOnly && canManageDisplays && !display.is_paired && {
+                    key: 'register',
+                    label: 'Register display',
+                    icon: <PlusCircle size={14} />,
+                    tone: 'lime',
+                    onClick: () => setShowPairingModal(true),
+                  },
+                ].filter(Boolean);
+
                 return (
                   <article className="market-card" key={display.id || display.pairing_code || display.name}>
                     <div className="market-card-thumb">
@@ -499,10 +529,13 @@ export default function Displays() {
                     </div>
 
                     <div className="market-card-title-row">
-                      <h4 className="market-card-title">{display.name}</h4>
-                      {display.is_paired && (
-                        <BadgeCheck size={15} style={{ color: isOnline ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                        <h4 className="market-card-title">{display.name}</h4>
+                        {display.is_paired && (
+                          <BadgeCheck size={15} style={{ color: isOnline ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
+                        )}
+                      </div>
+                      <CardActionMenu actions={cardActions} label={`Actions for ${display.name}`} />
                     </div>
 
                     <div className="market-card-stats">
@@ -514,52 +547,6 @@ export default function Displays() {
                         <span>Last seen</span>
                         <strong>{lastSeenText}</strong>
                       </div>
-                    </div>
-
-                    <div className="market-card-actions">
-                      {display.id != null && (
-                        <>
-                          {!isReadOnly && (
-                            <button
-                              type="button"
-                              className="icon-action-btn"
-                              title="Create announcement for this display"
-                              onClick={() => navigate(`/announcements?newForDisplay=${encodeURIComponent(display.id)}`)}
-                            >
-                              <Megaphone size={14} />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="icon-action-btn"
-                            title="Open live screen preview"
-                            onClick={() => window.open(`/live?display_id=${encodeURIComponent(display.id)}`, '_blank', 'noopener')}
-                          >
-                            <Tv size={14} />
-                          </button>
-                        </>
-                      )}
-                      {isReadOnly ? (
-                        <span className="fleet-badge standby">Read-only</span>
-                      ) : canManageDisplays && display.is_paired ? (
-                        <button
-                          type="button"
-                          className="icon-action-btn danger"
-                          title="Remove display"
-                          onClick={() => setRemoveDisplayTarget(display)}
-                        >
-                          <Unplug size={14} />
-                        </button>
-                      ) : canManageDisplays ? (
-                        <button
-                          type="button"
-                          className="icon-action-btn"
-                          title="Register display"
-                          onClick={() => setShowPairingModal(true)}
-                        >
-                          <PlusCircle size={14} />
-                        </button>
-                      ) : null}
                     </div>
                   </article>
                 );
