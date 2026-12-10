@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import Layout from './components/common/Layout.jsx';
 
 // Pages
+import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Announcements from './pages/Announcements.jsx';
@@ -57,6 +58,9 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
+        {/* Public landing page */}
+        <Route path="/" element={<Landing />} />
+
         {/* Physical display screen / live broadcast — no admin layout */}
         <Route path="/live" element={<LiveScreen />} />
         <Route path="/display" element={<Navigate to="/live" replace />} />
@@ -64,8 +68,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         {/* Admin dashboard routes */}
-        <Route path="/" element={<Layout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route element={<Layout />}>
           <Route path="dashboard" element={<Dashboard />} />
           <Route
             path="announcements"
