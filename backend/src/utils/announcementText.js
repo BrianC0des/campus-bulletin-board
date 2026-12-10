@@ -16,6 +16,12 @@ export function safeImageUrl(value) {
   return '';
 }
 
+// Normalize legacy single-image and current multi-image fields for review previews.
+export function safeImageUrls(values, fallback) {
+  const candidates = [...(Array.isArray(values) ? values : []), fallback];
+  return [...new Set(candidates.map(safeImageUrl).filter(Boolean))].slice(0, 10);
+}
+
 // Returns an ISO string, or null when the input is not a usable date.
 // A value without a timezone is read as campus time (Asia/Manila), not the server's or database's zone.
 export function normalizeDateTime(value) {

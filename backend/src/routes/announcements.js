@@ -19,7 +19,7 @@ import {
 } from '../services/facebookService.js';
 import { createActionToken, validateActionToken } from '../services/tokenService.js';
 import { applyAdviserDecision, applyPublishRequestDecision } from '../services/announcementReviewService.js';
-import { escapeHtml, safeImageUrl, normalizeDateTime } from '../utils/announcementText.js';
+import { escapeHtml, safeImageUrls, normalizeDateTime } from '../utils/announcementText.js';
 import { sendAdviserActionEmail, devMailbox, clearDevMailbox } from '../services/emailService.js';
 
 function renderActionStatusHtml({ success, title, message }) {
@@ -714,6 +714,9 @@ router.get('/action', async (req, res, next) => {
 
     const { record } = check;
     const isApprove = record.action === 'approve';
+    const previewImages = safeImageUrls(record.image_urls, record.image_url)
+      .map((url, index) => `<img src="${escapeHtml(url)}" alt="Announcement image ${index + 1}" style="max-width: 100%; height: auto; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />`)
+      .join('');
 
     if (req.headers.accept?.includes('application/json') || req.query.format === 'json') {
       return res.json({ valid: true, action: record.action, record });
@@ -751,7 +754,7 @@ router.get('/action', async (req, res, next) => {
       <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">${escapeHtml(record.announcement_title)}</div>
       <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Submitted by: ${escapeHtml(record.author_name)} • Scope: ${escapeHtml(record.target_scope || 'Campus-Wide')}</div>
       ${record.announcement_body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 8px; line-height: 1.4;">${escapeHtml(record.announcement_body)}</p>` : ''}
-      ${safeImageUrl(record.image_url) ? `<img src="${escapeHtml(safeImageUrl(record.image_url))}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+      ${previewImages}
     </div>
 
     <form method="POST" action="/api/announcements/action">

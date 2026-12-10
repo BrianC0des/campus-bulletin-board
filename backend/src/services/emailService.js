@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { escapeHtml, safeImageUrl } from '../utils/announcementText.js';
+import { escapeHtml, safeImageUrls } from '../utils/announcementText.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,8 +59,9 @@ export async function sendAdviserActionEmail({
   const safeAuthor = escapeHtml(author?.full_name || 'Student Representative');
   const safeScope = escapeHtml(announcement?.target_scope || 'Campus-Wide');
   const safeBody = escapeHtml(announcement?.body ?? '');
-  const imageUrl = safeImageUrl(announcement?.image_url);
-  const safeImage = imageUrl ? escapeHtml(imageUrl) : '';
+  const safeImages = safeImageUrls(announcement?.image_urls, announcement?.image_url)
+    .map((url, index) => `<img src="${escapeHtml(url)}" alt="Announcement image ${index + 1}" style="max-width: 100%; height: auto; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />`)
+    .join('');
 
   const html = `
 <!DOCTYPE html>
@@ -102,7 +103,7 @@ export async function sendAdviserActionEmail({
           <span class="meta-tag">Scope: ${safeScope}</span>
         </div>
         ${safeBody ? `<p style="font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.5;">${safeBody}</p>` : ''}
-        ${safeImage ? `<img src="${safeImage}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+        ${safeImages}
       </div>
 
       <p style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Choose an action:</p>

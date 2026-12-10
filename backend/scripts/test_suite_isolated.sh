@@ -51,7 +51,7 @@ for t in "${TESTS[@]}"; do
        node scripts/seed_clean_accounts.js >>"$log" 2>&1; then
     echo "FAIL  $t (seed; see $log)"; fail=$((fail + 1)); continue
   fi
-  if DATABASE_URL="$url" SEED_DEFAULT_PASSWORD="$SEED_PW" SMTP_USER= SMTP_PASS= DEMO_ADVISER_EMAIL= \
+  if DATABASE_URL="$url" SEED_DEFAULT_PASSWORD="$SEED_PW" SMTP_USER= SMTP_PASS= BREVO_API_KEY= FROM_EMAIL= FROM_NAME= DEMO_ADVISER_EMAIL= \
        timeout 180 node "test/${t}.test.js" >>"$log" 2>&1; then
     echo "PASS  $t"; pass=$((pass + 1))
   else

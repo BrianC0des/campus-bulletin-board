@@ -17,10 +17,10 @@ async function runPhase3bTests() {
 
   // Create ephemeral test announcement
   const annRes = await query(
-    `INSERT INTO announcements (title, body, author_id, organization_id, target_scope, target_college, display_status, publish_status, starts_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'pending', 'published', CURRENT_TIMESTAMP)
-     RETURNING id, title, display_status`,
-    ['Test Code Sprint 2026', 'Annual programming competition', studentUser.id, org.id, 'CCS', 'CCS']
+    `INSERT INTO announcements (title, body, author_id, organization_id, target_scope, target_college, image_url, image_urls, display_status, publish_status, starts_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'published', CURRENT_TIMESTAMP)
+     RETURNING id, title, display_status, image_url, image_urls`,
+    ['Test Code Sprint 2026', 'Annual programming competition', studentUser.id, org.id, 'CCS', 'CCS', 'https://cdn.example.test/flyer-1.png', ['https://cdn.example.test/flyer-1.png', 'https://cdn.example.test/flyer-2.png']]
   );
   const announcement = annRes.rows[0];
   console.log(`[Setup] Created test announcement: ${announcement.id} (status: ${announcement.display_status})`);
@@ -44,6 +44,7 @@ async function runPhase3bTests() {
     assert.strictEqual(preflight.valid, true, 'Token must be valid on preflight');
     assert.strictEqual(preflight.record.action, 'approve', 'Action must match');
     assert.strictEqual(preflight.record.announcement_title, 'Test Code Sprint 2026', 'Title must match');
+    assert.deepStrictEqual(preflight.record.image_urls, ['https://cdn.example.test/flyer-1.png', 'https://cdn.example.test/flyer-2.png'], 'Pre-flight record must include every announcement image');
     assert.strictEqual(preflight.record.used_at, null, 'Pre-flight must NOT mark token as used');
     console.log('✓ Test 2 Passed: Pre-flight validation confirms validity without consuming token.');
 
@@ -127,7 +128,10 @@ async function runPhase3bTests() {
     assert.strictEqual(devMailbox[0].to, org.adviser_email);
     assert.ok(devMailbox[0].approveUrl.includes('fake_approve_token_123'));
     assert.ok(devMailbox[0].rejectUrl.includes('fake_reject_token_123'));
-    console.log('✓ Test 6 Passed: Dev mailbox queue received and structured the email correctly.');
+    assert.ok(emailRecord.html.includes('https://cdn.example.test/flyer-1.png'));
+    assert.ok(emailRecord.html.includes('https://cdn.example.test/flyer-2.png'));
+    assert.strictEqual((emailRecord.html.match(/<img /g) || []).length, 2, 'Adviser email must render both images');
+    console.log('✓ Test 6 Passed: Dev mailbox queue received the email with all announcement images.');
 
     // Cleanup
     await query('DELETE FROM announcements WHERE id IN ($1, $2)', [announcement.id, ann2.id]);
