@@ -60,7 +60,7 @@
 
 .admin-shell:has(:is(.dashboard-dark, .page-dark)) .duration-chips button.active {
   background: var(--violet, #8B7FE8) !important;
-  color: #ffffff !important;
+  color: #121416 !important; /* dark text on violet: 5.6:1 (white was 3.3:1) */
 }
 
 .admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-setup-guide {
@@ -152,4 +152,61 @@
   .admin-workspace:has(.settings-page-dark) .app-shell-header-actions {
     gap: 8px;
   }
+}
+
+/* Logo upload lives on the account avatar: hover shows a camera, small × removes */
+.settings-avatar-edit {
+  position: relative;
+  flex: none;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-avatar-btn {
+  position: relative;
+  overflow: hidden;
+  padding: 0 !important;
+  cursor: pointer;
+  font: inherit;
+}
+
+.settings-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-avatar-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.settings-avatar-btn:hover .settings-avatar-overlay,
+.settings-avatar-btn:focus-visible .settings-avatar-overlay,
+.settings-avatar-btn:disabled .settings-avatar-overlay {
+  opacity: 1;
+}
+
+.settings-avatar-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid #1f2123;
+  border-radius: 999px;
+  background: #3a3d42;
+  color: #eef0f4;
+  cursor: pointer;
+}
+
+.settings-avatar-remove:hover {
+  background: #ff6b57;
 }

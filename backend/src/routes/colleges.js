@@ -126,6 +126,39 @@ router.delete('/:code/logo', requireAdmin, async (req, res, next) => {
   }
 });
 
+// PUT /api/colleges/:code - Edit a unit's name and group (Campus Admin).
+// The code itself is the key users, displays and announcements reference, so it is not editable.
+router.put('/:code', requireLeadAdmin, async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const name = String(req.body?.name || '').trim();
+    const category = String(req.body?.category || '').trim();
+
+    if (RESERVED_COLLEGE_CODES.includes(code)) {
+      return res.status(400).json({ error: 'The campus-wide scope cannot be edited' });
+    }
+    if (name.length < 2 || name.length > 150) {
+      return res.status(400).json({ error: 'Unit name must be 2–150 characters' });
+    }
+    if (!Object.hasOwn(CATEGORY_TO_TYPE, category)) {
+      return res.status(400).json({ error: `Group must be one of: ${Object.keys(CATEGORY_TO_TYPE).join(', ')}` });
+    }
+
+    const result = await query(
+      `UPDATE org_units SET name = $2, unit_type = $3
+       WHERE code = $1 AND unit_type <> 'campus_wide'
+       RETURNING ${UNIT_COLUMNS}`,
+      [code, name, CATEGORY_TO_TYPE[category]]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Unit not found' });
+    }
+    res.json({ success: true, college: result.rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // DELETE /api/colleges/:code - Remove an unused unit (Campus Admin)
 router.delete('/:code', requireLeadAdmin, async (req, res, next) => {
   try {

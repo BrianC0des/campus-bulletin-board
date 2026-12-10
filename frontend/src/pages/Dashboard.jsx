@@ -10,8 +10,6 @@ import {
   Radio,
   ArrowUpRight,
   ListChecks,
-  Bell,
-  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
@@ -71,13 +69,21 @@ export default function Dashboard() {
   const scheduledCount = announcements.filter((a) => a.status === 'scheduled').length;
   const pendingApprovalCount = announcements.filter((a) => getStatusKey(a) === 'pending').length;
   const draftCount = announcements.filter((a) => getStatusKey(a) === 'draft').length;
-  const unassignedCount = announcements.filter(
-    (a) => !['pending', 'draft', 'expired'].includes(getStatusKey(a)) && !(a.assigned_displays?.length > 0)
-  ).length;
+  // Why a notice needs attention, or null. Taken-down notices were removed on purpose, so
+  // they are not "unassigned"; only live (active/scheduled) notices with no screen are.
+  const getAttentionReason = (a) => {
+    const key = getStatusKey(a);
+    if (['pending', 'rejected', 'draft', 'expired'].includes(key)) return key;
+    if (['active', 'scheduled'].includes(key) && !(a.assigned_displays?.length > 0)) return 'unassigned';
+    return null;
+  };
+  const unassignedCount = announcements.filter((a) => getAttentionReason(a) === 'unassigned').length;
 
-  const reviewItems = announcements.filter(
-    (a) => ['pending', 'draft', 'expired'].includes(getStatusKey(a)) || !(a.assigned_displays?.length > 0)
-  );
+  const ATTENTION_ORDER = ['pending', 'rejected', 'unassigned', 'expired', 'draft'];
+  const reviewItems = announcements
+    .map((a) => ({ item: a, reason: getAttentionReason(a) }))
+    .filter((entry) => entry.reason)
+    .sort((x, y) => ATTENTION_ORDER.indexOf(x.reason) - ATTENTION_ORDER.indexOf(y.reason));
   const pairedDisplays = displays.filter((d) => d.is_paired);
   const onlineCount = pairedDisplays.filter((d) => d.is_online).length;
   const offlineCount = Math.max(0, pairedDisplays.length - onlineCount);
@@ -87,45 +93,9 @@ export default function Dashboard() {
 
   const pad = (n) => (loading ? '--' : String(n).padStart(2, '0'));
   const recent = announcements.slice(0, 5);
-  const displayName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'Admin';
-  const userInitials = displayName
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase();
 
   return (
     <div className="dashboard-dark">
-      {/* In-panel top header (right-aligned: notifications + profile) */}
-      <div className="dash-panel-header">
-        <div className="dash-panel-tools">
-          <button
-            type="button"
-            className="dash-bell-btn"
-            onClick={() => navigate(canSeeContent ? '/announcements' : canSeeUsers ? '/users' : '/settings')}
-            aria-label={`Notifications (${reviewItems.length} needing attention)`}
-            title="View items needing attention"
-          >
-            <Bell size={16} />
-            {reviewItems.length > 0 && <span className="dash-bell-dot" />}
-          </button>
-
-          <button
-            type="button"
-            className="dash-profile-trigger"
-            onClick={() => navigate('/settings')}
-            title="Account & Settings"
-          >
-            <span className="dash-profile-avatar">{userInitials}</span>
-            <span className="dash-profile-meta">
-              <strong>{displayName}</strong>
-              <small>{user?.email || 'admin@wmsu.edu.ph'}</small>
-            </span>
-            <ChevronDown size={15} className="dash-profile-chevron" />
-          </button>
-        </div>
-      </div>
 
       {apiOffline && (
         <div className="offline-banner" role="status">
@@ -173,7 +143,7 @@ export default function Dashboard() {
       {(canSeeContent || canSeeDisplays) && (
         <div className="dash-stat-grid">
           {canSeeContent && (
-            <div className="dash-card dash-card-cream">
+            <div className="dash-card">
               <div className="dash-card-header">
                 <span className="dash-card-title">
                   <Radio size={15} />
@@ -191,12 +161,12 @@ export default function Dashboard() {
 
               <div className="dash-metric-row">
                 <strong className="dash-metric-value">{pad(activeCount)}</strong>
-                <span className="dash-delta-pill dark">
+                <span className="dash-delta-pill violet">
                   {loading ? '--' : `${scheduledCount} queued`}
                 </span>
               </div>
 
-              <div className="breakdown-list cream-list">
+              <div className="breakdown-list">
                 <div className="breakdown-row">
                   <span className="breakdown-label">Active on screens</span>
                   <strong className="breakdown-pct">{pad(activeCount)}</strong>
@@ -232,8 +202,8 @@ export default function Dashboard() {
 
               <div className="dash-metric-row">
                 <strong className="dash-metric-value">{pad(reviewItems.length)}</strong>
-                <span className={`dash-delta-pill ${reviewItems.length > 0 ? 'coral' : 'lime'}`}>
-                  {reviewItems.length > 0 ? `${pendingApprovalCount} pending` : 'All clear'}
+                <span className={`dash-delta-pill ${pendingApprovalCount > 0 ? 'coral' : reviewItems.length > 0 ? 'neutral' : 'lime'}`}>
+                  {pendingApprovalCount > 0 ? `${pendingApprovalCount} pending` : reviewItems.length > 0 ? `${reviewItems.length} to review` : 'All clear'}
                 </span>
               </div>
 
@@ -400,23 +370,28 @@ export default function Dashboard() {
                   description="All announcements are assigned and actively broadcasting."
                 />
               ) : (
-                reviewItems.slice(0, 5).map((item) => {
-                  const statusKey = getStatusKey(item);
-                  const reason = ['pending', 'draft', 'expired'].includes(statusKey)
-                    ? STATUS_LABELS[statusKey]
-                    : 'Unassigned';
+                reviewItems.slice(0, 5).map(({ item, reason }) => {
+                  const label = reason === 'unassigned' ? 'No screen' : STATUS_LABELS[reason];
+                  const hint = {
+                    pending: 'Waiting for approval',
+                    rejected: 'Needs changes before it can run',
+                    unassigned: 'Approved but not on any display',
+                    expired: 'Finished, renew or archive it',
+                    draft: 'Not submitted yet',
+                  }[reason];
+                  const unit = !item.target_college || item.target_college === 'ALL' ? 'Campus-Wide' : item.target_college;
                   return (
                     <button
                       type="button"
                       className="attention-row"
                       key={item.id || item.title}
-                      onClick={() => navigate('/announcements')}
+                      onClick={() => navigate(reason === 'pending' ? '/announcements?status=pending' : (item.id ? `/announcements?edit=${item.id}` : '/announcements'))}
                     >
                       <div>
                         <strong>{item.title}</strong>
-                        <small>{item.target_college || 'Campus-Wide'}</small>
+                        <small>{hint} · {unit}</small>
                       </div>
-                      <span className={`attention-tag ${reason.toLowerCase()}`}>{reason}</span>
+                      <span className={`attention-tag ${reason}`}>{label}</span>
                     </button>
                   );
                 })

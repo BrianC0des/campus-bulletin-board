@@ -680,16 +680,16 @@ export default function Displays() {
                           <td className="col-lg">
                             {display.is_paired ? (
                               <>
-                                <span className="fleet-badge online">Registered</span>
+                                <span className="fleet-badge neutral">Registered</span>
                                 {pairedAt && <small>{formatAbsolute(pairedAt)}</small>}
                               </>
                             ) : (
-                              <span className="fleet-badge offline">Pending pairing</span>
+                              <span className="fleet-badge pending">Pending pairing</span>
                             )}
                           </td>
                           <td>
-                            <span className={`fleet-badge ${connection.badge}`}>
-                              {connection.glyph} {connection.label}
+                            <span className={`fleet-badge has-dot ${connection.badge}`}>
+                              {connection.label}
                             </span>
                           </td>
                           <td className="col-md">

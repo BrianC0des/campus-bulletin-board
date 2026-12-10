@@ -238,11 +238,12 @@ export default function Announcements() {
         ...displays.map((d) => d.department || d.college),
         ...announcements.map((a) => a.target_college),
       ],
-    }).map((opt) =>
-      opt.value === 'All'
-        ? { ...opt, label: 'All Units', shortLabel: 'All Units' }
-        : opt
-    );
+    }).map((opt) => {
+      if (opt.value === 'All') return { ...opt, label: 'All Units', shortLabel: 'All Units' };
+      // As a filter this shows only campus-wide notices, not every unit, so don't label it "(All Units)".
+      if (opt.value === 'Campus-Wide') return { ...opt, label: 'Campus-Wide only' };
+      return opt;
+    });
   }, [isLeadAdmin, currentUser, displays, announcements, getCollegeOptions, formatLabel]);
 
   const selectedDisplay =
@@ -680,7 +681,7 @@ export default function Announcements() {
                     <span className="filter-sidebar-row-left"><span className="filter-row-avatar">ALL</span><span className="filter-row-text"><span className="filter-row-name">All Units</span><span className="filter-row-sub">Visible notices</span></span></span><span className="filter-row-stat">{announcements.length}</span>
                   </button>
                   {unitCounts.map((unit) => <button key={unit.value} type="button" className={`filter-sidebar-row ${collegeFilter === unit.value ? 'active' : ''}`} onClick={() => { setCollegeFilter(unit.value); setContentPage(1); }}>
-                    <span className="filter-sidebar-row-left"><span className="filter-row-avatar">{String(unit.shortLabel || unit.value).slice(0, 3)}</span><span className="filter-row-text"><span className="filter-row-name">{unit.label}</span><span className="filter-row-sub">{unit.count} notice{unit.count === 1 ? '' : 's'}</span></span></span><span className="filter-row-stat">{unit.count}</span>
+                    <span className="filter-sidebar-row-left"><span className="filter-row-avatar">{String(unit.shortLabel || unit.value).slice(0, 3)}</span><span className="filter-row-text"><span className="filter-row-name" title={unit.label}>{unit.label}</span></span></span><span className="filter-row-stat" title={`${unit.count} notice${unit.count === 1 ? '' : 's'}`}>{unit.count}</span>
                   </button>)}
                 </div>
               </>}
@@ -733,13 +734,18 @@ export default function Announcements() {
             const isCards = contentLayout === 'cards';
             const readOnly = !isLeadAdmin && isCampusWide(item);
             const ownsFbScope = isLeadAdmin ? isCampusWide(item) : !isCampusWide(item);
-            const canShareFb = !readOnly && ownsFbScope && displayStatus === 'approved'
+            // Mirror the backend rules so nobody is shown a button the server will refuse (403):
+            //   Facebook share needs can_manage_facebook; priority needs publish rights in the notice's unit;
+            //   edit / assign / delete need to be the author or a publisher in the notice's unit.
+            const canShareFb = Boolean(currentUser?.can_manage_facebook) && !readOnly && ownsFbScope && displayStatus === 'approved'
               && rawStatus !== 'draft' && rawStatus !== 'expired';
 
             const canModerate = canModerateAnnouncement(currentUser, item);
             const isOwner = Boolean(currentUser?.id && item.author_id === currentUser.id);
-            const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
-            const canDelete = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner);
+            const canEdit = !readOnly && (isLeadAdmin || canModerate || isOwner) && !(isTakenDown && !currentUser?.can_publish);
+            const canDelete = !readOnly && (isLeadAdmin || canModerate || isOwner);
+            const canSetPriority = !readOnly && canModerate;
+            const canAssign = canEdit;
             // Authors and unit moderators stay inside their own unit; an approved, live notice can be sent to another unit for review.
             // Student org notices must be approved by their adviser (displayStatus === 'approved') before sharing.
             const isOrgMember = Boolean(item.organization_id && item.organization_id === currentUser?.organization_id);
@@ -793,8 +799,7 @@ export default function Announcements() {
                     <span className="btn-label">Take down</span>
                   </button>
                 )}
-                {!readOnly && (
-                  <>
+                {canSetPriority && (
                     <button
                       type="button"
                       className={`icon-action-btn priority-star-btn ${isStarred ? 'is-starred' : ''}`}
@@ -807,6 +812,8 @@ export default function Announcements() {
                       <Star size={15} fill={isStarred ? 'currentColor' : 'none'} />
                       <span className="btn-label">{isStarred ? 'Priority' : 'Star'}</span>
                     </button>
+                )}
+                {canAssign && (
                     <button
                       type="button"
                       className="icon-action-btn"
@@ -817,7 +824,6 @@ export default function Announcements() {
                       <Monitor size={15} />
                       <span className="btn-label">Assign</span>
                     </button>
-                  </>
                 )}
                 {canRequestCrossUnit && (
                   <button
@@ -915,13 +921,13 @@ export default function Announcements() {
                   icon: <Eye size={14} />,
                   onClick: () => setPreviewData(item),
                 },
-                !readOnly && {
+                canAssign && {
                   key: 'assign',
                   label: 'Assign displays',
                   icon: <Monitor size={14} />,
                   onClick: () => handleOpenAssign(item),
                 },
-                !readOnly && {
+                canSetPriority && {
                   key: 'star',
                   label: isStarred ? 'Remove priority' : 'Mark as priority',
                   icon: <Star size={14} />,
@@ -1004,6 +1010,20 @@ export default function Announcements() {
                   <div className="market-card-title-row">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
                       <h4 className="market-card-title">{item.title}</h4>
+                      {isStarred && (
+                        <span
+                          role="img"
+                          title={PRIORITY_LABELS[item.priority]}
+                          aria-label={PRIORITY_LABELS[item.priority]}
+                          style={{ display: 'inline-flex', flexShrink: 0 }}
+                        >
+                          <Star
+                            size={15}
+                            fill="currentColor"
+                            style={{ color: item.priority === 'emergency' ? 'var(--coral, #ff6b57)' : 'var(--lime)' }}
+                          />
+                        </span>
+                      )}
                       {displayStatus === 'approved' && (
                         <BadgeCheck size={15} style={{ color: rawStatus === 'active' ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
                       )}

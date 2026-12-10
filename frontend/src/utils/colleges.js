@@ -153,6 +153,20 @@ export function useColleges() {
     return created;
   };
 
+  // Name and group are editable; the code is the permanent key.
+  const updateCollege = async (code, { name, category }) => {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const res = await api.put(`/colleges/${encodeURIComponent(cleanCode)}`, {
+      name: String(name || '').trim(),
+      category,
+    });
+    const updated = res?.college || { id: cleanCode, code: cleanCode, name: String(name || '').trim(), category };
+    const next = colleges.map((c) => (c.code.toUpperCase() === cleanCode ? { ...c, ...updated } : c));
+    writeCachedColleges(next);
+    setColleges(next);
+    return updated;
+  };
+
   const removeCollege = async (idOrCode) => {
     const target = colleges.find((c) => c.id === idOrCode || c.code === idOrCode);
     if (target) {
@@ -170,6 +184,7 @@ export function useColleges() {
     colleges,
     refresh,
     addCollege,
+    updateCollege,
     removeCollege,
     formatLabel,
     getOptions,

@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Facebook, CheckCircle2, AlertCircle, User, Monitor, Unplug, RotateCcw, Pencil, Check, HelpCircle, Upload, Trash2 } from 'lucide-react';
+import { Facebook, CheckCircle2, AlertCircle, User, Monitor, Unplug, RotateCcw, Pencil, Check, HelpCircle, Camera, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useColleges } from '../utils/colleges.js';
 import { getImageUrl } from '../utils/imageUrl.js';
 import { useSignageSettings } from '../utils/signageSettings.js';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
+import NumberStepper from '../components/common/NumberStepper.jsx';
 import api from '../services/api.js';
 
 const SLIDE_PRESETS = [10, 15, 20, 30];
@@ -41,6 +42,8 @@ export default function Settings() {
     () => (primaryCollegeCode ? colleges.find((c) => String(c.code).toUpperCase() === primaryCollegeCode) : null),
     [colleges, primaryCollegeCode]
   );
+  const canEditLogo = Boolean(activeLogoUnitCode) && Boolean(user?.can_publish || user?.can_manage_users);
+  const logoLabel = activeLogoUnitCode === 'ALL' ? 'campus logo' : 'unit logo';
   const displayedLogoUrl = activeCollegeRecord?.logo_url || (activeLogoUnitCode === 'ALL' ? campusLogoUrl : null);
 
   const fbScopeChoices = useMemo(() => {
@@ -51,7 +54,11 @@ export default function Settings() {
   }, [isLeadAdmin, primaryCollegeCode, formatLabel]);
 
   // The Facebook scope is fully determined by the user's scope (one choice at most), so derive it.
-  const fbCollege = fbScopeChoices[0]?.value || '';
+  // Facebook settings only exist for accounts with the Facebook permission (the API returns 403 otherwise)
+  const canManageFacebook = Boolean(user?.can_manage_facebook);
+  // Slide/expiry defaults only matter to people who create announcements
+  const canAuthor = Boolean(user?.can_submit || user?.can_publish);
+  const fbCollege = canManageFacebook ? (fbScopeChoices[0]?.value || '') : '';
 
   // Profile display name editor
   const [editingName, setEditingName] = useState(false);
@@ -262,17 +269,59 @@ export default function Settings() {
         {/* 1. Account Profile & Unit Card */}
         <div className="sketch-box form-section settings-card">
           <div className="settings-card-head">
-            <div className="settings-icon-badge" aria-hidden="true" style={{ overflow: 'hidden', padding: displayedLogoUrl ? 0 : undefined }}>
-              {displayedLogoUrl ? (
-                <img
-                  src={getImageUrl(displayedLogoUrl)}
-                  alt={`${activeLogoUnitCode || 'Unit'} logo`}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            {canEditLogo ? (
+              // Click the avatar to change the logo (GitHub / Slack style), no separate row
+              <div className="settings-avatar-edit">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={handleUploadCollegeLogo}
                 />
-              ) : (
-                <User size={18} />
-              )}
-            </div>
+                <button
+                  type="button"
+                  className="settings-icon-badge settings-avatar-btn"
+                  disabled={savingLogo}
+                  onClick={() => logoInputRef.current?.click()}
+                  aria-label={`${displayedLogoUrl ? 'Change' : 'Upload'} ${logoLabel}`}
+                  title={`${displayedLogoUrl ? 'Change' : 'Upload'} ${logoLabel}`}
+                >
+                  {displayedLogoUrl ? (
+                    <img src={getImageUrl(displayedLogoUrl)} alt="" />
+                  ) : (
+                    <User size={18} />
+                  )}
+                  <span className="settings-avatar-overlay" aria-hidden="true">
+                    {savingLogo ? '…' : <Camera size={15} />}
+                  </span>
+                </button>
+                {displayedLogoUrl && (
+                  <button
+                    type="button"
+                    className="settings-avatar-remove"
+                    disabled={savingLogo}
+                    onClick={handleRemoveCollegeLogo}
+                    aria-label={`Remove ${logoLabel}`}
+                    title={`Remove ${logoLabel}`}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="settings-icon-badge" aria-hidden="true" style={{ overflow: 'hidden', padding: displayedLogoUrl ? 0 : undefined }}>
+                {displayedLogoUrl ? (
+                  <img
+                    src={getImageUrl(displayedLogoUrl)}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <User size={18} />
+                )}
+              </div>
+            )}
             <div style={{ flex: 1 }}>
               <span className="eyebrow">YOUR ACCOUNT</span>
               <h3>Account Profile &amp; Unit</h3>
@@ -339,38 +388,6 @@ export default function Settings() {
               <span>Assigned Unit</span>
               <strong>{isLeadAdmin ? 'Campus-Wide & All Units' : assignedScopes}</strong>
             </div>
-            {activeLogoUnitCode && (user?.can_publish || user?.can_manage_users) && (
-              <div className="settings-kv-row">
-                <span>{activeLogoUnitCode === 'ALL' ? 'Campus Logo' : 'Unit Logo'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <input
-                    ref={logoInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    style={{ display: 'none' }}
-                    onChange={handleUploadCollegeLogo}
-                  />
-                  <button
-                    type="button"
-                    className="wire-button"
-                    disabled={savingLogo}
-                    onClick={() => logoInputRef.current?.click()}
-                  >
-                    <Upload size={13} /> {savingLogo ? 'Uploading...' : (displayedLogoUrl ? 'Change Logo' : 'Upload Logo')}
-                  </button>
-                  {displayedLogoUrl && (
-                    <button
-                      type="button"
-                      className="wire-button danger-outline"
-                      disabled={savingLogo}
-                      onClick={handleRemoveCollegeLogo}
-                    >
-                      <Trash2 size={13} /> Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
 
           {profileError && (
@@ -388,6 +405,7 @@ export default function Settings() {
         </div>
 
         {/* 2. Broadcast Network / Signage Defaults Card */}
+        {canAuthor && (
         <form onSubmit={handleSaveNetworkDefaults} className="sketch-box form-section settings-card">
           <div className="settings-card-head">
             <div className="settings-icon-badge" aria-hidden="true">
@@ -409,14 +427,12 @@ export default function Settings() {
               <label className="field-caption" htmlFor="set-slide-dur">
                 DEFAULT SLIDE DURATION (3–300 SECONDS)
               </label>
-              <input
+              <NumberStepper
                 id="set-slide-dur"
-                className="field"
-                type="number"
                 min={3}
                 max={300}
                 value={draftSettings.defaultSlideDuration}
-                onChange={(e) => setDraftSettings((s) => ({ ...s, defaultSlideDuration: e.target.value }))}
+                onChange={(v) => setDraftSettings((s) => ({ ...s, defaultSlideDuration: v }))}
               />
               <div className="duration-chips" style={{ marginTop: 6 }}>
                 {SLIDE_PRESETS.map((sec) => (
@@ -436,14 +452,12 @@ export default function Settings() {
               <label className="field-caption" htmlFor="set-expiry-days">
                 DEFAULT BROADCAST EXPIRATION (DAYS • 0 = INDEFINITE)
               </label>
-              <input
+              <NumberStepper
                 id="set-expiry-days"
-                className="field"
-                type="number"
                 min={0}
                 max={365}
                 value={draftSettings.defaultExpiryDays}
-                onChange={(e) => setDraftSettings((s) => ({ ...s, defaultExpiryDays: e.target.value }))}
+                onChange={(v) => setDraftSettings((s) => ({ ...s, defaultExpiryDays: v }))}
               />
               <div className="duration-chips" style={{ marginTop: 6 }}>
                 {EXPIRY_PRESETS.map((p) => (
@@ -476,8 +490,10 @@ export default function Settings() {
             </button>
           </div>
         </form>
+        )}
 
         {/* 3. Facebook Integration Card (Button-triggered Developer Form + Disconnect/Remove) */}
+        {canManageFacebook && (
         <div className="sketch-box form-section settings-card">
           <div className="settings-card-head">
             <div className="fb-page-avatar" aria-hidden="true">
@@ -639,6 +655,7 @@ export default function Settings() {
             </form>
           )}
         </div>
+        )}
       </div>
 
       <ConfirmModal

@@ -10,6 +10,8 @@ import './styles/pages/displays.css';
 import './styles/pages/announcements.css';
 import './styles/pages/users.css';
 import './styles/pages/settings.css';
+// Shared dark-admin design standard (badges, buttons, dividers, focus); must load last.
+import './styles/components/standard.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

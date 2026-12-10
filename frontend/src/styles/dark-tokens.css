@@ -163,10 +163,17 @@
 }
 
 /* Prevent legacy `background: var(--ink)` selectors from turning #eef0f4 in dark mode */
-.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.item-thumb.has-image, .row-actions button, .row-actions button:hover) {
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .item-thumb.has-image {
   background: #25272a !important;
   color: #eef0f4 !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Row action buttons follow the standard icon-button look: borderless, transparent until hover */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .row-actions button {
+  background: transparent !important;
+  color: #b0b7c3 !important;
+  border: 0 !important;
 }
 
 .admin-shell:has(:is(.dashboard-dark, .page-dark)) .row-actions button:hover {

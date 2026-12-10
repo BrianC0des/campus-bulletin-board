@@ -1,19 +1,11 @@
 import React from 'react';
+import wordmark from '../../assets/paskil-logo.png';
 
+// Official PASKIL pixel wordmark (white + lime on transparent; every placement has a dark background).
 export default function PaskilLogo({ tagline = true, className = '' }) {
   return (
-    <div className={`paskil-logo ${className}`} aria-label="PASKIL">
-      <span className="paskil-tv-frame">
-        <span className="paskil-name">PASKIL</span>
-        <svg
-          className="paskil-corner-accent"
-          viewBox="0 0 18 22"
-          aria-hidden="true"
-        >
-          <path d="M16 2v18H2" />
-        </svg>
-        <span className="paskil-tv-base" aria-hidden="true" />
-      </span>
+    <div className={`paskil-logo ${className}`}>
+      <img className="paskil-wordmark" src={wordmark} alt="PASKIL" draggable="false" />
       {tagline && <small>Campus bulletin network</small>}
     </div>
   );

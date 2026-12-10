@@ -269,9 +269,9 @@
 }
 
 .admin-shell:has(.page-dark) .content-table .row-actions button {
-  background: #25272a !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
-  color: #c4cad3 !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: #b0b7c3 !important;
 }
 
 .admin-shell:has(.page-dark) .content-table .row-actions button:hover {

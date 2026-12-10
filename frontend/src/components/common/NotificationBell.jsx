@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Megaphone, Users, ArrowRightLeft } from 'lucide-react';
+import { Bell, Megaphone, Users, ArrowRightLeft, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import api from '../../services/api.js';
 
@@ -20,8 +20,15 @@ export default function NotificationBell() {
     const closeOnOutside = (e) => {
       if (!rootRef.current?.contains(e.target)) setOpen(false);
     };
+    const closeOnEscape = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', closeOnOutside);
-    return () => document.removeEventListener('mousedown', closeOnOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, []);
 
   useEffect(() => {
@@ -79,108 +86,52 @@ export default function NotificationBell() {
     },
   ].filter(Boolean);
 
+  const waiting = items.filter((item) => item.count > 0);
+
   return (
-    <div ref={rootRef} style={{ position: 'relative' }}>
+    <div ref={rootRef} className="topbar-menu-root">
       <button
         type="button"
-        className="wire-button"
+        className={`topbar-icon-btn${open ? ' open' : ''}`}
         onClick={() => setOpen((o) => !o)}
         aria-label={`Notifications (${total} pending)`}
+        aria-haspopup="menu"
         aria-expanded={open}
-        style={{
-          position: 'relative',
-          padding: '6px 10px',
-          minHeight: 34,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-        }}
       >
-        <Bell size={15} />
-        {total > 0 && (
-          <span
-            style={{
-              background: '#dc2626',
-              color: '#ffffff',
-              fontSize: 11,
-              fontWeight: 700,
-              lineHeight: 1,
-              padding: '3px 6px',
-              borderRadius: 6,
-            }}
-          >
-            {total}
-          </span>
-        )}
+        <Bell size={17} />
+        {total > 0 && <span className="topbar-badge">{total > 99 ? '99+' : total}</span>}
       </button>
 
       {open && (
-        <div
-          role="menu"
-          className="sketch-box"
-          style={{
-            position: 'absolute',
-            right: 0,
-            top: 'calc(100% + 8px)',
-            width: 310,
-            padding: 12,
-            zIndex: 60,
-            background: '#fffdf8',
-            boxShadow: '0 16px 40px rgba(16, 24, 39, 0.18)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span className="eyebrow">PENDING APPROVALS</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-              {total === 0 ? 'All clear' : `${total} waiting`}
-            </span>
+        <div role="menu" aria-label="Notifications" className="topbar-dropdown notif-dropdown">
+          <div className="notif-head">
+            <strong>Notifications</strong>
+            {total > 0 && <span>{total} waiting</span>}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {items.map((item) => (
+          {waiting.length === 0 ? (
+            <div className="notif-empty">
+              <CheckCircle2 size={22} />
+              <strong>You're all caught up</strong>
+              <small>New approvals and sign-up requests will show up here.</small>
+            </div>
+          ) : (
+            waiting.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 role="menuitem"
+                className="topbar-dropdown-item notif-item"
                 onClick={() => {
                   setOpen(false);
                   navigate(item.to);
                 }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  border: '1px solid #e2dfd5',
-                  background: item.count > 0 ? '#fefce8' : '#faf8f2',
-                  color: '#101827',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  {item.icon}
-                  {item.label}
-                </span>
-                <span
-                  style={{
-                    fontWeight: 700,
-                    fontSize: 11,
-                    padding: '2px 7px',
-                    borderRadius: 6,
-                    background: item.count > 0 ? '#dc2626' : '#e2e8f0',
-                    color: item.count > 0 ? '#ffffff' : '#475569',
-                  }}
-                >
-                  {item.count}
-                </span>
+                <span className="notif-icon">{item.icon}</span>
+                <span className="notif-label">{item.label}</span>
+                <span className="notif-count">{item.count}</span>
               </button>
-            ))}
-          </div>
+            ))
+          )}
         </div>
       )}
     </div>

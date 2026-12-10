@@ -14,6 +14,7 @@ import ConfirmModal from './ConfirmModal.jsx';
 import DevMailboxDrawer from './DevMailboxDrawer.jsx';
 import ForcePasswordChangeModal from './ForcePasswordChangeModal.jsx';
 import NotificationBell from './NotificationBell.jsx';
+import ProfileMenu from './ProfileMenu.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -27,13 +28,9 @@ export default function Layout() {
   const canSeeContent = Boolean(user?.can_submit || user?.can_publish || isLeadAdmin);
   const canSeeDisplays = Boolean(user?.can_manage_displays || isLeadAdmin);
   const canSeeUsers = Boolean(user?.can_manage_users);
-  const userName = user?.full_name || user?.name || user?.email?.split('@')[0] || 'User';
-  const userInitials = userName
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase();
+  // While a forced password change is pending the backend rejects every data endpoint
+  // with 403, so pages must not mount (they would misreport it as "backend unreachable").
+  const mustChangePassword = Boolean(user?.must_change_password);
 
   return (
     <div className="admin-shell">
@@ -102,19 +99,16 @@ export default function Layout() {
       </aside>
 
       <div className="admin-workspace">
-        <header className="admin-header app-shell-header">
-          <span>PASKIL Admin Portal</span>
-          <div className="header-actions app-shell-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <NotificationBell />
-            <div className="admin-profile">
-              <span>{userInitials}</span>
-              <strong>{userName}</strong>
-            </div>
-          </div>
+        {/* One top bar on every page: notifications + account menu */}
+        <header className="app-topbar">
+          {!mustChangePassword && <NotificationBell />}
+          <ProfileMenu user={user} onLogout={() => setConfirmLogout(true)} />
         </header>
 
         <main id="main-content" className="admin-main" tabIndex={-1}>
-          <Outlet />
+          {/* Empty page-dark placeholder keeps the dark theme active behind the modal;
+              the real page mounts (and fetches fresh data) once the password is changed. */}
+          {mustChangePassword ? <div className="page-dark" aria-hidden="true" /> : <Outlet />}
         </main>
       </div>
 
