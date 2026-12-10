@@ -77,6 +77,8 @@ createdb campus_bulletin
 psql -d campus_bulletin -f database/schema.sql
 ```
 
+`database/schema.sql` is the clean-install path. `cd backend && npm run migrate` is only for upgrading an existing database from the legacy pre-3NF schema; do not run the legacy upgrade chain on a database initialized from the current schema snapshot.
+
 ### 2. Backend Setup
 ```bash
 cd backend

@@ -1,13 +1,22 @@
 :root {
-  --ink: #101827;
+  --ink: #121416;
   --ink-soft: #1c2738;
   --paper: #f4f1e8;
   --white: #fffdf8;
   --line: #858b85;
   --muted: #4b524c;
   --lime: #c9f23a;
+  --violet: #8B7FE8;
   --coral: #ff6b57;
   --blue: #3158de;
+  --dark-bg-shell: #121416;
+  --dark-bg-panel: #1c1e21;
+  --dark-surface: #1f2123;
+  --dark-surface-2: #25272a;
+  --dark-input: #17191b;
+  --dark-text: #eef0f4;
+  --dark-text-secondary: #b0b7c3;
+  --dark-text-muted: #8f97a6;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -22,7 +31,24 @@
   font-weight: 500;
 }
 
+:root:has(:is(.dashboard-dark, .page-dark, .theme-dark)) {
+  --ink: #eef0f4;
+  --ink-soft: #d6dbe4;
+  --paper: #17191b;
+  --white: #1f2123;
+  --line: rgba(255, 255, 255, 0.12);
+  --muted: #8f97a6;
+  --focus-ring: 0 0 0 2px #1c1e21, 0 0 0 4px var(--violet);
+  color: #eef0f4;
+  background: #121416;
+}
+
 body { background: #d9d8d2; }
+body:has(:is(.dashboard-dark, .page-dark, .theme-dark)),
+.app:has(:is(.dashboard-dark, .page-dark, .theme-dark)) {
+  background: #121416;
+  color: #eef0f4;
+}
 button, input, select, textarea { font-family: inherit; }
 input::placeholder,
 textarea::placeholder {
@@ -189,17 +215,19 @@ textarea:focus-visible {
 }
 .wire-button:hover {
   outline: 0;
-  background: var(--white);
+  background: #e6e2d5;
+  border-color: var(--ink);
+  color: var(--ink);
   box-shadow: none;
 }
 .wire-button.dark { background: var(--ink); color: white; }
-.wire-button.dark:hover { background: var(--blue); }
+.wire-button.dark:hover { background: #273244; border-color: #273244; color: #ffffff; }
 .field {
   height: 44px;
   border: 1px solid #7f877f;
   border-radius: 7px;
   padding: 0 13px;
-  background: #f8f7f2;
+  background: var(--white);
   color: var(--ink);
   font-size: 11px;
 }
@@ -1108,7 +1136,7 @@ html, body, #root { min-height: 100%; }
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8f7f2;
+  background: var(--white);
   padding: var(--space-3);
   color: var(--ink);
   font-size: 11px;
@@ -1164,7 +1192,7 @@ html, body, #root { min-height: 100%; }
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: #f8f7f2;
+  background: var(--white);
   padding: 0 6px;
 }
 .user-count-card {
@@ -1649,4 +1677,35 @@ html, body, #root { min-height: 100%; }
   }
   .confirmation-actions { justify-content: stretch; }
   .confirmation-actions > * { flex: 1; }
+}
+
+/* Dark theme token variant (preserves light :root tokens for Login/TV) */
+.theme-dark,
+.dashboard-dark,
+.page-dark,
+[data-theme="dark"] {
+  --bg-base: #121416;
+  --bg-elevated: #1c1e21;
+  --surface-card: #1f2123;
+  --surface-card-alt: #25272a;
+  --surface-subtle: #17191b;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #eef0f4;
+  --text-secondary: #b0b7c3;
+  --text-muted: #8f97a6;
+  --lime: #c9f23a;
+  --violet: #8B7FE8;
+  --coral: #ff6b57;
+  --blue: #3158de;
+  --paper: #17191b;
+  --white: #1f2123;
+  --ink: #eef0f4;
+  --ink-soft: #d6dbe4;
+  --muted: #8f97a6;
+  --line: rgba(255, 255, 255, 0.12);
+  --radius-card: 18px;
+  --radius-pill: 999px;
+  --focus-ring: 0 0 0 2px #1c1e21, 0 0 0 4px var(--violet);
+  color: var(--text-primary);
 }

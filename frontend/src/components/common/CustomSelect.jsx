@@ -23,10 +23,15 @@ export default function CustomSelect({ value, onChange, options, className = '',
     return () => document.removeEventListener('mousedown', closeOnOutsideClick);
   }, []);
 
+  // Highlight the selected option at the moment the list is opened (event-driven, not an effect).
+  const openList = () => {
+    setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+    setOpen(true);
+  };
+
   useEffect(() => {
     if (open) {
       const idx = Math.max(0, options.findIndex((o) => o.value === value));
-      setActiveIndex(idx);
       requestAnimationFrame(() => optionRefs.current[idx]?.focus());
     }
   }, [open, options, value]);
@@ -34,7 +39,7 @@ export default function CustomSelect({ value, onChange, options, className = '',
   const handleTriggerKeyDown = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      setOpen(true);
+      openList();
     }
   };
 
@@ -82,7 +87,9 @@ export default function CustomSelect({ value, onChange, options, className = '',
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         onClick={() => {
-          if (!disabled) setOpen((current) => !current);
+          if (disabled) return;
+          if (open) setOpen(false);
+          else openList();
         }}
         onKeyDown={handleTriggerKeyDown}
       >

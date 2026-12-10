@@ -27,7 +27,9 @@ api.interceptors.request.use(
           if (user.id) {
             config.headers['x-user-id'] = user.id;
           }
-        } catch (e) {}
+        } catch {
+          // Ignore malformed cached user data; the backend rejects this test-only header outside tests.
+        }
       }
     }
     return config;
@@ -48,8 +50,15 @@ api.interceptors.response.use(
   },
   (error) => {
     const url = error.config?.url || '';
-    if (error.response?.status === 401 && !url.endsWith('/auth/login')) {
+    // A 401 from change-password means the supplied current password was incorrect,
+    // not that the authenticated session expired.
+    if (error.response?.status === 401 && !url.endsWith('/auth/login') && !url.endsWith('/auth/change-password')) {
+      const hadBearerSession = Boolean(localStorage.getItem('campus_token'));
       localStorage.removeItem('campus_token');
+      if (hadBearerSession) {
+        localStorage.removeItem('campus_user');
+        window.dispatchEvent(new Event('campus_user_updated'));
+      }
     }
     const message = error.response?.data?.error || error.message || 'Something went wrong';
     return Promise.reject(new Error(message));

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import express from 'express';
 import { query, pool } from '../src/config/db.js';
@@ -8,6 +9,9 @@ import displayRoutes from '../src/routes/displays.js';
 import pairingRoutes from '../src/routes/pairing.js';
 import collegeRoutes from '../src/routes/colleges.js';
 import { errorHandler } from '../src/middleware/errors.js';
+
+const seededPassword = process.env.SEED_DEFAULT_PASSWORD;
+if (!seededPassword) throw new Error('Set SEED_DEFAULT_PASSWORD for database-backed announcement tests.');
 
 async function runPhase3aTests() {
   console.log('=== RUNNING PHASE 3A: 3NF ANNOUNCEMENTS & MODERATION TEST ===');
@@ -33,51 +37,59 @@ async function runPhase3aTests() {
   let coeAdminToken = null;
   let techAssistantToken = null;
   let createdAnnouncementId = null;
+  let rejectionAnnouncementId = null;
+  let combinedAnnouncementId = null;
   let testDisplayId = null;
 
   try {
     // 0. Authenticate seeded role accounts
     console.log('[Setup] Logging in test role accounts & preparing display...');
     
+    // Seeded accounts use SEED_DEFAULT_PASSWORD and must complete the enforced first-login change
+    // before any protected route; the session token stays valid after the change.
+    const loginSeeded = async (email) => {
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: seededPassword })
+      });
+      if (loginRes.status !== 200) return { status: loginRes.status };
+      const data = await loginRes.json();
+      if (!data.user?.must_change_password) return { status: 200, token: data.token, user: data.user };
+      const changedPassword = `${seededPassword}-changed`;
+      const changeRes = await fetch(`${baseUrl}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${data.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: seededPassword, new_password: changedPassword, confirm_password: changedPassword })
+      });
+      assert.equal(changeRes.status, 200, `${email} must complete the first-login password change`);
+      const changed = await changeRes.json();
+      return { status: 200, token: data.token, user: changed.user };
+    };
+
     // Student Org Officer (can_submit: true, can_publish: false)
-    const studentLogin = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'css.officer@wmsu.edu.ph', password: 'admin123' })
-    });
+    const studentLogin = await loginSeeded('css.officer@wmsu.edu.ph');
     assert.equal(studentLogin.status, 200, 'Student officer login must succeed');
-    const studentData = await studentLogin.json();
-    studentToken = studentData.token;
-    studentUser = studentData.user;
+    studentToken = studentLogin.token;
+    studentUser = studentLogin.user;
     assert.equal(studentUser.can_submit, true);
     assert.equal(studentUser.can_publish, false);
 
     // CCS Scope Coordinator (can_submit: true, can_publish: true)
-    const ccsLogin = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'ccs.admin@wmsu.edu.ph', password: 'admin123' })
-    });
+    const ccsLogin = await loginSeeded('ccs.admin@wmsu.edu.ph');
     assert.equal(ccsLogin.status, 200, 'CCS Admin login must succeed');
-    const ccsData = await ccsLogin.json();
-    ccsAdminToken = ccsData.token;
-    ccsAdminUser = ccsData.user;
+    ccsAdminToken = ccsLogin.token;
+    ccsAdminUser = ccsLogin.user;
 
     // COE Scope Coordinator (for cross-scope checks)
-    const coeLogin = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'coe.admin@wmsu.edu.ph', password: 'admin123' })
-    });
-    coeAdminToken = (await coeLogin.json()).token;
+    const coeLogin = await loginSeeded('coe.admin@wmsu.edu.ph');
+    assert.equal(coeLogin.status, 200, 'COE Admin login must succeed');
+    coeAdminToken = coeLogin.token;
 
     // Tech Assistant (can_submit: false)
-    const techLogin = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'tech.assistant@wmsu.edu.ph', password: 'admin123' })
-    });
-    techAssistantToken = (await techLogin.json()).token;
+    const techLogin = await loginSeeded('tech.assistant@wmsu.edu.ph');
+    assert.equal(techLogin.status, 200, 'Tech assistant login must succeed');
+    techAssistantToken = techLogin.token;
 
     // Ensure a paired CCS display exists for testing the real screen feed
     const displayRes = await query(
@@ -87,6 +99,31 @@ async function runPhase3aTests() {
       [ccsAdminUser.id]
     );
     testDisplayId = displayRes.rows[0].id;
+    const displayCredential = crypto.randomBytes(32).toString('base64url');
+    const displayCredentialHash = crypto.createHash('sha256').update(displayCredential).digest('hex');
+    await query(
+      `INSERT INTO display_credentials (display_id, credential_hash, status, activated_at)
+       VALUES ($1, $2, 'active', CURRENT_TIMESTAMP)`,
+      [testDisplayId, displayCredentialHash]
+    );
+    const fetchDisplayFeed = () => fetch(`${baseUrl}/api/displays/active-content`, {
+      headers: { Authorization: `Display ${displayCredential}` },
+    });
+
+    // A Content Manager + Publisher must retain both capabilities and may submit directly.
+    assert.equal(ccsAdminUser.can_submit, true, 'CCS Publisher must also have Content Manager submission capability');
+    assert.equal(ccsAdminUser.can_publish, true, 'CCS Publisher must retain publishing capability');
+    const combinedPostRes = await fetch(`${baseUrl}/api/announcements`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ccsAdminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Combined role verification', body: 'Combined Content Manager and Publisher.' })
+    });
+    assert.equal(combinedPostRes.status, 201, 'Combined role must be allowed to submit');
+    const combinedData = await combinedPostRes.json();
+    combinedAnnouncementId = combinedData.announcement.id;
+    assert.equal(combinedData.announcement.publish_status, 'published');
+    assert.equal(combinedData.announcement.display_status, 'approved', 'Combined role submission must be approved');
+    console.log('✓ Combined Content Manager + Publisher submission and approval verified.');
 
     // 1. Guard check: User without can_submit is blocked from posting
     console.log('[Test 1] Testing can_submit capability guard...');
@@ -145,11 +182,18 @@ async function runPhase3aTests() {
     assert.equal(row.author_id, studentUser.id, 'author_id must be student user ID');
     assert.equal(row.target_scope, 'CCS', 'target_scope must be CCS');
     assert.equal(row.display_status, 'pending', 'Student notice must default to display_status pending');
-    console.log('✓ Test 3 Passed: 3NF announcement created with author_id and display_status = pending.');
+    const persistedAssignment = await query(
+      'SELECT display_id, assigned_by FROM announcement_displays WHERE announcement_id = $1',
+      [createdAnnouncementId]
+    );
+    assert.equal(persistedAssignment.rowCount, 1, 'Requested display assignment must persist in the join table');
+    assert.equal(persistedAssignment.rows[0].display_id, testDisplayId);
+    assert.equal(persistedAssignment.rows[0].assigned_by, studentUser.id);
+    console.log('✓ Test 3 Passed: 3NF pending submission and display assignment persisted.');
 
     // 4. Verify pending announcement does NOT appear on real physical TV screen endpoint
     console.log('[Test 4] Verifying pending notice does NOT appear on real display active-content feed...');
-    const kioskPendingRes = await fetch(`${baseUrl}/api/displays/active-content?display_id=${testDisplayId}`);
+    const kioskPendingRes = await fetchDisplayFeed();
     assert.equal(kioskPendingRes.status, 200);
     const kioskPendingData = await kioskPendingRes.json();
     const slidesPending = kioskPendingData.announcements || [];
@@ -184,6 +228,18 @@ async function runPhase3aTests() {
     assert.equal(editData.announcement.title, 'CSS General Assembly 2026 (Room 304)');
     console.log('✓ Test 5 Passed: Author self-editing confirmed (findAnnouncement correctly returned author_id).');
 
+    // A Content Manager without Publisher permission cannot approve or reject.
+    const authorApproveRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/approve`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${studentToken}` }
+    });
+    assert.equal(authorApproveRes.status, 403, 'Submit-only Content Manager must not approve announcements');
+    const authorRejectRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/reject`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${studentToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Unauthorized rejection attempt' })
+    });
+    assert.equal(authorRejectRes.status, 403, 'Submit-only Content Manager must not reject announcements');
+    console.log('✓ Unauthorized Content Manager approval/rejection blocked.');
+
     // 6. Cross-scope coordinator cannot approve notice
     console.log('[Test 6] Verifying COE coordinator cannot approve CCS notice...');
     const crossApproveRes = await fetch(`${baseUrl}/api/announcements/${createdAnnouncementId}/approve`, {
@@ -208,13 +264,32 @@ async function runPhase3aTests() {
 
     // 8. Verify approved notice appears on real physical TV screen endpoint
     console.log('[Test 8] Verifying approved notice broadcasts on real display active-content feed...');
-    const kioskApprovedRes = await fetch(`${baseUrl}/api/displays/active-content?display_id=${testDisplayId}`);
+    const kioskApprovedRes = await fetchDisplayFeed();
     assert.equal(kioskApprovedRes.status, 200);
     const kioskApprovedData = await kioskApprovedRes.json();
     const slidesApproved = kioskApprovedData.announcements || [];
     const isApprovedInFeed = slidesApproved.some((slide) => slide.id === createdAnnouncementId || slide.announcement_id === createdAnnouncementId);
     assert.equal(isApprovedInFeed, true, 'Approved notice MUST appear on physical screen feed');
     console.log('✓ Test 8 Passed: Approved notice broadcasts on real physical screen feed.');
+
+    // Publisher rejection is persisted with its reason.
+    const rejectionPostRes = await fetch(`${baseUrl}/api/announcements`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Publisher rejection verification', body: 'This item will be rejected.' })
+    });
+    assert.equal(rejectionPostRes.status, 201);
+    rejectionAnnouncementId = (await rejectionPostRes.json()).announcement.id;
+    const publisherRejectRes = await fetch(`${baseUrl}/api/announcements/${rejectionAnnouncementId}/reject`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${ccsAdminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Missing required details' })
+    });
+    assert.equal(publisherRejectRes.status, 200, 'Publisher rejection must succeed');
+    const rejectedRow = (await query('SELECT display_status, rejection_reason FROM announcements WHERE id = $1', [rejectionAnnouncementId])).rows[0];
+    assert.equal(rejectedRow.display_status, 'rejected');
+    assert.equal(rejectedRow.rejection_reason, 'Missing required details');
+    console.log('✓ Publisher rejection and reason persistence verified.');
 
     // 9. Emergency Takedown by Scope Coordinator & Immediate Screen Eviction
     console.log('[Test 9] Testing emergency takedown and real screen eviction...');
@@ -369,16 +444,34 @@ async function runPhase3aTests() {
       headers: { 'Content-Type': 'application/json', ...(authValue ? { Authorization: `Bearer ${authValue}` } : {}) },
       body: body ? JSON.stringify(body) : undefined
     });
-    const codeRes = await send('/pairing/code', 'POST');
+    const createCodeIssuer = () => {
+      const credential = crypto.randomBytes(32).toString('base64url');
+      const credentialHash = crypto.createHash('sha256').update(credential).digest('hex');
+      return {
+        issue: (previousCode) => fetch(`${baseUrl}/api/pairing/code`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(previousCode ? { Authorization: `Display ${credential}` } : {}),
+          },
+          body: JSON.stringify({ credentialHash, ...(previousCode ? { previousCode } : {}) }),
+        }),
+        status: () => fetch(`${baseUrl}/api/pairing/status`, {
+          headers: { Authorization: `Display ${credential}` },
+        }),
+      };
+    };
+    const pairingSession = createCodeIssuer();
+    const codeRes = await pairingSession.issue();
     assert.equal(codeRes.status, 200, 'Screen must receive a pairing code');
     const { pairingCode } = await codeRes.json();
     try {
-      const before = await (await send(`/pairing/status?code=${pairingCode}`, 'GET')).json();
+      const before = await (await pairingSession.status()).json();
       assert.equal(before.isPaired, false);
       const pairBody = { code: pairingCode, name: 'Pairing Test Screen', department: 'CCS' };
       assert.equal((await send('/pairing/pair', 'POST', studentToken, pairBody)).status, 403, 'Student cannot pair');
       assert.equal((await send('/pairing/pair', 'POST', ccsAdminToken, pairBody)).status, 200, 'Unit admin can pair');
-      const after = await (await send(`/pairing/status?code=${pairingCode}`, 'GET')).json();
+      const after = await (await pairingSession.status()).json();
       assert.equal(after.isPaired, true);
       const row = await query('SELECT scope_code, paired_by FROM displays WHERE id = $1', [after.displayId]);
       assert.equal(row.rows[0].scope_code, 'CCS');
@@ -398,17 +491,18 @@ async function runPhase3aTests() {
 
     // 15. Verify 3-minute grace window across 2 code rotations (pairing_code_prev2)
     console.log('[Test 15] Testing 3-minute pairing grace window across multi-generation code rotations...');
-    const r1 = await (await send('/pairing/code', 'POST')).json();
+    const issueRotationCode = createCodeIssuer();
+    const r1 = await (await issueRotationCode.issue()).json();
     const codeGen1 = r1.pairingCode;
     assert.ok(codeGen1, 'First generation code generated');
 
     // 1st rotation: codeGen1 becomes previous_pairing_code
-    const r2 = await (await send('/pairing/code', 'POST', null, { previousCode: codeGen1 })).json();
+    const r2 = await (await issueRotationCode.issue(codeGen1)).json();
     const codeGen2 = r2.pairingCode;
     assert.notEqual(codeGen1, codeGen2, 'Second generation code rotated');
 
     // 2nd rotation: codeGen1 shifts to pairing_code_prev2, codeGen2 becomes previous_pairing_code
-    const r3 = await (await send('/pairing/code', 'POST', null, { previousCode: codeGen2 })).json();
+    const r3 = await (await issueRotationCode.issue(codeGen2)).json();
     const codeGen3 = r3.pairingCode;
     assert.notEqual(codeGen2, codeGen3, 'Third generation code rotated');
 
@@ -427,17 +521,18 @@ async function runPhase3aTests() {
       department: 'CCS'
     });
     assert.equal(pairGen1Res.status, 200, 'Admin can successfully claim display using code from 2 rotations back (3-minute window)');
-    const pairedCheck = await (await send(`/pairing/status?code=${codeGen3}`, 'GET')).json();
+    const pairedCheck = await (await issueRotationCode.status()).json();
     assert.equal(pairedCheck.isPaired, true, 'Display is marked as paired across the rotation chain');
 
     // Clean up
     await query('DELETE FROM displays WHERE id = $1', [pairedCheck.displayId]);
 
     // 3rd rotation eviction: verify that after 3 rotations, gen 1 is evicted and cannot be paired
-    const e1 = (await (await send('/pairing/code', 'POST')).json()).pairingCode;
-    const e2 = (await (await send('/pairing/code', 'POST', null, { previousCode: e1 })).json()).pairingCode;
-    const e3 = (await (await send('/pairing/code', 'POST', null, { previousCode: e2 })).json()).pairingCode;
-    const e4 = (await (await send('/pairing/code', 'POST', null, { previousCode: e3 })).json()).pairingCode;
+    const issueEvictionCode = createCodeIssuer();
+    const e1 = (await (await issueEvictionCode.issue()).json()).pairingCode;
+    const e2 = (await (await issueEvictionCode.issue(e1)).json()).pairingCode;
+    const e3 = (await (await issueEvictionCode.issue(e2)).json()).pairingCode;
+    const e4 = (await (await issueEvictionCode.issue(e3)).json()).pairingCode;
 
     // e1 has been pushed out of the chain (e4=current, e3=prev, e2=prev2)
     const evictedPairRes = await send('/pairing/pair', 'POST', ccsAdminToken, {
@@ -451,9 +546,9 @@ async function runPhase3aTests() {
 
     console.log('=== ALL PHASE 3A VERIFICATION CHECKS PASSED IMPECCABLY ===');
   } finally {
-    if (createdAnnouncementId) {
-      await query('DELETE FROM announcement_displays WHERE announcement_id = $1', [createdAnnouncementId]);
-      await query('DELETE FROM announcements WHERE id = $1', [createdAnnouncementId]);
+    for (const announcementId of [createdAnnouncementId, rejectionAnnouncementId, combinedAnnouncementId].filter(Boolean)) {
+      await query('DELETE FROM announcement_displays WHERE announcement_id = $1', [announcementId]);
+      await query('DELETE FROM announcements WHERE id = $1', [announcementId]);
     }
     if (testDisplayId) {
       await query('DELETE FROM announcement_displays WHERE display_id = $1', [testDisplayId]);

@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS org_units (
     unit_type VARCHAR(50) NOT NULL CHECK (unit_type IN ('academic_college', 'administrative_office', 'student_governance', 'campus_wide')),
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+ALTER TABLE org_units ADD COLUMN IF NOT EXISTS logo_url TEXT;
 
 -- Merge existing colleges into org_units if colleges table exists
 DO $$
@@ -78,11 +79,27 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
-
 -- Migrate seed accounts from administrator_profiles to users preserving hashes and ids
 DO $$
+DECLARE
+    unresolved_scopes TEXT;
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'administrator_profiles') THEN
+        SELECT string_agg(format('%s=%s', p.email, COALESCE(p.college, '<NULL>')), '; ' ORDER BY p.email)
+          INTO unresolved_scopes
+          FROM administrator_profiles p
+         WHERE NOT EXISTS (SELECT 1 FROM users existing_user WHERE existing_user.id = p.id)
+           AND p.role IS DISTINCT FROM 'lead_admin'
+           AND UPPER(BTRIM(COALESCE(p.college, ''))) NOT IN ('ALL', 'CAMPUS-WIDE')
+           AND NOT EXISTS (
+               SELECT 1 FROM org_units o
+                WHERE UPPER(o.code) = UPPER(BTRIM(COALESCE(p.college, '')))
+                   OR UPPER(o.name) = UPPER(BTRIM(COALESCE(p.college, '')))
+           );
+        IF unresolved_scopes IS NOT NULL THEN
+            RAISE EXCEPTION 'Migration 001 cannot map administrator scopes. Resolve these legacy values before retrying: %', unresolved_scopes;
+        END IF;
+
         INSERT INTO users (
             id,
             email,
@@ -110,9 +127,13 @@ BEGIN
             p.position,
             CASE 
                 WHEN p.role = 'lead_admin' THEN 'ALL'
-                WHEN p.college IS NULL OR p.college = '' OR p.college = 'Campus-Wide' THEN 'ALL'
-                WHEN EXISTS (SELECT 1 FROM org_units o WHERE o.code = p.college) THEN p.college
-                ELSE 'ALL'
+                WHEN UPPER(BTRIM(p.college)) IN ('ALL', 'CAMPUS-WIDE') THEN 'ALL'
+                ELSE (
+                    SELECT o.code FROM org_units o
+                    WHERE UPPER(o.code) = UPPER(BTRIM(p.college))
+                       OR UPPER(o.name) = UPPER(BTRIM(p.college))
+                    LIMIT 1
+                )
             END AS scope_code,
             -- Capabilities
             true AS can_submit,
@@ -125,24 +146,43 @@ BEGIN
             p.created_at,
             p.updated_at
         FROM administrator_profiles p
-        ON CONFLICT (id) DO UPDATE SET
-            email = EXCLUDED.email,
-            password_hash = EXCLUDED.password_hash,
-            full_name = EXCLUDED.full_name,
-            department = EXCLUDED.department,
-            position = EXCLUDED.position,
-            scope_code = EXCLUDED.scope_code,
-            can_submit = EXCLUDED.can_submit,
-            can_publish = EXCLUDED.can_publish,
-            can_manage_displays = EXCLUDED.can_manage_displays,
-            can_manage_users = EXCLUDED.can_manage_users,
-            can_manage_facebook = EXCLUDED.can_manage_facebook,
-            status = EXCLUDED.status,
-            disabled_reason = EXCLUDED.disabled_reason,
-            updated_at = EXCLUDED.updated_at;
+        -- Preserve any already-normalized account; only migrate missing legacy identities.
+        ON CONFLICT (id) DO NOTHING;
     END IF;
 END $$;
 
+-- Existing normalized users must also reference a known organizational unit.
+DO $$
+DECLARE
+    unresolved_scopes TEXT;
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'scope_code'
+    ) THEN
+        SELECT string_agg(format('%s=%s', u.email, COALESCE(u.scope_code, '<NULL>')), '; ' ORDER BY u.email)
+          INTO unresolved_scopes
+          FROM users u
+         WHERE u.scope_code IS NULL
+            OR NOT EXISTS (SELECT 1 FROM org_units o WHERE o.code = u.scope_code);
+        IF unresolved_scopes IS NOT NULL THEN
+            RAISE EXCEPTION 'Migration 001 found users with unresolved organizational scopes: %', unresolved_scopes;
+        END IF;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'scope_code'
+    ) THEN
+        RAISE EXCEPTION 'Migration 001 cannot continue: existing users table is missing scope_code; map legacy users to org_units before retrying.';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'public.users'::regclass AND conname = 'users_scope_code_fkey'
+    ) THEN
+        ALTER TABLE users ADD CONSTRAINT users_scope_code_fkey
+            FOREIGN KEY (scope_code) REFERENCES org_units(code) ON UPDATE CASCADE;
+    END IF;
+END $$;
 
 -- Step 3: Create student_organizations (3NF Entity for Student Bodies)
 CREATE TABLE IF NOT EXISTS student_organizations (
@@ -155,6 +195,27 @@ CREATE TABLE IF NOT EXISTS student_organizations (
     adviser_email VARCHAR(255) NOT NULL,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+DO $$
+DECLARE
+    unresolved_scopes TEXT;
+BEGIN
+    SELECT string_agg(format('%s=%s', so.code, COALESCE(so.scope_code, '<NULL>')), '; ' ORDER BY so.code)
+      INTO unresolved_scopes
+      FROM student_organizations so
+     WHERE so.scope_code IS NULL
+        OR NOT EXISTS (SELECT 1 FROM org_units o WHERE o.code = so.scope_code);
+    IF unresolved_scopes IS NOT NULL THEN
+        RAISE EXCEPTION 'Migration 001 found student organizations with unresolved scopes: %', unresolved_scopes;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'public.student_organizations'::regclass
+           AND conname = 'student_organizations_scope_code_fkey'
+    ) THEN
+        ALTER TABLE student_organizations ADD CONSTRAINT student_organizations_scope_code_fkey
+            FOREIGN KEY (scope_code) REFERENCES org_units(code) ON UPDATE CASCADE;
+    END IF;
+END $$;
 
 -- Seed initial student organizations
 INSERT INTO student_organizations (code, name, scope_code, adviser_name, adviser_email)
@@ -167,21 +228,53 @@ ON CONFLICT (code) DO NOTHING;
 -- Step 4: Update displays table (Add scope_code & paired_by)
 ALTER TABLE displays ADD COLUMN IF NOT EXISTS scope_code VARCHAR(30) REFERENCES org_units(code) ON UPDATE CASCADE;
 ALTER TABLE displays ADD COLUMN IF NOT EXISTS paired_by UUID REFERENCES users(id) ON DELETE SET NULL;
+-- Do not widen an unknown legacy display department to campus-wide scope.
+DO $$
+DECLARE
+    unresolved_scopes TEXT;
+BEGIN
+    SELECT string_agg(format('%s=%s', d.id, COALESCE(d.department, '<NULL>')), '; ' ORDER BY d.id)
+      INTO unresolved_scopes
+      FROM displays d
+     WHERE (d.scope_code IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM org_units existing_scope WHERE existing_scope.code = d.scope_code
+            ))
+        OR (d.scope_code IS NULL
+            AND UPPER(BTRIM(COALESCE(d.department, ''))) NOT IN ('ALL', 'CAMPUS-WIDE')
+            AND NOT EXISTS (
+                SELECT 1 FROM org_units o
+                 WHERE UPPER(o.code) = UPPER(BTRIM(COALESCE(d.department, '')))
+                    OR UPPER(o.name) = UPPER(BTRIM(COALESCE(d.department, '')))
+            ));
+    IF unresolved_scopes IS NOT NULL THEN
+        RAISE EXCEPTION 'Migration 001 cannot map display scopes. Resolve these legacy values before retrying: %', unresolved_scopes;
+    END IF;
+END $$;
 
 -- Migrate data from department column to scope_code
 UPDATE displays 
 SET scope_code = CASE 
-    WHEN department IS NULL OR department = '' OR department = 'Campus-Wide' THEN 'ALL'
-    WHEN department IN (SELECT code FROM org_units) THEN department
-    ELSE 'ALL'
+    WHEN UPPER(BTRIM(department)) IN ('ALL', 'CAMPUS-WIDE') THEN 'ALL'
+    ELSE (SELECT o.code FROM org_units o WHERE UPPER(o.code) = UPPER(BTRIM(department)) OR UPPER(o.name) = UPPER(BTRIM(department)) LIMIT 1)
 END
 WHERE scope_code IS NULL;
 
 ALTER TABLE displays ALTER COLUMN scope_code SET NOT NULL;
-
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'public.displays'::regclass AND conname = 'displays_scope_code_fkey'
+    ) THEN
+        ALTER TABLE displays ADD CONSTRAINT displays_scope_code_fkey
+            FOREIGN KEY (scope_code) REFERENCES org_units(code) ON UPDATE CASCADE;
+    END IF;
+END $$;
 
 -- Step 5: Update announcements table
-ALTER TABLE announcements ADD COLUMN IF NOT EXISTS author_id UUID REFERENCES users(id) ON DELETE RESTRICT;
+-- Add author_id without its FK first so legacy created_by values can be copied
+-- and checked with an actionable orphan report before referential enforcement.
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS author_id UUID;
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES student_organizations(id) ON DELETE SET NULL;
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS target_scope VARCHAR(30) REFERENCES org_units(code) ON UPDATE CASCADE;
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS media_urls TEXT[] DEFAULT '{}';
@@ -189,29 +282,89 @@ ALTER TABLE announcements ADD COLUMN IF NOT EXISTS display_status VARCHAR(20) DE
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS fb_status VARCHAR(20) DEFAULT 'none';
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS endorsed_by UUID REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS endorsed_at TIMESTAMPTZ;
-
 -- Migrate announcements created_by -> author_id
 UPDATE announcements 
 SET author_id = created_by 
 WHERE author_id IS NULL AND created_by IS NOT NULL;
 
--- If any author_id is still null, fallback to the lead admin
-UPDATE announcements 
-SET author_id = (SELECT id FROM users WHERE email = 'admin@wmsu.edu.ph' LIMIT 1)
-WHERE author_id IS NULL;
+-- Do not invent authorship. The legacy created_by UUID must match a migrated
+-- users.id (migration 001 preserves administrator UUIDs). Abort this migration
+-- with the exact affected announcement IDs if attribution cannot be preserved.
+DO $$
+DECLARE
+    unresolved_ids TEXT;
+BEGIN
+    SELECT string_agg(a.id::TEXT, ', ' ORDER BY a.id)
+      INTO unresolved_ids
+      FROM announcements a
+      LEFT JOIN users u ON u.id = a.author_id
+     WHERE u.id IS NULL;
+
+    IF unresolved_ids IS NOT NULL THEN
+        RAISE EXCEPTION
+            'Migration 001 cannot preserve announcement authorship. Unresolved announcement IDs: %',
+            unresolved_ids;
+    END IF;
+END $$;
 
 ALTER TABLE announcements ALTER COLUMN author_id SET NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'announcements_author_id_fkey'
+           AND conrelid = 'public.announcements'::regclass
+    ) THEN
+        ALTER TABLE announcements
+            ADD CONSTRAINT announcements_author_id_fkey
+            FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT;
+    END IF;
+END $$;
+
+-- Do not widen an unknown legacy announcement target to campus-wide scope.
+DO $$
+DECLARE
+    unresolved_scopes TEXT;
+BEGIN
+    SELECT string_agg(format('%s=%s', a.id, COALESCE(a.target_college, '<NULL>')), '; ' ORDER BY a.id)
+      INTO unresolved_scopes
+      FROM announcements a
+     WHERE (a.target_scope IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM org_units existing_scope WHERE existing_scope.code = a.target_scope
+            ))
+        OR (a.target_scope IS NULL
+            AND UPPER(BTRIM(COALESCE(a.target_college, ''))) NOT IN ('ALL', 'CAMPUS-WIDE')
+            AND NOT EXISTS (
+                SELECT 1 FROM org_units o
+                 WHERE UPPER(o.code) = UPPER(BTRIM(COALESCE(a.target_college, '')))
+                    OR UPPER(o.name) = UPPER(BTRIM(COALESCE(a.target_college, '')))
+            ));
+    IF unresolved_scopes IS NOT NULL THEN
+        RAISE EXCEPTION 'Migration 001 cannot map announcement target scopes. Resolve these legacy values before retrying: %', unresolved_scopes;
+    END IF;
+END $$;
 
 -- Migrate target_college -> target_scope
 UPDATE announcements 
 SET target_scope = CASE 
-    WHEN target_college IS NULL OR target_college = '' OR target_college = 'Campus-Wide' THEN 'ALL'
-    WHEN target_college IN (SELECT code FROM org_units) THEN target_college
-    ELSE 'ALL'
+    WHEN UPPER(BTRIM(target_college)) IN ('ALL', 'CAMPUS-WIDE') THEN 'ALL'
+    ELSE (SELECT o.code FROM org_units o WHERE UPPER(o.code) = UPPER(BTRIM(target_college)) OR UPPER(o.name) = UPPER(BTRIM(target_college)) LIMIT 1)
 END
 WHERE target_scope IS NULL;
 
 ALTER TABLE announcements ALTER COLUMN target_scope SET NOT NULL;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'public.announcements'::regclass
+           AND conname = 'announcements_target_scope_fkey'
+    ) THEN
+        ALTER TABLE announcements ADD CONSTRAINT announcements_target_scope_fkey
+            FOREIGN KEY (target_scope) REFERENCES org_units(code) ON UPDATE CASCADE;
+    END IF;
+END $$;
 
 -- Migrate image_url & image_urls -> media_urls
 UPDATE announcements

@@ -78,43 +78,29 @@ export default function AssignDisplayModal({ announcement, displays = [], saving
       return true;
     });
   }, [displays, announcement?.target_college, isLeadAdmin, hasCampusWideScope, assignedColleges]);
+  // State is initialised from the announcement; the parent remounts this modal (key) per announcement.
+  const hasDaily = Boolean(announcement?.daily_start_time && announcement?.daily_end_time);
   const [step, setStep] = useState(1);
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [durationMode, setDurationMode] = useState('indefinite');
-  const [startDate, setStartDate] = useState(todayManila());
-  const [endDate, setEndDate] = useState('');
-  const [allDay, setAllDay] = useState(true);
-  const [startTime, setStartTime] = useState('08:00');
-  const [endTime, setEndTime] = useState('17:00');
-  const [playbackDuration, setPlaybackDuration] = useState(() => readSignageSettings().defaultSlideDuration || 15);
-  const [priority, setPriority] = useState('normal');
-  const [recurrenceDays, setRecurrenceDays] = useState([1, 2, 3, 4, 5, 6, 0]);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() =>
+    (announcement?.assigned_displays || []).map((d) => (typeof d === 'object' ? d.id : d))
+  );
+  const [durationMode, setDurationMode] = useState(announcement?.ends_at ? 'custom' : 'indefinite');
+  const [startDate, setStartDate] = useState(() => (announcement?.starts_at ? toDateInput(announcement.starts_at) : todayManila()));
+  const [endDate, setEndDate] = useState(() => (announcement ? toDateInput(announcement.ends_at) : ''));
+  const [allDay, setAllDay] = useState(!hasDaily);
+  const [startTime, setStartTime] = useState(hasDaily ? String(announcement.daily_start_time).slice(0, 5) : '08:00');
+  const [endTime, setEndTime] = useState(hasDaily ? String(announcement.daily_end_time).slice(0, 5) : '17:00');
+  const [playbackDuration, setPlaybackDuration] = useState(
+    () => announcement?.playback_duration || readSignageSettings().defaultSlideDuration || 15
+  );
+  const [priority, setPriority] = useState(announcement?.priority || 'normal');
+  const [recurrenceDays, setRecurrenceDays] = useState(() =>
+    Array.isArray(announcement?.recurrence_days) && announcement.recurrence_days.length
+      ? announcement.recurrence_days.map(Number)
+      : [1, 2, 3, 4, 5, 6, 0]
+  );
+  const [showAdvanced, setShowAdvanced] = useState(hasDaily);
   const [localError, setLocalError] = useState('');
-
-  useEffect(() => {
-    if (!announcement) return;
-    setStep(1);
-    setSelectedIds(
-      (announcement.assigned_displays || []).map((d) => (typeof d === 'object' ? d.id : d))
-    );
-    setDurationMode(announcement.ends_at ? 'custom' : 'indefinite');
-    setStartDate(announcement.starts_at ? toDateInput(announcement.starts_at) : todayManila());
-    setEndDate(toDateInput(announcement.ends_at));
-    const hasDaily = Boolean(announcement.daily_start_time && announcement.daily_end_time);
-    setAllDay(!hasDaily);
-    setStartTime(hasDaily ? String(announcement.daily_start_time).slice(0, 5) : '08:00');
-    setEndTime(hasDaily ? String(announcement.daily_end_time).slice(0, 5) : '17:00');
-    setPlaybackDuration(announcement.playback_duration || readSignageSettings().defaultSlideDuration || 15);
-    setPriority(announcement.priority || 'normal');
-    setRecurrenceDays(
-      Array.isArray(announcement.recurrence_days) && announcement.recurrence_days.length
-        ? announcement.recurrence_days.map(Number)
-        : [1, 2, 3, 4, 5, 6, 0]
-    );
-    setShowAdvanced(hasDaily);
-    setLocalError('');
-  }, [announcement]);
 
   useEffect(() => {
     if (!announcement) return undefined;

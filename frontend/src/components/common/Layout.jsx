@@ -102,9 +102,9 @@ export default function Layout() {
       </aside>
 
       <div className="admin-workspace">
-        <header className="admin-header">
+        <header className="admin-header app-shell-header">
           <span>PASKIL Admin Portal</span>
-          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="header-actions app-shell-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <NotificationBell />
             <div className="admin-profile">
               <span>{userInitials}</span>
@@ -130,7 +130,7 @@ export default function Layout() {
         }}
       />
 
-      <DevMailboxDrawer />
+      {import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_MAILBOX === 'true' && <DevMailboxDrawer />}
       <ForcePasswordChangeModal />
     </div>
   );

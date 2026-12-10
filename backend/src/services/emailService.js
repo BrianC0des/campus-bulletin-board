@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { escapeHtml, safeImageUrl } from '../utils/announcementText.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,14 +51,23 @@ export async function sendAdviserActionEmail({
   const approveUrl = `${baseUrl}/api/announcements/action?token=${approveToken}`;
   const rejectUrl = `${baseUrl}/api/announcements/action?token=${rejectToken}`;
 
-  const subject = `[Action Required] Endorse Notice: "${announcement.title}" - ${organization?.name || 'Student Org'}`;
+  const subjectTitle = String(announcement?.title ?? '').replace(/[\r\n]+/g, ' ').slice(0, 160);
+  const subjectOrganization = String(organization?.name ?? 'Student Org').replace(/[\r\n]+/g, ' ').slice(0, 100);
+  const subject = `[Action Required] Endorse Notice: "${subjectTitle}" - ${subjectOrganization}`;
+  const safeTitle = escapeHtml(announcement?.title ?? '');
+  const safeOrganization = escapeHtml(organization?.name || 'your student organization');
+  const safeAuthor = escapeHtml(author?.full_name || 'Student Representative');
+  const safeScope = escapeHtml(announcement?.target_scope || 'Campus-Wide');
+  const safeBody = escapeHtml(announcement?.body ?? '');
+  const imageUrl = safeImageUrl(announcement?.image_url);
+  const safeImage = imageUrl ? escapeHtml(imageUrl) : '';
 
   const html = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${subject}</title>
+  <title>${escapeHtml(subject)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f4f1e8; margin: 0; padding: 24px; color: #101827; }
     .card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4d1c7; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
@@ -83,16 +93,16 @@ export async function sendAdviserActionEmail({
     </div>
     <div class="body">
       <p>Dear Faculty Adviser,</p>
-      <p>A student representative from <strong>${organization?.name || 'your student organization'}</strong> has submitted an announcement for broadcast on campus display screens. Your endorsement is required before this notice goes live.</p>
+      <p>A student representative from <strong>${safeOrganization}</strong> has submitted an announcement for broadcast on campus display screens. Your endorsement is required before this notice goes live.</p>
 
       <div class="ann-preview">
-        <div class="ann-title">${announcement.title}</div>
+        <div class="ann-title">${safeTitle}</div>
         <div style="margin-bottom: 12px;">
-          <span class="meta-tag">Author: ${author?.full_name || 'Student Representative'}</span>
-          <span class="meta-tag">Scope: ${announcement.target_scope || 'Campus-Wide'}</span>
+          <span class="meta-tag">Author: ${safeAuthor}</span>
+          <span class="meta-tag">Scope: ${safeScope}</span>
         </div>
-        ${announcement.body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.5;">${announcement.body}</p>` : ''}
-        ${announcement.image_url ? `<img src="${announcement.image_url}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+        ${safeBody ? `<p style="font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.5;">${safeBody}</p>` : ''}
+        ${safeImage ? `<img src="${safeImage}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
       </div>
 
       <p style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Choose an action:</p>

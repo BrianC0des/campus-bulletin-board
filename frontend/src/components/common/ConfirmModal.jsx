@@ -18,7 +18,10 @@ export default function ConfirmModal({
   const previousFocusRef = useRef(null);
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
-  closeRef.current = onCancel || onConfirm;
+
+  useEffect(() => {
+    closeRef.current = onCancel || onConfirm;
+  }, [onCancel, onConfirm]);
 
   useEffect(() => {
     if (!open) return;

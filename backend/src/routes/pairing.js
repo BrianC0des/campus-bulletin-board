@@ -1,129 +1,316 @@
 import express from 'express';
-import { query } from '../config/db.js';
-import { requireAuth, requireCanManageDisplays } from '../middleware/auth.js';
+import crypto from 'node:crypto';
+import { pool, query } from '../config/db.js';
+import {
+  requireAuth,
+  requireCanManageDisplays,
+  requireDisplayEnrollmentCredential,
+  hashDisplayReEnrollmentCode,
+} from '../middleware/auth.js';
 import { allowedColleges, canAccessCollege, normalizeCollege, normalizeDepartment } from '../utils/scope.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
+import { loadPendingCredentialRecovery, consumeDisplayReEnrollment } from './displayCredentialTransactions.js';
 
 const router = express.Router();
+
+const pairingCodeRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: 'Too many pairing-code requests. Please wait before requesting another code.',
+});
+const pairingStatusRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many pairing-status checks. Please wait before checking again.',
+});
 
 // Codes look like ABCD-EFGH (9 chars); allow up to 10 chars of A-Z, 0-9 and dashes.
 const PAIRING_CODE_RE = /^[A-Z0-9-]{1,10}$/;
 
-// POST /api/pairing/code - Display requests an 8-character pairing code and saves it to DB
-router.post('/code', async (req, res, next) => {
-  try {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let code = '';
-    for (let i = 0; i < 8; i++) {
-      if (i === 4) code += '-';
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
+function requireEnrollmentCredentialForRotation(req, res, next) {
+  const hasAuthorizationHeader = req.headers.authorization !== undefined;
+  if (req.body?.previousCode) {
+    const previousCode = String(req.body.previousCode).trim().toUpperCase();
+    if (!PAIRING_CODE_RE.test(previousCode)) {
+      return res.status(400).json({ error: 'Invalid previous pairing code format' });
     }
-    const previousCode = req.body?.previousCode ? String(req.body.previousCode).trim().toUpperCase() : null;
-
-    // Clean up old unclaimed pairing codes older than 10 minutes
-    await query("DELETE FROM displays WHERE is_paired = FALSE AND created_at < NOW() - INTERVAL '10 minutes'");
-
-    // If screen is refreshing an existing unpaired display code:
-    // Update that same row rather than inserting duplicate orphan records
-    let updated = null;
-    if (previousCode) {
-      // First check if previousCode was already claimed by an admin
-      const checkPaired = await query(
-        'SELECT id, name, location, is_paired FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1',
-        [previousCode]
-      );
-      if (checkPaired.rows.length > 0 && checkPaired.rows[0].is_paired) {
-        const d = checkPaired.rows[0];
-        return res.json({
-          isPaired: true,
-          displayId: d.id,
-          name: d.name,
-          displayName: d.name
-        });
-      }
-
-      // Shift the rotation chain by one: today's previous becomes two-back,
-      // today's current becomes previous, and the freshly generated code is current.
-      // (RHS of SET reads the pre-update row, so this is a single atomic shift.)
-      const updateRes = await query(
-        `UPDATE displays
-         SET pairing_code_prev2 = previous_pairing_code,
-             previous_pairing_code = pairing_code,
-             pairing_code = $2,
-             created_at = NOW()
-         WHERE pairing_code = $1 AND is_paired = FALSE
-         RETURNING id`,
-        [previousCode, code]
-      );
-      if (updateRes.rows.length > 0) {
-        updated = updateRes.rows[0];
-      }
-    }
-
-    if (!updated) {
-      await query(
-        `INSERT INTO displays (pairing_code, is_paired, scope_code)
-         VALUES ($1, FALSE, 'ALL')
-         ON CONFLICT (pairing_code) DO NOTHING`,
-        [code]
-      );
-    }
-
-    res.json({ pairingCode: code, expiresInSeconds: 60 });
-  } catch (err) {
-    next(err);
   }
-});
 
-// GET /api/pairing/status?code=XXXX-XXXX or ?display_id=<uuid> - Check if a pairing code or display has been claimed
-router.get('/status', async (req, res, next) => {
+  // Initial issuance has no registered credential yet. Any retry or rotation must
+  // prove possession of the existing pending display credential.
+  if (req.body?.previousCode || hasAuthorizationHeader) {
+    return requireDisplayEnrollmentCredential(req, res, next);
+  }
+  return next();
+}
+
+const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PAIRING_CODE_TTL_SECONDS = 3 * 60;
+
+export async function lockPendingDisplayCredential(client, req, credentialHash) {
+  if (!req.display?.id || !req.display?.credentialId) return false;
+  return Boolean(await loadPendingCredentialRecovery(
+    client, req.display.id, req.display.credentialId, credentialHash
+  ));
+}
+
+function generatePairingCode() {
+  let candidate = '';
+  for (let i = 0; i < 8; i++) {
+    if (i === 4) candidate += '-';
+    candidate += PAIRING_CODE_ALPHABET.charAt(crypto.randomInt(PAIRING_CODE_ALPHABET.length));
+  }
+  return candidate;
+}
+
+async function allocatePairingCode(client) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = generatePairingCode();
+    const collision = await client.query(
+      'SELECT id FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1 LIMIT 1',
+      [code]
+    );
+    if (collision.rows.length === 0) return code;
+  }
+  return null;
+}
+
+// POST /api/pairing/code
+// First issue: { credentialHash } with no Authorization header.
+// Lost-response recovery: repeat { credentialHash } with Authorization: Display <same secret>.
+// The authenticated pending credential identifies the existing display; the code is returned
+// unchanged while valid, or safely reissued on that same display after expiry.
+router.post('/code', pairingCodeRateLimit, requireEnrollmentCredentialForRotation, async (req, res, next) => {
+  const credentialHash = req.body?.credentialHash;
+  if (typeof credentialHash !== 'string' || !/^[a-f0-9]{64}$/i.test(credentialHash)) {
+    return res.status(400).json({ error: 'A SHA-256 display credential hash is required' });
+  }
+  const normalizedCredentialHash = credentialHash.toLowerCase();
+  const previousCode = req.body?.previousCode ? String(req.body.previousCode).trim().toUpperCase() : null;
+
+  const client = await pool.connect();
   try {
-    const { code, display_id: displayId } = req.query;
-    if (!code && !displayId) return res.status(400).json({ error: 'code or display_id is required' });
+    await client.query('BEGIN');
+    if (!req.display && !previousCode) {
+      // Serialize concurrent first requests that use the same generated credential.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [normalizedCredentialHash]);
+    }
+    await client.query("DELETE FROM displays WHERE is_paired = FALSE AND created_at < NOW() - INTERVAL '10 minutes'");
 
-    if (displayId) {
-      const cleanId = String(displayId).trim();
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId)) {
-        return res.json({ found: false, isPaired: false });
-      }
-      const byId = await query(
-        'SELECT id, name, location, is_paired, created_at FROM displays WHERE id = $1',
-        [cleanId]
-      );
-      if (byId.rows.length === 0) return res.json({ found: false, isPaired: false });
-      const d = byId.rows[0];
-      if (d.is_paired) {
-        await query('UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1', [d.id]);
-      }
-      return res.json({
-        found: true,
-        isPaired: d.is_paired,
-        displayId: d.id,
-        name: d.name,
-        displayName: d.name,
-        createdAt: d.created_at,
+    if (req.display && !(await lockPendingDisplayCredential(client, req, normalizedCredentialHash))) {
+
+      await client.query('ROLLBACK');
+      return res.status(401).json({
+        error: 'The authenticated pending display credential is revoked, superseded, or no longer valid',
+        code: 'DISPLAY_AUTH_INVALID',
       });
     }
 
-    const cleanCode = String(code).trim().toUpperCase();
-    const result = await query(
-      `SELECT id, name, location, is_paired, created_at,
-              (created_at > NOW() - INTERVAL '3 minutes') AS is_valid
-       FROM displays WHERE pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1`,
-      [cleanCode]
+    if (req.display && !previousCode) {
+      const existing = await client.query(
+        `SELECT d.id, d.pairing_code, d.created_at, d.is_paired,
+                c.status, c.credential_hash,
+                GREATEST(0, CEIL(EXTRACT(EPOCH FROM
+                  (d.created_at + INTERVAL '3 minutes' - CURRENT_TIMESTAMP))))::int AS expires_in_seconds
+         FROM displays d
+         JOIN display_credentials c
+           ON c.display_id = d.id AND c.id = $2
+         WHERE d.id = $1`,
+        [req.display.id, req.display.credentialId]
+      );
+
+      if (existing.rows.length !== 1) {
+        await client.query('ROLLBACK');
+        return res.status(401).json({ error: 'Display credential is no longer valid', code: 'DISPLAY_AUTH_INVALID' });
+      }
+
+      const pending = existing.rows[0];
+      if (pending.status === 'revoked') {
+        await client.query('ROLLBACK');
+        return res.status(401).json({ error: 'Display credential has been revoked', code: 'DISPLAY_AUTH_REVOKED' });
+      }
+      if (pending.status !== 'pending' || pending.is_paired) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Display is already paired; initial pairing-code recovery is no longer available', code: 'DISPLAY_ALREADY_PAIRED' });
+      }
+      if (pending.credential_hash !== normalizedCredentialHash) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'credentialHash must match the authenticated display credential', code: 'DISPLAY_CREDENTIAL_HASH_MISMATCH' });
+      }
+
+      const remainingSeconds = Number(pending.expires_in_seconds);
+      if (pending.pairing_code && remainingSeconds > 0) {
+        await client.query('COMMIT');
+        return res.json({
+          pairingCode: pending.pairing_code,
+          expiresInSeconds: remainingSeconds,
+          recovered: true,
+        });
+      }
+
+      const replacementCode = await allocatePairingCode(client);
+      if (!replacementCode) {
+        await client.query('ROLLBACK');
+        return res.status(503).json({ error: 'Unable to allocate a unique pairing code. Please retry shortly.' });
+      }
+      const refreshed = await client.query(
+        `UPDATE displays
+         SET pairing_code = $2,
+             previous_pairing_code = NULL,
+             pairing_code_prev2 = NULL,
+             created_at = CURRENT_TIMESTAMP,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND is_paired = FALSE
+         RETURNING id`,
+        [req.display.id, replacementCode]
+      );
+      if (refreshed.rows.length !== 1) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Display is no longer eligible for initial pairing', code: 'DISPLAY_ALREADY_PAIRED' });
+      }
+      await client.query('COMMIT');
+      return res.json({
+        pairingCode: replacementCode,
+        expiresInSeconds: PAIRING_CODE_TTL_SECONDS,
+        recovered: true,
+      });
+    }
+
+    if (previousCode) {
+      const paired = await client.query(
+        'SELECT id FROM displays WHERE (pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1) AND is_paired = TRUE LIMIT 1',
+        [previousCode]
+      );
+      if (paired.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This display is already paired; authenticate with its display credential' });
+      }
+    } else {
+      const existingCredential = await client.query(
+        'SELECT status FROM display_credentials WHERE credential_hash = $1 LIMIT 1',
+        [normalizedCredentialHash]
+      );
+      if (existingCredential.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return res.status(401).json({
+          error: 'This credential is already enrolled; retry with Authorization: Display <same credential> to recover its pairing code',
+          code: 'DISPLAY_AUTH_REQUIRED',
+        });
+      }
+    }
+
+
+    let issuedCode = null;
+    let displayId = null;
+    for (let attempt = 0; attempt < 8 && !issuedCode; attempt++) {
+      const code = await allocatePairingCode(client);
+      if (!code) break;
+
+      if (previousCode) {
+        const updateRes = await client.query(
+          `UPDATE displays
+           SET pairing_code_prev2 = previous_pairing_code,
+               previous_pairing_code = pairing_code,
+               pairing_code = $2,
+               created_at = NOW()
+           WHERE pairing_code = $1 AND id = $3 AND is_paired = FALSE
+           RETURNING id`,
+          [previousCode, code, req.display.id]
+        );
+        if (updateRes.rows.length > 0) {
+          issuedCode = code;
+          displayId = updateRes.rows[0].id;
+          break;
+        }
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Pairing code does not belong to this display or has expired' });
+      }
+
+      const insertRes = await client.query(
+        `INSERT INTO displays (pairing_code, is_paired, scope_code)
+         VALUES ($1, FALSE, 'ALL')
+         ON CONFLICT (pairing_code) DO NOTHING
+         RETURNING id`,
+        [code]
+      );
+      if (insertRes.rows.length > 0) {
+        issuedCode = code;
+        displayId = insertRes.rows[0].id;
+      }
+    }
+
+    if (!issuedCode) {
+      await client.query('ROLLBACK');
+      return res.status(503).json({ error: 'Unable to allocate a unique pairing code. Please retry shortly.' });
+    }
+
+    await client.query("DELETE FROM display_credentials WHERE display_id = $1 AND status = 'pending'", [displayId]);
+    await client.query(
+      "INSERT INTO display_credentials (display_id, credential_hash, status) VALUES ($1, $2, 'pending')",
+      [displayId, normalizedCredentialHash]
     );
-    if (result.rows.length === 0) return res.json({ found: false, isPaired: false });
+    await client.query('COMMIT');
+    return res.json({
+      pairingCode: issuedCode,
+      expiresInSeconds: PAIRING_CODE_TTL_SECONDS,
+      recovered: false,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/pairing/re-enroll - Consume a manager-issued, short-lived re-enrollment code.
+router.post('/re-enroll', pairingCodeRateLimit, async (req, res, next) => {
+  const { code, credentialHash } = req.body || {};
+  if (typeof code !== 'string' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code.toUpperCase())) {
+    return res.status(400).json({ error: 'A valid re-enrollment code is required' });
+  }
+  if (typeof credentialHash !== 'string' || !/^[a-f0-9]{64}$/i.test(credentialHash)) {
+    return res.status(400).json({ error: 'A SHA-256 display credential hash is required' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const reEnrollmentCodeHash = hashDisplayReEnrollmentCode(code.toUpperCase());
+    // Claim the display row first, then lock its credential rows. Revocation and
+    // re-pair use this same order, so either revocation wins and the code is
+    // cleared, or enrollment commits first and revocation sees the new row.
+    const enrolled = await consumeDisplayReEnrollment(
+      client, reEnrollmentCodeHash, credentialHash.toLowerCase()
+    );
+    if (!enrolled.ok) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Re-enrollment code is invalid, expired, or already used' });
+    }
+    await client.query('COMMIT');
+    return res.json({ success: true, displayId: enrolled.displayId });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
+
+// Enrollment status is only available to the display holding its pending/active credential.
+// Pairing codes are for manager-side pairing, not device authentication or status polling.
+router.get('/status', pairingStatusRateLimit, requireDisplayEnrollmentCredential, async (req, res, next) => {
+  try {
+
+    const result = await query(
+      'SELECT id, name, location, is_paired, created_at FROM displays WHERE id = $1',
+      [req.display.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Display is not paired', code: 'DISPLAY_NOT_PAIRED' });
+    }
     const display = result.rows[0];
-
-    // If an unpaired code has expired (>3 minutes without rotation), purge it and inform the screen
-    if (!display.is_paired && !display.is_valid) {
-      await query('DELETE FROM displays WHERE id = $1 AND is_paired = FALSE', [display.id]);
-      return res.json({ found: false, expired: true, isPaired: false });
-    }
-
-    if (display.is_paired) {
-      await query('UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1', [display.id]);
-    }
-    res.json({
+    return res.json({
       found: true,
       isPaired: display.is_paired,
       displayId: display.id,
@@ -132,7 +319,7 @@ router.get('/status', async (req, res, next) => {
       createdAt: display.created_at,
     });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
@@ -183,28 +370,53 @@ router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, nex
       return res.status(400).json({ error: `Unknown unit '${scopeCode}'` });
     }
 
-    // Only an unclaimed, unexpired code can be paired (matching current code or previous rollover code);
-    // never create or overwrite a row here.
-    const result = await query(
-      `UPDATE displays
-       SET name = $1, location = $2, department = $3, scope_code = $5, paired_by = $6,
-           is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
-           previous_pairing_code = NULL, pairing_code_prev2 = NULL
-       WHERE (pairing_code = $4 OR previous_pairing_code = $4 OR pairing_code_prev2 = $4)
-         AND is_paired = FALSE
-         AND created_at > NOW() - INTERVAL '3 minutes'
-       RETURNING *`,
-      [displayName, location ? String(location).trim() || null : null, requestedDept, pairingCode, scopeCode, req.user.id]
-    );
+    const client = await pool.connect();
+    let display;
+    try {
+      await client.query('BEGIN');
+      // Consume the code and activate only the credential hash enrolled by this display.
+      const result = await client.query(
+        `UPDATE displays
+         SET name = $1, location = $2, department = $3, scope_code = $5, paired_by = $6,
+             is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
+             pairing_code = NULL, previous_pairing_code = NULL, pairing_code_prev2 = NULL
+         WHERE (pairing_code = $4 OR previous_pairing_code = $4 OR pairing_code_prev2 = $4)
+           AND is_paired = FALSE
+           AND created_at > NOW() - INTERVAL '3 minutes'
+         RETURNING id, pairing_code, previous_pairing_code, pairing_code_prev2,
+                   name, location, scope_code, department, rotation_speed, orientation,
+                   layout_mode, is_paired, paired_at, is_online, last_seen_at,
+                   paired_by, created_at, updated_at`,
+        [displayName, location ? String(location).trim() || null : null, requestedDept, pairingCode, scopeCode, req.user.id]
+      );
+      if (result.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Pairing code not found, expired, or already used' });
+      }
+      display = result.rows[0];
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Pairing code not found, expired, or already used' });
+      const activated = await client.query(
+        `UPDATE display_credentials
+         SET status = 'active', activated_at = CURRENT_TIMESTAMP
+         WHERE display_id = $1 AND status = 'pending'
+         RETURNING id`,
+        [display.id]
+      );
+
+      if (activated.rows.length !== 1) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Display enrollment credential is missing or already consumed' });
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
     }
 
-    const display = result.rows[0];
-
-    // Newly paired displays start empty: announcements are only shown once explicitly assigned to them
-    res.json({ success: true, message: 'Display paired successfully', display });
+    // Newly paired displays start empty: announcements are only shown once explicitly assigned to them.
+    return res.json({ success: true, message: 'Display paired successfully', display });
   } catch (err) {
     next(err);
   }

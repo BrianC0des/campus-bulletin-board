@@ -45,6 +45,19 @@ function RequestRow({ request, direction, busyId, onReview }) {
   );
 }
 
+async function fetchPublishRequests() {
+  try {
+    const res = await api.get('/announcements/publish-requests');
+    return {
+      incoming: Array.isArray(res?.incoming) ? res.incoming : [],
+      outgoing: Array.isArray(res?.outgoing) ? res.outgoing : [],
+    };
+  } catch {
+    // Panel is supplementary; stay hidden when the endpoint is unreachable
+    return { incoming: [], outgoing: [] };
+  }
+}
+
 // Cross-unit publish requests: moderators see requests addressed to their unit, authors see the ones they filed.
 export default function PublishRequestsPanel({ refreshKey = 0, onChanged }) {
   const [data, setData] = useState({ incoming: [], outgoing: [] });
@@ -52,21 +65,18 @@ export default function PublishRequestsPanel({ refreshKey = 0, onChanged }) {
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    try {
-      const res = await api.get('/announcements/publish-requests');
-      setData({
-        incoming: Array.isArray(res?.incoming) ? res.incoming : [],
-        outgoing: Array.isArray(res?.outgoing) ? res.outgoing : [],
-      });
-    } catch {
-      // Panel is supplementary; stay hidden when the endpoint is unreachable
-      setData({ incoming: [], outgoing: [] });
-    }
+    setData(await fetchPublishRequests());
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load, refreshKey]);
+    let cancelled = false;
+    fetchPublishRequests().then((next) => {
+      if (!cancelled) setData(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
 
   const handleReview = async (request, action) => {
     try {

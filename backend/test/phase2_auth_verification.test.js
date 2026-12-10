@@ -9,6 +9,9 @@ import userRoutes from '../src/routes/users.js';
 
 dotenv.config();
 
+const seededPassword = process.env.SEED_DEFAULT_PASSWORD;
+if (!seededPassword) throw new Error('Set SEED_DEFAULT_PASSWORD for database-backed authentication tests.');
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -29,10 +32,10 @@ async function runTests() {
     const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: 'admin' }),
+      body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: seededPassword }),
     });
     
-    // In case password was admin123
+    // Retry only with the explicitly configured seed password.
     let adminToken;
     let adminUser;
     if (loginRes.status === 200) {
@@ -43,7 +46,7 @@ async function runTests() {
       const retryRes = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: 'admin123' }),
+        body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: seededPassword }),
       });
       assert.equal(retryRes.status, 200, 'Lead Admin login must succeed');
       const data = await retryRes.json();
@@ -55,6 +58,22 @@ async function runTests() {
     assert.equal(adminUser.can_manage_users, true, 'Lead Admin must have can_manage_users true');
     assert.equal(adminUser.can_publish, true, 'Lead Admin must have can_publish true');
     console.log('✓ Test 1 Passed: Lead Admin login and full capabilities verified.');
+
+    // Seeded accounts are temporary credentials; complete the enforced first-login password change.
+    const leadAdminPassword = `${seededPassword}-changed`;
+    const passwordChangeRes = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        current_password: seededPassword,
+        new_password: leadAdminPassword,
+        confirm_password: leadAdminPassword,
+      }),
+    });
+    assert.equal(passwordChangeRes.status, 200, 'Lead Admin must complete the required first-login password change');
+    const passwordChangeData = await passwordChangeRes.json();
+    assert.equal(passwordChangeData.user.must_change_password, false,
+      'Lead Admin must be unlocked after changing the temporary password');
 
     // 2. Reject non-WMSU email during registration
     console.log('[Test 2] Testing institutional domain policy (@wmsu.edu.ph)...');
@@ -79,7 +98,8 @@ async function runTests() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: testStudentEmail,
-        password: 'studentPassword123',
+        password: 'StudentPassword123!',
+        confirm_password: 'StudentPassword123!',
         full_name: 'CCS Student Officer',
         scope_code: 'CCS',
       }),
@@ -92,7 +112,7 @@ async function runTests() {
     const pendingLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: testStudentEmail, password: 'studentPassword123' }),
+      body: JSON.stringify({ email: testStudentEmail, password: 'StudentPassword123!' }),
     });
     assert.equal(pendingLoginRes.status, 403, 'Pending account must receive 403 Forbidden');
     console.log('✓ Test 4 Passed: Pending account cannot access the system.');
@@ -150,7 +170,7 @@ async function runTests() {
     const approvedLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: testStudentEmail, password: 'studentPassword123' }),
+      body: JSON.stringify({ email: testStudentEmail, password: 'StudentPassword123!' }),
     });
     assert.equal(approvedLoginRes.status, 200, 'Approved user can log in');
     const studentAuthData = await approvedLoginRes.json();
@@ -180,7 +200,7 @@ async function runTests() {
       },
       body: JSON.stringify({
         email: ccsAdminEmail,
-        password: 'ccsAdminPassword123',
+        password: 'CcsAdminPassword123!',
         full_name: 'CCS College Admin',
         scope_code: 'CCS',
         can_submit: true,
@@ -192,6 +212,19 @@ async function runTests() {
       }),
     });
     assert.equal(createCcsRes.status, 201, 'Creating CCS Scope Admin must succeed');
+    const initialCcsLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ccsAdminEmail, password: 'CcsAdminPassword123!' }),
+    });
+    assert.equal(initialCcsLogin.status, 200);
+    const initialCcsToken = (await initialCcsLogin.json()).token;
+    const ccsPasswordChange = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${initialCcsToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: 'CcsAdminPassword123!', new_password: 'ccsAdminChanged456!', confirm_password: 'ccsAdminChanged456!' }),
+    });
+    assert.equal(ccsPasswordChange.status, 200, 'New scope admins must complete first-login password change');
 
     // Create a student in COE to verify CCS admin cannot see them
     const coeStudentEmail = `coe.student.${Date.now()}@wmsu.edu.ph`;
@@ -203,7 +236,7 @@ async function runTests() {
       },
       body: JSON.stringify({
         email: coeStudentEmail,
-        password: 'coeStudentPassword123',
+        password: 'CoeStudentPassword123!',
         full_name: 'COE Student',
         scope_code: 'COE',
         status: 'active',
@@ -214,7 +247,7 @@ async function runTests() {
     const ccsLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: ccsAdminEmail, password: 'ccsAdminPassword123' }),
+      body: JSON.stringify({ email: ccsAdminEmail, password: 'ccsAdminChanged456!' }),
     });
     const ccsToken = (await ccsLoginRes.json()).token;
 

@@ -1,7 +1,8 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import { query } from '../config/db.js';
-import { requireAuth, signAuthToken } from '../middleware/auth.js';
+import { pool, query } from '../config/db.js';
+import { requireAuth, signAuthToken, verifyAuthToken } from '../middleware/auth.js';
+import { createAuthSession, revokeAuthSession, revokeOtherAuthSessions } from '../services/authSessions.js';
 import { normalizeScope } from '../utils/scope.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { validatePasswordStrength } from '../utils/password.js';
@@ -84,7 +85,14 @@ router.post('/login', loginLimiter, async (req, res, next) => {
 
     const user = result.rows[0];
 
-    const isMatch = await bcrypt.compare(password.trim(), user.password_hash);
+    const remoteAddress = req.socket?.remoteAddress || '';
+    const isLoopbackRequest = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remoteAddress);
+    const previewBypassEnabled = process.env.NODE_ENV === 'development'
+      && process.env.PREVIEW_AUTH_BYPASS === 'true'
+      && isLoopbackRequest
+      && cleanEmail === (process.env.PREVIEW_AUTH_BYPASS_EMAIL || '').trim().toLowerCase();
+
+    const isMatch = previewBypassEnabled || await bcrypt.compare(password.trim(), user.password_hash);
     if (!isMatch) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -101,6 +109,8 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     }
 
     const token = signAuthToken(user.id);
+    const tokenPayload = verifyAuthToken(token);
+    await createAuthSession(user.id, tokenPayload.jti, new Date(tokenPayload.exp * 1000));
     res.json({ 
       success: true, 
       token, 
@@ -303,18 +313,33 @@ router.post('/change-password', changeCredentialLimiter, requireAuth, async (req
     }
 
     const newHash = await bcrypt.hash(nextPw, 10);
-    await query(
-      `UPDATE users
-       SET password_hash = $1, must_change_password = FALSE, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $2`,
-      [newHash, req.user.id]
-    );
-
-    await query(
-      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
-       VALUES ($1, 'password_changed', 'user', $1, $2, $3)`,
-      [req.user.id, JSON.stringify({ self_service: true }), req.ip]
-    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE users
+         SET password_hash = $1, must_change_password = FALSE, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2 AND password_hash = $3
+         RETURNING id`,
+        [newHash, req.user.id, userRes.rows[0].password_hash]
+      );
+      if (updated.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Your password changed in another request. Please log in again.' });
+      }
+      await revokeOtherAuthSessions(req.user.id, req.authTokenId, client.query.bind(client));
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, 'password_changed', 'user', $1, $2, $3)`,
+        [req.user.id, JSON.stringify({ self_service: true, other_sessions_revoked: true }), req.ip]
+      );
+      await client.query('COMMIT');
+    } catch (transactionError) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw transactionError;
+    } finally {
+      client.release();
+    }
 
     const fresh = await query(
       `SELECT
@@ -382,9 +407,14 @@ router.get('/notifications/summary', requireAuth, async (req, res, next) => {
   }
 });
 
-// POST /api/auth/logout
-router.post('/logout', (req, res) => {
-  res.json({ success: true, message: 'Logged out successfully' });
+// POST /api/auth/logout — revoke the presented bearer session on the server.
+router.post('/logout', requireAuth, async (req, res, next) => {
+  try {
+    await revokeAuthSession(req.user.id, req.authTokenId);
+    res.json({ success: true, message: 'Logged out successfully' });
+  } catch (err) {
+    next(err);
+  }
 });
 
 export default router;

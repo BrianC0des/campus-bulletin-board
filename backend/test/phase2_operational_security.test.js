@@ -8,6 +8,25 @@ import userRoutes from '../src/routes/users.js';
 import collegeRoutes from '../src/routes/colleges.js';
 import { errorHandler } from '../src/middleware/errors.js';
 
+const seededPassword = process.env.SEED_DEFAULT_PASSWORD;
+if (!seededPassword) throw new Error('Set SEED_DEFAULT_PASSWORD for database-backed operational security tests.');
+const pendingUserPassword = 'isolated-pending-user-test-password';
+
+async function completeSeededAccountFirstLogin(baseUrl, token, suffix) {
+  const nextPassword = `${seededPassword}-${suffix}-changed`;
+  const response = await fetch(`${baseUrl}/api/auth/change-password`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      current_password: seededPassword,
+      new_password: nextPassword,
+      confirm_password: nextPassword,
+    }),
+  });
+  assert.equal(response.status, 200, `Seeded ${suffix} account must complete first-login password change`);
+  return nextPassword;
+}
+
 async function runSecurityAudit() {
   console.log('=== RUNNING PHASE 2 OPERATIONAL SECURITY & GRANT AUDIT ===');
 
@@ -29,7 +48,7 @@ async function runSecurityAudit() {
     
     // Ensure an isolated pending user exists for testing
     const pendingTestEmail = 'applicant.test@wmsu.edu.ph';
-    const testHash = await bcrypt.hash('admin123', 10);
+    const testHash = await bcrypt.hash(pendingUserPassword, 10);
     await query(`
       INSERT INTO users (email, password_hash, full_name, scope_code, status, can_submit)
       VALUES ($1, $2, 'Pending Test Applicant', 'CCS', 'pending', true)
@@ -58,7 +77,7 @@ async function runSecurityAudit() {
     const goodPassPendingRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: pendingTestEmail, password: 'admin123' })
+      body: JSON.stringify({ email: pendingTestEmail, password: pendingUserPassword })
     });
     assert.equal(goodPassPendingRes.status, 403, 'Correct password on pending account informs user of pending status');
     await query('DELETE FROM users WHERE email = $1', [pendingTestEmail]);
@@ -69,12 +88,13 @@ async function runSecurityAudit() {
     const ccsLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'ccs.admin@wmsu.edu.ph', password: 'admin123' })
+      body: JSON.stringify({ email: 'ccs.admin@wmsu.edu.ph', password: seededPassword })
     });
     assert.equal(ccsLoginRes.status, 200, 'CCS Admin login must succeed');
     const ccsAuth = await ccsLoginRes.json();
     const ccsToken = ccsAuth.token;
     const ccsId = ccsAuth.user.id;
+    await completeSeededAccountFirstLogin(baseUrl, ccsToken, 'ccs');
 
     const selfEscalateRes = await fetch(`${baseUrl}/api/users/${ccsId}/capabilities`, {
       method: 'PATCH',
@@ -93,11 +113,12 @@ async function runSecurityAudit() {
     const coeLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'coe.admin@wmsu.edu.ph', password: 'admin123' })
+      body: JSON.stringify({ email: 'coe.admin@wmsu.edu.ph', password: seededPassword })
     });
     assert.equal(coeLoginRes.status, 200, 'COE Admin login must succeed');
     const coeAuth = await coeLoginRes.json();
     const coeToken = coeAuth.token;
+    await completeSeededAccountFirstLogin(baseUrl, coeToken, 'coe');
 
     // Create a dummy COE student user
     const testCoeEmail = `coe.student.${Date.now()}@wmsu.edu.ph`;
@@ -144,9 +165,10 @@ async function runSecurityAudit() {
     const adminLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: 'admin123' })
+      body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: seededPassword })
     });
     const adminToken = (await adminLoginRes.json()).token;
+    await completeSeededAccountFirstLogin(baseUrl, adminToken, 'lead-admin');
 
     // 4a. Update capabilities as Lead Admin (records previous_capabilities and new_capabilities)
     const capUpdateRes = await fetch(`${baseUrl}/api/users/${dummyId}/capabilities`, {

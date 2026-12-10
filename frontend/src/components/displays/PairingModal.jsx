@@ -89,7 +89,9 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
   const dialogRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const stopScanner = useCallback(() => {
     if (scanLoopRef.current) {

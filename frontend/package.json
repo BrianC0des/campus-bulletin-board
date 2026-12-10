@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:pairing": "node --test src/utils/displayCredential.test.js src/utils/displayPairing.test.js",
+    "test:displays": "node --test src/utils/displayFormat.test.js"
   },
   "dependencies": {
     "axios": "^1.7.9",

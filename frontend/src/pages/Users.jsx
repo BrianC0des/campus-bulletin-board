@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key, PenLine, BadgeCheck, Landmark, Monitor } from 'lucide-react';
+import { AlertCircle, Users as UsersIcon, Upload, UserX, UserCheck, Building2, Check, X, Shield, Plus, Trash2, Key, PenLine, BadgeCheck, Landmark, Monitor, SlidersHorizontal, ChevronLeft, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import PasswordInput, { isPasswordStrong } from '../components/common/PasswordInput.jsx';
 import Pagination from '../components/common/Pagination.jsx';
@@ -136,18 +136,27 @@ export default function Users() {
   const [userError, setUserError] = useState('');
   const [submittingUser, setSubmittingUser] = useState(false);
   const [userSearch, setUserSearch] = useState('');
-  const [permissionFilter, setPermissionFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
   const [searchParams, setSearchParams] = useSearchParams();
+  const [permissionFilter, setPermissionFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') === 'pending' ? 'Pending' : 'All');
 
   useEffect(() => {
     if (searchParams.get('status') === 'pending') {
-      setStatusFilter('Pending');
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams]);
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [userPage, setUserPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [sortBy, setSortBy] = useState('newest');
+  const [unitSearch, setUnitSearch] = useState('');
+  const [unitsOpen, setUnitsOpen] = useState(true);
+  const [permsOpen, setPermsOpen] = useState(true);
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
+  const [bulkUnit, setBulkUnit] = useState('');
+  const [bulkError, setBulkError] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState(null);
   const { colleges, addCollege, removeCollege, getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [activeTab, setActiveTab] = useState('users');
   const [newColCode, setNewColCode] = useState('');
@@ -312,6 +321,18 @@ export default function Users() {
         ? isCampusAdminUser(u) || normalizedUserColleges.includes('Campus-Wide')
         : normalizedUserColleges.includes(String(collegeFilter).toUpperCase()));
     return matchesSearch && matchesPermission && matchesStatus && matchesCollege;
+  }).sort((a, b) => {
+    if (sortBy === 'name') {
+      return String(a.full_name || a.name || '').localeCompare(String(b.full_name || b.name || ''));
+    }
+    const aCreated = Date.parse(a.created_at || a.createdAt || '');
+    const bCreated = Date.parse(b.created_at || b.createdAt || '');
+    if (Number.isFinite(aCreated) || Number.isFinite(bCreated)) {
+      return (Number.isFinite(bCreated) ? bCreated : 0) - (Number.isFinite(aCreated) ? aCreated : 0);
+    }
+    const aId = Number(a.id);
+    const bId = Number(b.id);
+    return Number.isFinite(aId) && Number.isFinite(bId) ? bId - aId : 0;
   });
 
   const hasActiveFilters =
@@ -338,8 +359,45 @@ export default function Users() {
     safeUserPage * userPageSize
   );
 
+  const selectablePageUsers = pagedUsers.filter((u) => !isUserPending(u) && String(u.id) !== String(signedInUser?.id));
+  const allPageUsersSelected = selectablePageUsers.length > 0 && selectablePageUsers.every((u) => selectedUserIds.includes(String(u.id)));
   const activeCount = users.filter(isUserActive).length;
   const pendingCount = users.filter(isUserPending).length;
+  const toggleUserSelection = (id) => {
+    const key = String(id);
+    setSelectedUserIds((current) => current.includes(key) ? current.filter((value) => value !== key) : [...current, key]);
+  };
+
+  const togglePageSelection = () => {
+    const pageIds = selectablePageUsers.map((u) => String(u.id));
+    setSelectedUserIds((current) => allPageUsersSelected
+      ? current.filter((id) => !pageIds.includes(id))
+      : [...new Set([...current, ...pageIds])]);
+  };
+
+  const runBulkAction = async () => {
+    if (!bulkConfirm || selectedUserIds.length === 0) return;
+    setBulkBusy(true);
+    setBulkError('');
+    try {
+      if (bulkConfirm.type === 'status') {
+        await api.patch('/users/bulk/status', { user_ids: selectedUserIds, status: bulkConfirm.status });
+      } else {
+        if (!bulkUnit) throw new Error('Choose a unit before applying the change.');
+        await api.patch('/users/bulk/scope', { user_ids: selectedUserIds, scope_code: bulkUnit });
+      }
+      setSelectedUserIds([]);
+      setBulkConfirm(null);
+      await fetchUsers();
+      setAlertModal({ title: 'Bulk update complete', description: `${selectedUserIds.length} user account(s) updated.` });
+    } catch (err) {
+      setBulkError(err.message || 'The bulk update could not be completed.');
+      setBulkConfirm(null);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const activeCampusAdminCount = users.filter(
     (u) => isCampusAdminUser(u) && isUserActive(u)
   ).length;
@@ -469,7 +527,7 @@ export default function Users() {
       if (match) {
         setSelectedOrgId(match.id);
         if (!newAdviserName) setNewAdviserName(match.adviser_name || 'Prof. Faculty Adviser');
-        if (!newAdviserEmail) setNewAdviserEmail(match.adviser_email || 'bryansaavedrab272@gmail.com');
+        if (!newAdviserEmail) setNewAdviserEmail(match.adviser_email || '');
       }
     }
     setUserError('');
@@ -717,7 +775,7 @@ export default function Users() {
   };
 
   return (
-    <div>
+    <div className="page-dark users-page-dark">
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
@@ -771,24 +829,24 @@ export default function Users() {
         )}
       </div>
 
-      <div className="users-tabs-bar" role="tablist" aria-label="User and unit management sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'users'}
-          className={`wizard-step-tab ${activeTab === 'users' ? 'active' : ''}`}
-          onClick={() => setActiveTab('users')}
-        >
-          <UsersIcon size={15} /> Users ({users.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'colleges'}
-          className={`wizard-step-tab ${activeTab === 'colleges' ? 'active' : ''}`}
-          onClick={() => setActiveTab('colleges')}
-        >
-          <Building2 size={15} /> Units ({colleges.length})
+      <div className="page-tabs-row" role="tablist" aria-label="User and unit management sections">
+        {[
+          { value: 'All', label: `All Users (${users.length})` },
+          { value: 'Active', label: 'Active' },
+          { value: 'Pending', label: 'Pending Approval' },
+          { value: 'Disabled', label: 'Disabled' },
+        ].map((tab) => (
+          <button key={tab.value} type="button" role="tab"
+            aria-selected={activeTab === 'users' && statusFilter === tab.value}
+            className={`page-tab ${activeTab === 'users' && statusFilter === tab.value ? 'active' : ''}`}
+            onClick={() => { setActiveTab('users'); setStatusFilter(tab.value); setUserPage(1); }}>
+            {tab.label}
+          </button>
+        ))}
+        <button type="button" role="tab" aria-selected={activeTab === 'colleges'}
+          className={`page-tab ${activeTab === 'colleges' ? 'active' : ''}`}
+          onClick={() => setActiveTab('colleges')}>
+          Units ({colleges.length})
         </button>
       </div>
 
@@ -899,73 +957,56 @@ export default function Users() {
         <small>{activeCount} active accounts</small>
       </div>
 
-      <div className="sketch-box toolbar">
-        <input
-          className="toolbar-search"
-          aria-label="Search users by name or email"
-          value={userSearch}
-          onChange={(e) => {
-            setUserSearch(e.target.value);
-            setUserPage(1);
-          }}
-          placeholder="Search name or email"
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={permissionFilter}
-          onChange={(val) => {
-            setPermissionFilter(val);
-            setUserPage(1);
-          }}
-          ariaLabel="Filter by permission"
-          options={[
-            { value: 'All', label: 'All permissions' },
-            ...CAPABILITIES.map(({ key, label }) => ({ value: key, label })),
-          ]}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={collegeFilter}
-          onChange={(val) => {
-            setCollegeFilter(val);
-            setUserPage(1);
-          }}
-          ariaLabel="Filter by unit"
-          options={collegeOptions}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={statusFilter}
-          onChange={(val) => {
-            setStatusFilter(val);
-            setUserPage(1);
-          }}
-          ariaLabel="Filter by account status"
-          options={[
-            { value: 'All', label: 'All statuses' },
-            { value: 'Active', label: 'Active' },
-            { value: 'Pending', label: 'Pending Approval' },
-            { value: 'Disabled', label: 'Disabled' },
-          ]}
-        />
-      </div>
-
-      <div className="list-view-toolbar user-view-toolbar">
-        <span>User directory ({visibleUsers.length})</span>
-      </div>
-
-      <div className="sketch-box user-table table-layout">
-        <div className="user-head">
-          <span>USER</span>
-          <span>CONTACT</span>
-          <span>UNIT</span>
-          <span>STATUS</span>
-          <span>ACTIONS</span>
+      <div className="market-toolbar">
+        <button type="button" className={`filter-toggle-pill ${filtersOpen ? 'active' : ''}`} onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
+          {filtersOpen ? <ChevronLeft size={14} /> : <SlidersHorizontal size={14} />} Filters
+        </button>
+        <div className="market-search-pill"><Search size={14} /><input aria-label="Search users by name or email" value={userSearch} onChange={(e) => { setUserSearch(e.target.value); setUserPage(1); }} placeholder="Search name or email..." /></div>
+        <CustomSelect ariaLabel="Sort users" value={sortBy} onChange={(value) => { setSortBy(value); setUserPage(1); }} options={[
+          { value: 'newest', label: 'Sort: Newest' },
+          { value: 'name', label: 'Sort: Name A–Z' },
+        ]} />
         </div>
 
-        {loading ? (
-          <div className="empty-row">Loading users...</div>
-        ) : pagedUsers.length === 0 ? (
+      <div className="market-workspace">
+        {filtersOpen && <aside className="market-filter-sidebar" aria-label="User filters">
+          <div className="filter-accordion">
+            <button type="button" className="filter-accordion-head" onClick={() => setUnitsOpen((open) => !open)} aria-expanded={unitsOpen}><span>Units</span>{unitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+            {unitsOpen && <>
+              <div className="filter-sidebar-search"><Search size={13} /><input value={unitSearch} onChange={(e) => setUnitSearch(e.target.value)} placeholder="Filter units..." aria-label="Filter units" /></div>
+              <div className="filter-sidebar-list">{collegeOptions.filter((option) => option.label.toLowerCase().includes(unitSearch.toLowerCase())).map((option) => <button key={option.value} type="button" className={`filter-sidebar-row ${collegeFilter === option.value ? 'active' : ''}`} onClick={() => { setCollegeFilter(option.value); setUserPage(1); }}><span className="filter-row-name">{option.label}</span></button>)}</div>
+            </>}
+          </div>
+          <div className="filter-accordion">
+            <button type="button" className="filter-accordion-head" onClick={() => setPermsOpen((open) => !open)} aria-expanded={permsOpen}><span>Permissions</span>{permsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+            {permsOpen && <div className="filter-sidebar-list">{[{ value: 'All', label: 'All permissions' }, ...CAPABILITIES.map(({ key, label }) => ({ value: key, label }))].map((permission) => <button key={permission.value} type="button" className={`filter-sidebar-row ${permissionFilter === permission.value ? 'active' : ''}`} onClick={() => { setPermissionFilter(permission.value); setUserPage(1); }}><span className="filter-row-name">{permission.label}</span></button>)}</div>}
+          </div>
+        </aside>}
+        <div className="market-content-area">
+      {selectedUserIds.length > 0 && (
+        <div className="bulk-user-toolbar" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '10px 12px', marginBottom: 12, border: '1px solid var(--border-color, #777)', borderRadius: 8 }}>
+          <strong>{selectedUserIds.length} selected</strong>
+          <button type="button" className="wire-button" disabled={bulkBusy} onClick={() => setBulkConfirm({ type: 'status', status: 'active', label: 'Enable selected accounts' })}>Enable</button>
+          <button type="button" className="wire-button danger" disabled={bulkBusy} onClick={() => setBulkConfirm({ type: 'status', status: 'disabled', label: 'Disable selected accounts' })}>Disable</button>
+          {isCampusAdmin && (
+            <>
+              <select aria-label="Assign selected users to unit" value={bulkUnit} onChange={(e) => setBulkUnit(e.target.value)} style={{ minWidth: 170, padding: '8px 10px' }}>
+                <option value="">Choose unit…</option>
+                {adminCollegeOptions.filter((option) => option.value).map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+              <button type="button" className="wire-button" disabled={bulkBusy || !bulkUnit} onClick={() => setBulkConfirm({ type: 'scope', label: 'Reassign selected users' })}>Change unit</button>
+            </>
+          )}
+          <button type="button" className="wire-button" disabled={bulkBusy} onClick={() => setSelectedUserIds([])}>Clear selection</button>
+        </div>
+      )}
+      {bulkError && <p role="alert" className="form-error">{bulkError}</p>}
+      {loading ? (
+        <div className="sketch-box user-table"><div className="empty-row">Loading users...</div></div>
+      ) : pagedUsers.length === 0 ? (
+        <div className="sketch-box user-table">
           <EmptyState
             icon={<UsersIcon size={26} />}
             title={hasActiveFilters ? 'No users match your filters' : 'No users found'}
@@ -977,8 +1018,18 @@ export default function Users() {
             actionLabel={hasActiveFilters ? 'Clear filters' : 'Add user +'}
             onAction={hasActiveFilters ? clearFilters : openAddUserModal}
           />
-        ) : (
-          pagedUsers.map((u) => {
+        </div>
+      ) : (
+        <div className="sketch-box user-table table-layout">
+          <div className="user-head" style={{ gridTemplateColumns: '32px 40px 1.1fr 1.5fr 1fr .8fr 1fr' }}>
+            <span><input type="checkbox" aria-label="Select eligible users on this page" checked={allPageUsersSelected} onChange={togglePageSelection} /></span>
+            <span style={{ gridColumn: '2 / span 2' }}>USER</span>
+            <span>CONTACT</span>
+            <span>UNIT</span>
+            <span>STATUS</span>
+            <span>ACTIONS</span>
+          </div>
+          {pagedUsers.map((u) => {
             const name = u.full_name || u.name || 'Admin';
             const initials = name
               .split(' ')
@@ -995,33 +1046,24 @@ export default function Users() {
             const pendingMeta = [u.department, u.position].filter(Boolean).join(' • ');
 
             return (
-              <div className="user-row" key={u.id || u.email}>
+              <div className="user-row" key={u.id || u.email} style={{ gridTemplateColumns: '32px 40px 1.1fr 1.5fr 1fr .8fr 1fr' }}>
+                <span><input type="checkbox" aria-label={"Select " + name} disabled={isPending || isSelf} checked={selectedUserIds.includes(String(u.id))} onChange={() => toggleUserSelection(u.id)} /></span>
                 <div className="user-avatar">{initials}</div>
                 <strong>{name}</strong>
                 <span>{u.email}</span>
                 <span>
                   {isPending ? (
                     <div className="pending-request-meta">
-                      <span
-                        className="orientation-badge college-scope-pill"
-                        title={formatLabel(requestedCollege)}
-                      >
+                      <span className="orientation-badge college-scope-pill" title={formatLabel(requestedCollege)}>
                         Requested: {requestedCollege === 'ALL' ? 'Campus-Wide' : requestedCollege}
                       </span>
-                      {pendingMeta && (
-                        <small className="role-college" title={pendingMeta}>
-                          {pendingMeta}
-                        </small>
-                      )}
+                      {pendingMeta && <small className="role-college" title={pendingMeta}>{pendingMeta}</small>}
                     </div>
                   ) : u.scope_code === 'ALL' ? (
                     <small className="role-college">Campus-Wide</small>
                   ) : (
                     <span className="role-college-pills">
-                      <span
-                        className="orientation-badge college-scope-pill"
-                        title={assignedCollege ? formatLabel(assignedCollege) : 'Unassigned'}
-                      >
+                      <span className="orientation-badge college-scope-pill" title={assignedCollege ? formatLabel(assignedCollege) : 'Unassigned'}>
                         {assignedCollege ? assignedCollege.toUpperCase() : 'Unassigned'}
                       </span>
                     </span>
@@ -1032,81 +1074,38 @@ export default function Users() {
                     {isPending ? 'Pending' : isActive ? 'Active' : 'Disabled'}
                   </span>
                   {!isActive && !isPending && u.disabled_reason && (
-                    <small className="disabled-reason-note" title={u.disabled_reason}>
-                      {u.disabled_reason}
-                    </small>
+                    <small className="disabled-reason-note" title={u.disabled_reason}>{u.disabled_reason}</small>
                   )}
                 </span>
                 <span className="row-actions">
                   {isPending ? (
                     <>
-                      <button
-                        type="button"
-                        className="icon-action-btn fb-posted-btn"
-                        title="Approve account"
-                        onClick={() => handleApprovePending(u)}
-                      >
-                        <Check size={15} />
-                        <span className="btn-label">Approve</span>
+                      <button type="button" className="icon-action-btn fb-posted-btn" title="Approve account" onClick={() => handleApprovePending(u)}>
+                        <Check size={15} /><span className="btn-label">Approve</span>
                       </button>
-                      <button
-                        type="button"
-                        className="icon-action-btn danger"
-                        title="Reject request"
-                        onClick={() => setRejectTarget(u)}
-                      >
-                        <X size={15} />
-                        <span className="btn-label">Reject</span>
+                      <button type="button" className="icon-action-btn danger" title="Reject request" onClick={() => setRejectTarget(u)}>
+                        <X size={15} /><span className="btn-label">Reject</span>
                       </button>
                     </>
                   ) : (
                     <>
                       {isCampusAdmin && (
-                        <button
-                          type="button"
-                          className="icon-action-btn"
-                          title={isSelf ? 'View your permissions' : 'View and edit permissions'}
-                          onClick={() => {
-                            setCapabilitiesTarget(u);
-                            setCapError('');
-                          }}
-                        >
-                          <Key size={15} />
-                          <span className="btn-label">Perms</span>
+                        <button type="button" className="icon-action-btn" title={isSelf ? 'View your permissions' : 'View and edit permissions'} onClick={() => { setCapabilitiesTarget(u); setCapError(''); }}>
+                          <Key size={15} /><span className="btn-label">Perms</span>
                         </button>
                       )}
                       {!isCampusAdminUser(u) && (
-                        <button
-                          type="button"
-                          className="icon-action-btn"
-                          title="Assign unit"
-                          onClick={() => {
-                            setScopeError('');
-                            setEditScopeCollege(assignedCollege);
-                            setEditScopeTarget(u);
-                          }}
-                        >
-                          <Shield size={15} />
-                          <span className="btn-label">Unit</span>
+                        <button type="button" className="icon-action-btn" title="Assign unit" onClick={() => { setScopeError(''); setEditScopeCollege(assignedCollege); setEditScopeTarget(u); }}>
+                          <Shield size={15} /><span className="btn-label">Unit</span>
                         </button>
                       )}
                       <button
                         type="button"
                         className={`icon-action-btn ${isActive ? 'danger' : ''}`}
                         disabled={isLastCampusAdmin}
-                        title={
-                          isLastCampusAdmin
-                            ? 'Cannot disable the last active Campus Admin'
-                            : isActive
-                              ? 'Disable account'
-                              : 'Enable account'
-                        }
+                        title={isLastCampusAdmin ? 'Cannot disable the last active Campus Admin' : isActive ? 'Disable account' : 'Enable account'}
                         aria-label={`${isActive ? 'Disable' : 'Enable'} account for ${name}`}
-                        onClick={() => {
-                          setDisableReasonOption(DISABLE_REASONS[0]);
-                          setDisableReasonCustom('');
-                          setAccountStatusTarget(u);
-                        }}
+                        onClick={() => { setDisableReasonOption(DISABLE_REASONS[0]); setDisableReasonCustom(''); setAccountStatusTarget(u); }}
                       >
                         {isActive ? <UserX size={15} /> : <UserCheck size={15} />}
                         <span className="btn-label">{isActive ? 'Disable' : 'Enable'}</span>
@@ -1116,9 +1115,9 @@ export default function Users() {
                 </span>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
 
       <Pagination
         currentPage={safeUserPage}
@@ -1126,8 +1125,26 @@ export default function Users() {
         pageSize={userPageSize}
         onPageChange={setUserPage}
       />
+        </div>
+      </div>
         </>
       )}
+
+      <ConfirmModal
+        open={Boolean(bulkConfirm)}
+        eyebrow="BULK USER ACTION"
+        title={bulkConfirm?.label || 'Confirm bulk update'}
+        description={bulkConfirm?.type === 'status' && bulkConfirm.status === 'disabled'
+          ? 'Disable ' + selectedUserIds.length + ' selected account(s)? They will no longer be able to sign in.'
+          : bulkConfirm?.type === 'scope'
+            ? 'Move ' + selectedUserIds.length + ' selected account(s) to ' + formatLabel(bulkUnit) + '?'
+            : 'Enable ' + selectedUserIds.length + ' selected account(s)?'}
+        confirmLabel={bulkBusy ? 'Applying…' : 'Confirm'}
+        cancelLabel="Cancel"
+        danger={bulkConfirm?.type === 'status' && bulkConfirm.status === 'disabled'}
+        onCancel={() => setBulkConfirm(null)}
+        onConfirm={runBulkAction}
+      />
 
       {showAddUser && (
         <div className="user-modal-wash" onClick={() => setShowAddUser(false)}>
@@ -1353,7 +1370,7 @@ export default function Users() {
                           type="email"
                           value={newAdviserEmail}
                           onChange={(e) => setNewAdviserEmail(e.target.value)}
-                          placeholder="bryansaavedrab272@gmail.com"
+                          placeholder="adviser@wmsu.edu.ph"
                         />
                       </label>
                     </div>

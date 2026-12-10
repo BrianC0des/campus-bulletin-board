@@ -17,7 +17,9 @@ import {
   verifyAndSaveFacebookConfig,
   disconnectFacebookConfig,
 } from '../services/facebookService.js';
-import { createActionToken, validateActionToken, consumeActionToken } from '../services/tokenService.js';
+import { createActionToken, validateActionToken } from '../services/tokenService.js';
+import { applyAdviserDecision, applyPublishRequestDecision } from '../services/announcementReviewService.js';
+import { escapeHtml, safeImageUrl, normalizeDateTime } from '../utils/announcementText.js';
 import { sendAdviserActionEmail, devMailbox, clearDevMailbox } from '../services/emailService.js';
 
 function renderActionStatusHtml({ success, title, message }) {
@@ -27,7 +29,7 @@ function renderActionStatusHtml({ success, title, message }) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${title} • Paskil</title>
+  <title>${escapeHtml(title)} • Paskil</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f4f1e8; margin: 0; padding: 24px; color: #101827; }
@@ -43,8 +45,8 @@ function renderActionStatusHtml({ success, title, message }) {
   <div class="card">
     <div class="badge">${success ? '✓' : '✕'}</div>
     <div class="eyebrow">PASKIL • DIGITAL SIGNAGE NETWORK</div>
-    <h2>${title}</h2>
-    <p>${message}</p>
+    <h2>${escapeHtml(title)}</h2>
+    <p>${escapeHtml(message)}</p>
     <a href="/" class="btn">Return to Control Room</a>
   </div>
 </body>
@@ -244,16 +246,16 @@ function parseAnnouncementFields(src) {
   }
 
   if (src.starts_at !== undefined && !isBlank(src.starts_at)) {
-    if (Number.isNaN(Date.parse(src.starts_at))) return { error: 'Invalid starts_at' };
-    data.starts_at = src.starts_at;
+    data.starts_at = normalizeDateTime(src.starts_at);
+    if (!data.starts_at) return { error: 'Invalid starts_at' };
   }
 
   // Indefinite announcements have no end date
   if (isTrue(src.indefinite) || src.ends_at === null || src.ends_at === 'null') {
     data.ends_at = null;
   } else if (src.ends_at !== undefined && src.ends_at !== '') {
-    if (Number.isNaN(Date.parse(src.ends_at))) return { error: 'Invalid ends_at' };
-    data.ends_at = src.ends_at;
+    data.ends_at = normalizeDateTime(src.ends_at);
+    if (!data.ends_at) return { error: 'Invalid ends_at' };
   }
 
   for (const key of ['daily_start_time', 'daily_end_time']) {
@@ -425,11 +427,48 @@ router.post('/facebook/config', requireAuth, requireCanManageFacebook, async (re
 async function findAnnouncement(id) {
   const result = await query(
     `SELECT id, title, author_id, organization_id, display_status, publish_status,
-            target_scope, target_college, image_url, image_urls, ends_at
+            target_scope, target_college, image_url, image_urls, starts_at, ends_at
      FROM announcements WHERE id = $1 AND deleted_at IS NULL`,
     [id]
   );
   return result.rows[0];
+}
+
+async function dispatchAdviserActionLinks({ announcement, organizationId, author, baseUrl }) {
+  if (!organizationId || announcement?.display_status !== 'pending' || announcement?.publish_status === 'draft') return;
+  try {
+    const orgRes = await query(
+      'SELECT name, adviser_email, adviser_name, adviser_id FROM student_organizations WHERE id = $1',
+      [organizationId]
+    );
+    const org = orgRes.rows[0];
+    const effectiveAdviserEmail = process.env.DEMO_ADVISER_EMAIL || org?.adviser_email;
+    if (!org || !effectiveAdviserEmail) return;
+
+    const { rawToken: approveToken } = await createActionToken({
+      announcementId: announcement.id,
+      action: 'approve',
+      adviserEmail: effectiveAdviserEmail,
+      adviserId: org.adviser_id,
+    });
+    const { rawToken: rejectToken } = await createActionToken({
+      announcementId: announcement.id,
+      action: 'reject',
+      adviserEmail: effectiveAdviserEmail,
+      adviserId: org.adviser_id,
+    });
+    await sendAdviserActionEmail({
+      announcement,
+      organization: org,
+      author,
+      adviserEmail: effectiveAdviserEmail,
+      approveToken,
+      rejectToken,
+      baseUrl,
+    });
+  } catch (emailErr) {
+    console.error('Failed to dispatch faculty adviser email:', emailErr);
+  }
 }
 
 // DELETE /api/announcements/facebook/config?college=... - Disconnect a college's Facebook Page (back to demo mode)
@@ -623,48 +662,19 @@ function reviewPublishRequest(decision) {
         return res.status(409).json({ error: `Request was already ${request.status}` });
       }
 
-      const approve = decision === 'approved';
-      if (approve) {
-        if (request.publish_status !== 'published' || request.display_status !== 'approved') {
-          return res.status(409).json({ error: 'The announcement is no longer approved for broadcast' });
-        }
-        const targetValues = request.target_scope === 'ALL' ? ['CAMPUS-WIDE', 'ALL'] : [request.target_scope];
-        await query(
-          `INSERT INTO announcement_displays (announcement_id, display_id, assigned_by)
-           SELECT $1, d.id, $3 FROM displays d
-           WHERE d.is_paired = TRUE AND UPPER(COALESCE(d.department, 'Campus-Wide')) = ANY($2::text[])
-             AND NOT EXISTS (
-               SELECT 1 FROM announcement_displays ad WHERE ad.announcement_id = $1 AND ad.display_id = d.id
-             )`,
-          [request.announcement_id, targetValues, req.user.id]
-        );
-      }
-
       const note = String(req.body?.reason || req.body?.review_note || '').trim().slice(0, 500) || null;
-      const updated = await query(
-        `UPDATE announcement_scope_requests
-         SET status = $1, reviewed_by = $2, reviewed_at = CURRENT_TIMESTAMP, review_note = $3
-         WHERE id = $4 AND status = 'pending'
-         RETURNING id, announcement_id, target_scope, status, review_note, reviewed_at`,
-        [decision, req.user.id, note, request.id]
-      );
-      if (updated.rows.length === 0) {
-        return res.status(409).json({ error: 'Request was already reviewed' });
+      const result = await applyPublishRequestDecision({
+        requestId: request.id,
+        decision,
+        reviewerId: req.user.id,
+        note,
+        ipAddress: req.ip,
+      });
+      if (!result.request) {
+        return res.status(result.status || 409).json({ error: result.error || 'Request could not be reviewed' });
       }
 
-      await query(
-        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
-         VALUES ($1, $2, 'announcement', $3, $4, $5)`,
-        [
-          req.user.id,
-          approve ? 'publish_request_approved' : 'publish_request_rejected',
-          request.announcement_id,
-          JSON.stringify({ target_scope: request.target_scope }),
-          req.ip,
-        ]
-      );
-
-      res.json({ success: true, request: updated.rows[0] });
+      res.json({ success: true, request: result.request });
     } catch (err) {
       next(err);
     }
@@ -687,6 +697,10 @@ router.get('/action', async (req, res, next) => {
     }
 
     const check = await validateActionToken(token);
+    if (check.valid && check.record.display_status !== 'pending') {
+      check.valid = false;
+      check.error = 'This announcement is no longer awaiting endorsement';
+    }
     if (!check.valid) {
       if (req.headers.accept?.includes('application/json') || req.query.format === 'json') {
         return res.status(400).json({ error: check.error });
@@ -730,18 +744,18 @@ router.get('/action', async (req, res, next) => {
     <div class="eyebrow">FACULTY ADVISER ENDORSEMENT</div>
     <h2>${isApprove ? 'Approve Notice & Broadcast Live' : 'Reject Notice'}</h2>
     <p style="font-size: 13px; color: #64748b; margin: 0 0 16px;">
-      You are reviewing this student announcement as the designated Faculty Adviser for <strong>${record.organization_name || 'Student Organization'}</strong>.
+      You are reviewing this student announcement as the designated Faculty Adviser for <strong>${escapeHtml(record.organization_name || 'Student Organization')}</strong>.
     </p>
 
     <div class="notice-box">
-      <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">${record.announcement_title}</div>
-      <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Submitted by: ${record.author_name} • Scope: ${record.target_scope || 'Campus-Wide'}</div>
-      ${record.announcement_body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 8px; line-height: 1.4;">${record.announcement_body}</p>` : ''}
-      ${record.image_url ? `<img src="${record.image_url}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+      <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">${escapeHtml(record.announcement_title)}</div>
+      <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Submitted by: ${escapeHtml(record.author_name)} • Scope: ${escapeHtml(record.target_scope || 'Campus-Wide')}</div>
+      ${record.announcement_body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 8px; line-height: 1.4;">${escapeHtml(record.announcement_body)}</p>` : ''}
+      ${safeImageUrl(record.image_url) ? `<img src="${escapeHtml(safeImageUrl(record.image_url))}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
     </div>
 
     <form method="POST" action="/api/announcements/action">
-      <input type="hidden" name="token" value="${token}">
+      <input type="hidden" name="token" value="${escapeHtml(token)}">
       <button type="submit" class="btn ${isApprove ? 'btn-approve' : 'btn-reject'}">
         ${isApprove ? 'Confirm & Broadcast to Screens' : 'Confirm Rejection'}
       </button>
@@ -764,7 +778,7 @@ router.post('/action', async (req, res, next) => {
       return res.status(400).json({ error: 'Action token is required' });
     }
 
-    const check = await consumeActionToken(rawToken);
+    const check = await applyAdviserDecision(rawToken, req.ip);
     if (!check.valid) {
       if (req.headers.accept?.includes('application/json') || req.body?.format === 'json') {
         return res.status(400).json({ error: check.error });
@@ -778,47 +792,6 @@ router.post('/action', async (req, res, next) => {
 
     const { record } = check;
     const isApprove = record.action === 'approve';
-
-    // Resolve adviser user UUID for 3NF foreign key integrity
-    let adviserId = record.adviser_id;
-    if (!adviserId && record.adviser_email) {
-      const uRes = await query('SELECT id FROM users WHERE email = $1', [record.adviser_email.toLowerCase().trim()]);
-      if (uRes.rows.length > 0) adviserId = uRes.rows[0].id;
-    }
-
-    if (isApprove) {
-      await query(
-        `UPDATE announcements
-         SET display_status = 'approved',
-             endorsed_by = $1,
-             endorsed_at = CURRENT_TIMESTAMP,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = $2`,
-        [adviserId, record.announcement_id]
-      );
-
-      await query(
-        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
-         VALUES ($1, 'announcement_approved_by_email', 'announcement', $2, $3, $4)`,
-        [adviserId, record.announcement_id, JSON.stringify({ adviser_email: record.adviser_email }), req.ip]
-      );
-    } else {
-      await query(
-        `UPDATE announcements
-         SET display_status = 'rejected',
-             rejection_reason = 'Notice rejected by faculty adviser via email endorsement',
-             endorsed_by = $1,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = $2`,
-        [adviserId, record.announcement_id]
-      );
-
-      await query(
-        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, details, ip_address)
-         VALUES ($1, 'announcement_rejected_by_email', 'announcement', $2, $3, $4)`,
-        [adviserId, record.announcement_id, JSON.stringify({ adviser_email: record.adviser_email }), req.ip]
-      );
-    }
 
     if (req.headers.accept?.includes('application/json') || req.body?.format === 'json') {
       return res.json({
@@ -901,9 +874,13 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
     }
     const displayIds = await filterDisplayIdsForUser(req.user, parsedDisplayIds.ids || []);
 
+    const startsAt = fields.starts_at || new Date().toISOString();
     const endsAt = fields.ends_at === undefined
-      ? new Date(Date.now() + 7 * 86400000).toISOString()
+      ? new Date(Math.max(Date.parse(startsAt), Date.now()) + 7 * 86400000).toISOString()
       : fields.ends_at;
+    if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+      return res.status(400).json({ error: 'ends_at must be after starts_at' });
+    }
 
     // Dual-track moderation:
     // If author has can_publish = true, display_status is 'approved' (unless drafted).
@@ -931,7 +908,7 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
         ...fields,
         title: resolvedTitle || 'Campus Notice',
         body: body ? body.trim() : null,
-        starts_at: fields.starts_at || new Date().toISOString(),
+        starts_at: startsAt,
         ends_at: endsAt,
         image_url: imageUrl,
         image_urls: imageUrls,
@@ -946,41 +923,14 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
       req.user.id
     );
 
-    // Phase 3b: If this is an unmoderated student org notice, dispatch 1-click action tokens to faculty adviser
-    if (resolvedOrgId && announcement.display_status === 'pending') {
-      try {
-        const orgRes = await query(
-          'SELECT name, adviser_email, adviser_name, adviser_id FROM student_organizations WHERE id = $1',
-          [resolvedOrgId]
-        );
-        const org = orgRes.rows[0];
-        const effectiveAdviserEmail = process.env.DEMO_ADVISER_EMAIL || org?.adviser_email;
-        if (org && effectiveAdviserEmail) {
-          const { rawToken: approveToken } = await createActionToken({
-            announcementId: announcement.id,
-            action: 'approve',
-            adviserEmail: effectiveAdviserEmail,
-            adviserId: org.adviser_id,
-          });
-          const { rawToken: rejectToken } = await createActionToken({
-            announcementId: announcement.id,
-            action: 'reject',
-            adviserEmail: effectiveAdviserEmail,
-            adviserId: org.adviser_id,
-          });
-          await sendAdviserActionEmail({
-            announcement,
-            organization: org,
-            author: req.user,
-            adviserEmail: effectiveAdviserEmail,
-            approveToken,
-            rejectToken,
-            baseUrl: `${req.protocol}://${req.get('host')}`,
-          });
-        }
-      } catch (emailErr) {
-        console.error('Failed to dispatch faculty adviser email:', emailErr);
-      }
+    // Drafts are not sent to advisers. Published student notices awaiting review get one-click links.
+    if (!isDraft && resolvedOrgId && announcement.display_status === 'pending') {
+      await dispatchAdviserActionLinks({
+        announcement,
+        organizationId: resolvedOrgId,
+        author: req.user,
+        baseUrl: `${req.protocol}://${req.get('host')}`,
+      });
     }
 
     res.status(201).json({ success: true, announcement });
@@ -1038,6 +988,11 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       return res.status(400).json({ error: parsed.error });
     }
     const fields = parsed.data;
+    const effectiveStartsAt = fields.starts_at ?? existing.starts_at;
+    const effectiveEndsAt = fields.ends_at !== undefined ? fields.ends_at : existing.ends_at;
+    if (effectiveStartsAt && effectiveEndsAt && Date.parse(effectiveEndsAt) <= Date.parse(effectiveStartsAt)) {
+      return res.status(400).json({ error: 'ends_at must be after starts_at' });
+    }
 
     // Invariant: Submitters without can_publish cannot elevate notice priority
     if (!req.user.can_publish) {
@@ -1083,12 +1038,35 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       updatePayload.endorsed_at = new Date().toISOString();
     }
 
+    const resultingDisplayStatus = updatePayload.display_status ?? existing.display_status;
+    const resultingPublishStatus = updatePayload.publish_status ?? existing.publish_status;
+    const shouldInvalidateActionLinks = Boolean(
+      existing.organization_id &&
+      (existing.display_status === 'pending' || resultingDisplayStatus === 'pending') &&
+      (existing.publish_status === 'published' || resultingPublishStatus === 'published')
+    );
+    const shouldRefreshAdviserLinks = Boolean(
+      existing.organization_id &&
+      resultingDisplayStatus === 'pending' &&
+      resultingPublishStatus === 'published'
+    );
+
     const announcement = await updateAnnouncementWithDisplays(
       req.params.id,
       updatePayload,
       displayIds,
-      req.user.id
+      req.user.id,
+      { revokeActionTokens: shouldInvalidateActionLinks }
     );
+
+    if (shouldRefreshAdviserLinks) {
+      await dispatchAdviserActionLinks({
+        announcement,
+        organizationId: existing.organization_id,
+        author: req.user,
+        baseUrl: `${req.protocol}://${req.get('host')}`,
+      });
+    }
 
     res.json({ success: true, announcement });
   } catch (err) {
@@ -1106,6 +1084,9 @@ router.patch('/:id/approve', requireAuth, requireCanPublish, async (req, res, ne
     if (!canAccessCollege(req.user, existing.target_college)) {
       return res.status(403).json({ error: 'Cannot approve announcement outside your scope' });
     }
+    if (existing.publish_status === 'draft') {
+      return res.status(409).json({ error: 'Drafts must be published before review' });
+    }
 
     const updated = await updateAnnouncementWithDisplays(
       req.params.id,
@@ -1115,7 +1096,8 @@ router.patch('/:id/approve', requireAuth, requireCanPublish, async (req, res, ne
         endorsed_at: new Date().toISOString()
       },
       undefined,
-      req.user.id
+      req.user.id,
+      { revokeActionTokens: true }
     );
 
     res.json({ success: true, announcement: updated });
@@ -1146,7 +1128,8 @@ router.patch('/:id/takedown', requireAuth, requireCanPublish, async (req, res, n
         takedown_reason
       },
       undefined,
-      req.user.id
+      req.user.id,
+      { revokeActionTokens: true }
     );
 
     res.json({ success: true, announcement: updated });
@@ -1166,6 +1149,10 @@ router.patch('/:id/reject', requireAuth, requireCanPublish, async (req, res, nex
       return res.status(403).json({ error: 'Cannot reject announcement outside your scope' });
     }
 
+    if (existing.publish_status === 'draft') {
+      return res.status(409).json({ error: 'Drafts must be published before review' });
+    }
+
     const rejection_reason = String(req.body?.reason || req.body?.rejection_reason || 'Rejected by administrator').trim().slice(0, 500);
 
     const updated = await updateAnnouncementWithDisplays(
@@ -1175,7 +1162,8 @@ router.patch('/:id/reject', requireAuth, requireCanPublish, async (req, res, nex
         rejection_reason
       },
       undefined,
-      req.user.id
+      req.user.id,
+      { revokeActionTokens: true }
     );
 
     res.json({ success: true, announcement: updated });

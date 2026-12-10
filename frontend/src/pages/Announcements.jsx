@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, Ban, Send } from 'lucide-react';
+import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, Ban, Send, SlidersHorizontal, ChevronLeft, ChevronDown, ChevronRight, Search, LayoutGrid, List, BadgeCheck, Radio } from 'lucide-react';
 import AnnouncementForm from '../components/announcements/AnnouncementForm.jsx';
 import AnnouncementPreview from '../components/announcements/AnnouncementPreview.jsx';
 import AssignDisplayModal from '../components/announcements/AssignDisplayModal.jsx';
@@ -8,7 +8,7 @@ import FacebookShareModal from '../components/announcements/FacebookShareModal.j
 import CrossUnitRequestModal from '../components/announcements/CrossUnitRequestModal.jsx';
 import PublishRequestsPanel from '../components/announcements/PublishRequestsPanel.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
-import LayoutToggle from '../components/common/LayoutToggle.jsx';
+import CardActionMenu from '../components/common/CardActionMenu.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
@@ -80,6 +80,25 @@ function canModerateAnnouncement(user, item) {
   return allowed.includes(target);
 }
 
+// Fetches announcements and displays together; falls back to demo data when the API is unreachable.
+async function loadAnnouncementData() {
+  try {
+    const [annRes, dispRes] = await Promise.allSettled([
+      api.get('/announcements'),
+      api.get('/displays'),
+    ]);
+    const annOk = annRes.status === 'fulfilled' && annRes.value?.announcements;
+    const dispOk = dispRes.status === 'fulfilled' && dispRes.value?.displays;
+    return {
+      announcements: annOk ? annRes.value.announcements : MOCK_ANNOUNCEMENTS,
+      displays: dispOk ? dispRes.value.displays : MOCK_DISPLAYS,
+      offline: !annOk || !dispOk,
+    };
+  } catch {
+    return { announcements: MOCK_ANNOUNCEMENTS, displays: MOCK_DISPLAYS, offline: true };
+  }
+}
+
 export default function Announcements() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [currentUser, setCurrentUser] = useState(readCampusUser);
@@ -100,6 +119,11 @@ export default function Announcements() {
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [contentLayout, setContentLayout] = useState('table');
   const [contentPage, setContentPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [sortBy, setSortBy] = useState('newest');
+  const [unitSearch, setUnitSearch] = useState('');
+  const [unitsOpen, setUnitsOpen] = useState(true);
+  const [displaysOpen, setDisplaysOpen] = useState(true);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState(null);
@@ -120,44 +144,51 @@ export default function Announcements() {
   const [takedownTarget, setTakedownTarget] = useState(null);
   const [moderationReason, setModerationReason] = useState('');
 
+  const applyAnnouncementData = (data) => {
+    setAnnouncements(data.announcements);
+    setDisplays(data.displays);
+    setApiOffline(data.offline);
+    setLoading(false);
+  };
+
   const fetchAnnouncements = async () => {
-    try {
-      setLoading(true);
-      const [annRes, dispRes] = await Promise.allSettled([
-        api.get('/announcements'),
-        api.get('/displays'),
-      ]);
-      const annOk = annRes.status === 'fulfilled' && annRes.value?.announcements;
-      const dispOk = dispRes.status === 'fulfilled' && dispRes.value?.displays;
-      setAnnouncements(annOk ? annRes.value.announcements : MOCK_ANNOUNCEMENTS);
-      setDisplays(dispOk ? dispRes.value.displays : MOCK_DISPLAYS);
-      setApiOffline(!annOk || !dispOk);
-    } catch {
-      setAnnouncements(MOCK_ANNOUNCEMENTS);
-      setDisplays(MOCK_DISPLAYS);
-      setApiOffline(true);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true);
+    applyAnnouncementData(await loadAnnouncementData());
   };
 
   useEffect(() => {
-    fetchAnnouncements();
+    let cancelled = false;
+    loadAnnouncementData().then((data) => {
+      if (cancelled) return;
+      setAnnouncements(data.announcements);
+      setDisplays(data.displays);
+      setApiOffline(data.offline);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Support deep-links from Dashboard (?new=1 or ?edit=<id>), Displays (?newForDisplay=<id>), and Notifications (?status=pending)
-  useEffect(() => {
+  // Support deep-links from Dashboard (?new=1 or ?edit=<id>), Displays (?newForDisplay=<id>), and Notifications (?status=pending).
+  // A deep link is a one-shot command: it is applied once during render (guarded by the URL string), then the
+  // effect below clears it from the URL. An ?edit link waits until announcements have loaded.
+  const deepLinkKey = searchParams.toString();
+  const [consumedDeepLink, setConsumedDeepLink] = useState('');
+  if (!deepLinkKey) {
+    // URL cleared: forget the last link so following the same link again works.
+    if (consumedDeepLink) setConsumedDeepLink('');
+  } else if (deepLinkKey !== consumedDeepLink) {
     const statusParam = searchParams.get('status');
+    const newForDisplay = searchParams.get('newForDisplay');
+    const editId = searchParams.get('edit');
     if (statusParam === 'pending') {
       setStatusFilter('Pending');
-      setSearchParams({}, { replace: true });
-      return;
-    }
-    const newForDisplay = searchParams.get('newForDisplay');
-    if (searchParams.get('new') === '1') {
+      setConsumedDeepLink(deepLinkKey);
+    } else if (searchParams.get('new') === '1') {
       setEditingAnnouncement(null);
       setIsFormOpen(true);
-      setSearchParams({}, { replace: true });
+      setConsumedDeepLink(deepLinkKey);
     } else if (newForDisplay) {
       const matched = displays.find((d) => String(d.id) === String(newForDisplay));
       const resolvedId = matched
@@ -165,25 +196,28 @@ export default function Announcements() {
         : (/^\d+$/.test(newForDisplay) ? Number(newForDisplay) : newForDisplay);
       setEditingAnnouncement({ assigned_displays: [resolvedId] });
       setIsFormOpen(true);
-      setSearchParams({}, { replace: true });
-    } else {
-      const editId = searchParams.get('edit');
-      if (editId && announcements.length > 0) {
-        const match = announcements.find((a) => String(a.id) === String(editId));
-        if (match) {
-          const readOnly = !isLeadAdmin && isCampusWide(match);
-          const isOwner = Boolean(currentUser?.id && match.author_id === currentUser.id);
-          const isTakenDown = (match.display_status || '') === 'taken_down';
-          const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
-          if (canEdit) {
-            setEditingAnnouncement(match);
-            setIsFormOpen(true);
-          }
+      setConsumedDeepLink(deepLinkKey);
+    } else if (editId && announcements.length > 0) {
+      const match = announcements.find((a) => String(a.id) === String(editId));
+      if (match) {
+        const readOnly = !isLeadAdmin && isCampusWide(match);
+        const isOwner = Boolean(currentUser?.id && match.author_id === currentUser.id);
+        const isTakenDown = (match.display_status || '') === 'taken_down';
+        const canEdit = !readOnly && (isLeadAdmin || currentUser?.can_publish || isOwner) && !(isTakenDown && !currentUser?.can_publish);
+        if (canEdit) {
+          setEditingAnnouncement(match);
+          setIsFormOpen(true);
         }
-        setSearchParams({}, { replace: true });
       }
+      setConsumedDeepLink(deepLinkKey);
     }
-  }, [searchParams, announcements, displays, setSearchParams, isLeadAdmin]);
+  }
+
+  useEffect(() => {
+    if (consumedDeepLink && consumedDeepLink === deepLinkKey) {
+      setSearchParams({}, { replace: true });
+    }
+  }, [consumedDeepLink, deepLinkKey, setSearchParams]);
 
   const collegeOptions = useMemo(() => {
     if (!isLeadAdmin) {
@@ -241,7 +275,23 @@ export default function Announcements() {
         return false;
       });
     return matchesSearch && matchesStatus && matchesCollege && matchesDisplay;
+  }).sort((a, b) => {
+    if (sortBy === 'title') return String(a.title || '').localeCompare(String(b.title || ''));
+    if (sortBy === 'priority') return Number(Boolean(b.priority === 'emergency')) - Number(Boolean(a.priority === 'emergency'));
+    return 0;
   });
+
+  const unitCounts = useMemo(() => {
+    const map = new Map();
+    announcements.forEach((a) => {
+      const code = isCampusWide(a) ? 'Campus-Wide' : String(a.target_college || a.target_scope || 'Campus-Wide').trim();
+      map.set(code, (map.get(code) || 0) + 1);
+    });
+    return collegeOptions
+      .filter((opt) => opt.value !== 'All')
+      .map((opt) => ({ ...opt, count: map.get(opt.value) || 0 }))
+      .filter((opt) => opt.label.toLowerCase().includes(unitSearch.toLowerCase()));
+  }, [announcements, collegeOptions, unitSearch]);
 
   const contentPageSize = contentLayout === 'table' ? 5 : 4;
   const safeContentPage = Math.min(
@@ -475,7 +525,7 @@ export default function Announcements() {
   // the in-progress draft is not lost when the preview closes.
   if (previewData || isFormOpen) {
     return (
-      <>
+      <div className="page-dark">
         {isFormOpen && (
           <div style={previewData ? { display: 'none' } : undefined}>
             <AnnouncementForm
@@ -495,7 +545,7 @@ export default function Announcements() {
             onClose={() => setPreviewData(null)}
           />
         )}
-      </>
+      </div>
     );
   }
 
@@ -519,7 +569,7 @@ export default function Announcements() {
   ];
 
   return (
-    <div>
+    <div className="page-dark">
       {apiOffline && (
         <div className="offline-banner" role="status">
           <AlertCircle size={15} />
@@ -553,96 +603,111 @@ export default function Announcements() {
 
       <PublishRequestsPanel refreshKey={requestsRefreshKey} onChanged={fetchAnnouncements} />
 
-      <div className="sketch-box toolbar">
-        <input
-          className="toolbar-search"
-          aria-label="Search announcements"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setContentPage(1);
-          }}
-          placeholder="Search announcements"
-        />
+      <div className="page-tabs-row" role="tablist" aria-label="Announcement status tabs">
+        {[
+          { value: 'All', label: 'All' },
+          { value: 'active', label: 'Active' },
+          { value: 'scheduled', label: 'Scheduled' },
+          { value: 'pending', label: 'Pending Review' },
+          { value: 'draft', label: 'Draft' },
+          { value: 'expired', label: 'Expired' },
+        ].map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === tab.value}
+            className={`page-tab ${statusFilter === tab.value ? 'active' : ''}`}
+            onClick={() => {
+              setStatusFilter(tab.value);
+              setContentPage(1);
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="market-toolbar">
+        <button
+          type="button"
+          className={`filter-toggle-pill ${filtersOpen ? 'active' : ''}`}
+          onClick={() => setFiltersOpen((open) => !open)}
+          aria-expanded={filtersOpen}
+        >
+          {filtersOpen ? <ChevronLeft size={14} /> : <SlidersHorizontal size={14} />}
+          Filters
+        </button>
+        <div className="market-search-pill">
+          <Search size={14} />
+          <input
+            aria-label="Search announcements"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setContentPage(1);
+            }}
+            placeholder="Search announcements..."
+          />
+        </div>
         <CustomSelect
-          className="toolbar-filter"
-          value={collegeFilter}
-          onChange={(val) => {
-            setCollegeFilter(val);
-            setContentPage(1);
-          }}
-          ariaLabel="Filter by unit"
-          options={collegeOptions}
-        />
-        <CustomSelect
-          className="toolbar-filter"
-          value={statusFilter}
-          onChange={(val) => {
-            setStatusFilter(val);
-            setContentPage(1);
-          }}
-          ariaLabel="Filter by announcement status"
+          ariaLabel="Sort announcements"
+          value={sortBy}
+          onChange={(value) => { setSortBy(value); setContentPage(1); }}
           options={[
-            { value: 'All', label: 'All statuses' },
-            { value: 'pending', label: 'Pending Review' },
-            { value: 'approved', label: 'Approved' },
-            { value: 'active', label: 'Active' },
-            { value: 'draft', label: 'Draft' },
-            { value: 'scheduled', label: 'Scheduled' },
-            { value: 'expired', label: 'Expired' },
-            { value: 'rejected', label: 'Rejected' },
-            { value: 'taken_down', label: 'Taken Down' },
+            { value: 'newest', label: 'Sort: Newest' },
+            { value: 'priority', label: 'Sort: Priority first' },
+            { value: 'title', label: 'Sort: Title A–Z' },
           ]}
         />
-        <CustomSelect
-          className="toolbar-filter"
-          value={displayFilter}
-          onChange={(val) => {
-            setDisplayFilter(val);
-            setContentPage(1);
-          }}
-          ariaLabel="Filter by display"
-          options={displayOptions}
-        />
-      </div>
-
-      <div className="list-view-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <span className="toolbar-caption">
-          {filteredAnnouncements.length} announcement{filteredAnnouncements.length === 1 ? '' : 's'}
-        </span>
-        <LayoutToggle
-          value={contentLayout}
-          onChange={(layout) => {
-            setContentLayout(layout);
-            setContentPage(1);
-          }}
-        />
-      </div>
-
-      <div className={`sketch-box content-table ${contentLayout}-layout`}>
-        <div className="table-head">
-          <span>CONTENT</span>
-          <span>STATUS</span>
-          <span>DISPLAY</span>
-          <span>ACTIONS</span>
+        <div className="density-toggle-group" role="group" aria-label="View density">
+          <button type="button" className={`density-toggle-btn ${contentLayout === 'cards' ? 'active' : ''}`} onClick={() => { setContentLayout('cards'); setContentPage(1); }} aria-label="Grid view" title="Grid view"><LayoutGrid size={15} /></button>
+          <button type="button" className={`density-toggle-btn ${contentLayout === 'table' ? 'active' : ''}`} onClick={() => { setContentLayout('table'); setContentPage(1); }} aria-label="List view" title="List view"><List size={15} /></button>
         </div>
+      </div>
 
-        {loading ? (
-          <div className="empty-row">Loading announcements...</div>
-        ) : pagedContent.length === 0 ? (
-          <EmptyState
-            icon={<Megaphone size={26} />}
-            title={filtersActive ? 'No announcements match your filters' : 'No announcements yet'}
-            description={
-              filtersActive
-                ? 'Try clearing or adjusting your search, unit, status, or display filters.'
-                : 'Create your first announcement using a ready-made template or upload a graphic poster.'
-            }
-            actionLabel={filtersActive ? 'Clear filters' : 'Create announcement +'}
-            onAction={filtersActive ? handleClearFilters : handleOpenCreate}
-          />
-        ) : (
-          pagedContent.map((item, index) => {
+      <div className="market-workspace">
+        {filtersOpen && (
+          <aside className="market-filter-sidebar" aria-label="Content filters">
+            <div className="filter-accordion">
+              <button type="button" className="filter-accordion-head" onClick={() => setUnitsOpen((open) => !open)} aria-expanded={unitsOpen}>
+                <span>Units</span>{unitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {unitsOpen && <>
+                <div className="filter-sidebar-search"><Search size={13} /><input value={unitSearch} onChange={(e) => setUnitSearch(e.target.value)} placeholder="Filter units..." aria-label="Filter units" /></div>
+                <div className="filter-sidebar-list">
+                  <button type="button" className={`filter-sidebar-row ${collegeFilter === 'All' ? 'active' : ''}`} onClick={() => { setCollegeFilter('All'); setContentPage(1); }}>
+                    <span className="filter-sidebar-row-left"><span className="filter-row-avatar">ALL</span><span className="filter-row-text"><span className="filter-row-name">All Units</span><span className="filter-row-sub">Visible notices</span></span></span><span className="filter-row-stat">{announcements.length}</span>
+                  </button>
+                  {unitCounts.map((unit) => <button key={unit.value} type="button" className={`filter-sidebar-row ${collegeFilter === unit.value ? 'active' : ''}`} onClick={() => { setCollegeFilter(unit.value); setContentPage(1); }}>
+                    <span className="filter-sidebar-row-left"><span className="filter-row-avatar">{String(unit.shortLabel || unit.value).slice(0, 3)}</span><span className="filter-row-text"><span className="filter-row-name">{unit.label}</span><span className="filter-row-sub">{unit.count} notice{unit.count === 1 ? '' : 's'}</span></span></span><span className="filter-row-stat">{unit.count}</span>
+                  </button>)}
+                </div>
+              </>}
+            </div>
+            <div className="filter-accordion">
+              <button type="button" className="filter-accordion-head" onClick={() => setDisplaysOpen((open) => !open)} aria-expanded={displaysOpen}>
+                <span>Displays</span>{displaysOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
+              {displaysOpen && <div className="filter-sidebar-list">{displayOptions.map((display) => <button key={display.value} type="button" className={`filter-sidebar-row ${displayFilter === display.value ? 'active' : ''}`} onClick={() => { setDisplayFilter(display.value); setContentPage(1); }}><span className="filter-row-name">{display.label}</span></button>)}</div>}
+            </div>
+          </aside>
+        )}
+        <div className="market-content-area">
+          {loading ? (
+            <div className="sketch-box content-table"><div className="empty-row">Loading announcements...</div></div>
+          ) : pagedContent.length === 0 ? (
+            <div className="sketch-box content-table"><EmptyState
+              icon={<Megaphone size={26}/>}
+              title={filtersActive ? 'No announcements match your filters' : 'No announcements yet'}
+              description={filtersActive ? 'Try clearing or adjusting your search, unit, status, or display filters.' : 'Create your first announcement using a ready-made template or upload a graphic poster.'}
+              actionLabel={filtersActive ? 'Clear filters' : 'Create announcement +'}
+              onAction={filtersActive ? handleClearFilters : handleOpenCreate}
+            /></div>
+          ) : (
+          <div className={contentLayout === 'cards' ? 'market-card-grid' : 'sketch-box content-table table-layout'}>
+            {contentLayout === 'table' && <div className="table-head"><span>CONTENT</span><span>STATUS</span><span>DISPLAY</span><span>ACTIONS</span></div>}
+            {pagedContent.map((item, index) => {
             const displayCount = item.assigned_displays?.length || 0;
             const rawStatus = getStatusKey(item);
             const displayStatus = (item.display_status || '').toLowerCase();
@@ -815,6 +880,150 @@ export default function Announcements() {
               </span>
             );
 
+            if (isCards) {
+              const badgeTone =
+                rawStatus === 'active'
+                  ? 'lime'
+                  : rawStatus === 'scheduled'
+                    ? 'violet'
+                    : 'coral';
+              const expiryDisplay = expiryNote
+                ? expiryNote.text
+                : (displayCount > 0 ? `${displayCount} display${displayCount > 1 ? 's' : ''}` : 'Indefinite');
+              const cardActions = [
+                canModerate && isPending && {
+                  key: 'approve',
+                  label: approvingId === item.id ? 'Approving...' : 'Approve notice',
+                  icon: <CheckCircle size={14} />,
+                  tone: 'lime',
+                  disabled: approvingId === item.id,
+                  onClick: () => handleApprove(item),
+                },
+                canModerate && isPending && {
+                  key: 'reject',
+                  label: 'Reject notice',
+                  icon: <XCircle size={14} />,
+                  tone: 'danger',
+                  onClick: () => {
+                    setRejectTarget(item);
+                    setModerationReason('');
+                  },
+                },
+                {
+                  key: 'preview',
+                  label: 'Preview on screen',
+                  icon: <Eye size={14} />,
+                  onClick: () => setPreviewData(item),
+                },
+                !readOnly && {
+                  key: 'assign',
+                  label: 'Assign displays',
+                  icon: <Monitor size={14} />,
+                  onClick: () => handleOpenAssign(item),
+                },
+                !readOnly && {
+                  key: 'star',
+                  label: isStarred ? 'Remove priority' : 'Mark as priority',
+                  icon: <Star size={14} />,
+                  onClick: () => handleTogglePriority(item),
+                },
+                canRequestCrossUnit && {
+                  key: 'crossunit',
+                  label: 'Request other unit',
+                  icon: <Send size={14} />,
+                  onClick: () => setCrossUnitTarget(item),
+                },
+                canShareFb && {
+                  key: 'fb',
+                  label: item.fb_post_id ? 'Shared on Facebook' : 'Share to Facebook',
+                  icon: <Share2 size={14} />,
+                  onClick: () => setFbShareTarget(item),
+                },
+                canEdit && {
+                  key: 'edit',
+                  label: 'Edit announcement',
+                  icon: <Pencil size={14} />,
+                  onClick: () => handleOpenEdit(item),
+                },
+                canModerate && displayStatus === 'approved' && {
+                  key: 'takedown',
+                  label: 'Take down',
+                  icon: <Ban size={14} />,
+                  tone: 'danger',
+                  onClick: () => {
+                    setTakedownTarget(item);
+                    setModerationReason('');
+                  },
+                },
+                canDelete && {
+                  key: 'delete',
+                  label: 'Delete announcement',
+                  icon: <Trash2 size={14} />,
+                  tone: 'danger',
+                  onClick: () => setDeleteTarget(item),
+                },
+              ].filter(Boolean);
+
+              return (
+                <article className="market-card" key={item.id || item.title}>
+                  <div
+                    className="market-card-thumb"
+                    role="button"
+                    tabIndex={0}
+                    title={`Preview ${item.title}`}
+                    aria-label={`Preview of ${item.title}`}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setPreviewData(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setPreviewData(item);
+                      }
+                    }}
+                  >
+                    {thumbSrc ? (
+                      <img
+                        src={getImageUrl(thumbSrc)}
+                        alt={item.title}
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div style={{ textAlign: 'center', padding: 14 }}>
+                        <Megaphone size={26} style={{ color: '#8f97a6', marginBottom: 6 }} />
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#9ba3b0' }}>
+                          {formatLabel(item.target_college || 'Campus-Wide')}
+                        </div>
+                      </div>
+                    )}
+                    <span className={`market-card-corner-badge ${badgeTone}`} title={statusBadgeTitle}>
+                      <Radio size={14} />
+                    </span>
+                  </div>
+                  <div className="market-card-title-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                      <h4 className="market-card-title">{item.title}</h4>
+                      {displayStatus === 'approved' && (
+                        <BadgeCheck size={15} style={{ color: rawStatus === 'active' ? 'var(--lime)' : 'var(--violet)', flexShrink: 0 }} />
+                      )}
+                    </div>
+                    <CardActionMenu actions={cardActions} label={`Actions for ${item.title}`} />
+                  </div>
+                  <div className="market-card-stats">
+                    <div className="market-stat-col">
+                      <span>Status</span>
+                      <strong>{statusText}</strong>
+                    </div>
+                    <div className="market-stat-col">
+                      <span>{expiryNote ? 'Expires' : 'Displays'}</span>
+                      <strong>{expiryDisplay}</strong>
+                    </div>
+                  </div>
+                </article>
+              );
+            }
+
             return (
               <div className="content-row" key={item.id || item.title}>
                 <div
@@ -852,11 +1061,6 @@ export default function Announcements() {
                       <span className="board-preview-photo" />
                     </>
                   )}
-                  {isCards && (
-                    <span className={`content-status ${rawStatus}`} title={statusBadgeTitle}>
-                      {statusText}
-                    </span>
-                  )}
                 </div>
 
                 <div className="content-title-cell" style={{ minWidth: 0 }}>
@@ -873,11 +1077,9 @@ export default function Announcements() {
                   </div>
                 </div>
 
-                {!isCards && (
-                  <span className={`content-status ${rawStatus}`} title={statusBadgeTitle}>
-                    {statusText}
-                  </span>
-                )}
+                <span className={`content-status ${rawStatus}`} title={statusBadgeTitle}>
+                  {statusText}
+                </span>
 
                 <span className="assignment-cell">
                   <span className={displayCount === 0 ? 'assignment-none' : 'assignment-summary'}>
@@ -895,11 +1097,13 @@ export default function Announcements() {
                   )}
                 </span>
 
-                {isCards ? <div className="card-footer">{renderActions()}</div> : renderActions()}
+                {renderActions()}
               </div>
             );
-          })
-        )}
+            })}
+          </div>
+          )}
+        </div>
       </div>
 
       <Pagination
@@ -910,6 +1114,7 @@ export default function Announcements() {
       />
 
       <AssignDisplayModal
+        key={`assign-${assigningAnnouncement?.id ?? 'closed'}`}
         announcement={assigningAnnouncement}
         displays={displays}
         saving={savingAssign}
@@ -919,6 +1124,7 @@ export default function Announcements() {
       />
 
       <FacebookShareModal
+        key={`fb-${fbShareTarget?.id ?? 'closed'}`}
         announcement={fbShareTarget}
         onClose={() => setFbShareTarget(null)}
         onPublished={(id, res) => {
@@ -997,6 +1203,7 @@ export default function Announcements() {
       </ConfirmModal>
 
       <CrossUnitRequestModal
+        key={`xunit-${crossUnitTarget?.id ?? 'closed'}`}
         announcement={crossUnitTarget}
         onClose={() => setCrossUnitTarget(null)}
         onSubmitted={(item, target) => {

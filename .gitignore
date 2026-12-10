@@ -42,3 +42,6 @@ package-lock.json
 .deployment_archive/
 docs/
 fixes.md
+
+# Local browser automation artifacts
+.playwright-mcp/

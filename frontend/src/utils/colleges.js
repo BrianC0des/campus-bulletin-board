@@ -103,30 +103,44 @@ export function getCollegeOptions({
   return options;
 }
 
+// Resolves to the server's college list, or null when unavailable (callers keep the cached fallback).
+async function fetchCollegeList() {
+  try {
+    const res = await api.get('/colleges');
+    return Array.isArray(res?.colleges) && res.colleges.length > 0 ? res.colleges : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useColleges() {
   const [colleges, setColleges] = useState(() => readCachedColleges());
 
   const refresh = useCallback(async () => {
-    try {
-      const res = await api.get('/colleges');
-      if (Array.isArray(res?.colleges) && res.colleges.length > 0) {
-        writeCachedColleges(res.colleges);
-        setColleges(res.colleges);
-      }
-    } catch {
-      // keep cached fallback when offline
+    const list = await fetchCollegeList();
+    if (list) {
+      writeCachedColleges(list);
+      setColleges(list);
     }
   }, []);
 
   useEffect(() => {
-    refresh();
+    let cancelled = false;
+    fetchCollegeList().then((list) => {
+      if (cancelled || !list) return;
+      writeCachedColleges(list);
+      setColleges(list);
+    });
     const onUpdated = (e) => {
       if (Array.isArray(e.detail)) setColleges(e.detail);
       else setColleges(readCachedColleges());
     };
     window.addEventListener(EVENT_NAME, onUpdated);
-    return () => window.removeEventListener(EVENT_NAME, onUpdated);
-  }, [refresh]);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(EVENT_NAME, onUpdated);
+    };
+  }, []);
 
   const addCollege = async ({ code, name, category = 'Academic Colleges' }) => {
     const cleanCode = String(code || '').trim().toUpperCase().replace(/\s+/g, '-');

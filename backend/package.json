@@ -8,7 +8,9 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "migrate": "node src/config/migrate.js",
-    "test": "node test/phase2_auth_verification.test.js && node test/phase2_edge_case_audit.test.js && node test/phase2_operational_security.test.js && node test/server_boot_e2e.test.js && node test/phase3a_announcements_3nf.test.js && node test/phase3b_email_tokens.test.js"
+    "test": "node test/phase2_auth_verification.test.js && node test/phase2_edge_case_audit.test.js && node test/phase2_operational_security.test.js && node test/server_boot_e2e.test.js && node test/phase3a_announcements_3nf.test.js && node test/phase3b_email_tokens.test.js",
+    "test:isolated": "bash scripts/test_suite_isolated.sh",
+    "test:static": "node test/phase2_migration_preflight.test.js && node test/phase2_seed_guard.test.js && node test/phase2_pairing_route_guard.test.js && PASKIL_ENABLE_TEST_MODE=true NODE_ENV=test node test/phase2_auth_session_invalidation.test.js && PASKIL_ENABLE_TEST_MODE=true NODE_ENV=test node test/phase2_rate_limit_guard.test.js && node test/phase2_rate_limit_proxy.test.js && PASKIL_ENABLE_TEST_MODE=true NODE_ENV=test node test/phase2_test_mode_guards.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",

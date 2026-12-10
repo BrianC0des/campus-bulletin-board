@@ -1,7 +1,14 @@
 import express from 'express';
-import { query } from '../config/db.js';
-import { requireAdmin, requireCanManageDisplays, requireDisplayCredential } from '../middleware/auth.js';
+import crypto from 'node:crypto';
+import { pool, query } from '../config/db.js';
+import {
+  requireAdmin,
+  requireCanManageDisplays,
+  requireDisplayCredential,
+  hashDisplayReEnrollmentCode,
+} from '../middleware/auth.js';
 import { canAccessCollege, normalizeCollege, normalizeDepartment, scopeSqlValues } from '../utils/scope.js';
+import { lockDisplayCredentialRows, revokeDisplayCredentials } from './displayCredentialTransactions.js';
 
 const router = express.Router();
 
@@ -9,6 +16,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ORIENTATIONS = ['landscape', 'portrait'];
 const LAYOUT_MODES = ['carousel', 'split_2', 'grid_4'];
 const DEFAULT_ROTATION_SECONDS = 10;
+
+// All display credential writers take locks in the same order: display row, then
+// its credential rows. A writer that inserts credentials must hold the display
+// lock until commit so revocation cannot miss an uncommitted insertion.
+async function lockDisplayAndCredentials(client, displayId) {
+  return lockDisplayCredentialRows(client, displayId);
+}
 
 // Lead admins manage every display; other admins only their assigned colleges (see utils/scope.js).
 // Campus-Wide displays are included only when the admin's allowed_colleges explicitly contains 'ALL' / 'Campus-Wide'.
@@ -72,21 +86,19 @@ const LOCAL_TS = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')";
 // GET /api/displays/active-content - Slide feed for physical display screens
 router.get('/active-content', requireDisplayCredential, async (req, res, next) => {
   try {
-    const { display_id } = req.query;
-    if (display_id !== undefined && !UUID_RE.test(String(display_id))) {
-      return res.status(400).json({ error: 'Invalid display_id' });
+    // Display identity is derived exclusively from the authenticated credential.
+    // Reject the legacy query parameter rather than silently honoring a caller-selected ID.
+    if (req.query.display_id !== undefined) {
+      return res.status(400).json({ error: 'display_id is not accepted; display identity comes from authentication', code: 'DISPLAY_ID_NOT_ACCEPTED' });
     }
-
-    const params = [];
-    let displayFilter = '';
-    if (display_id) {
-      params.push(display_id);
-      displayFilter = ' AND d.id = $1';
-    }
+    const displayId = req.display.id;
+    const params = [displayId];
+    const displayFilter = ' AND d.id = $1';
 
     // base: everything currently showable (explicitly assigned or Campus-Wide emergency);
     // visible: emergency override per display; dedup: one row per announcement
     const result = await query(
+
       `WITH base AS (
          SELECT
            d.id AS display_id,
@@ -155,19 +167,21 @@ router.get('/active-content', requireDisplayCredential, async (req, res, next) =
     let orientation = 'landscape';
     let layoutMode = 'carousel';
     let displayName = null;
-    if (display_id) {
-      await query(
-        'UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1',
-        [display_id]
-      );
-      const display = await query('SELECT name, rotation_speed, orientation, layout_mode FROM displays WHERE id = $1', [display_id]);
-      if (display.rows.length > 0) {
-        rotationSeconds = display.rows[0].rotation_speed || DEFAULT_ROTATION_SECONDS;
-        orientation = display.rows[0].orientation || 'landscape';
-        layoutMode = display.rows[0].layout_mode || 'carousel';
-        displayName = display.rows[0].name || null;
-      }
+    await query(
+      'UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1 AND is_paired = TRUE',
+      [displayId]
+    );
+    const display = await query(
+      'SELECT name, rotation_speed, orientation, layout_mode FROM displays WHERE id = $1 AND is_paired = TRUE',
+      [displayId]
+    );
+    if (display.rows.length === 0) {
+      return res.status(401).json({ error: 'Display is not paired', code: 'DISPLAY_NOT_PAIRED' });
     }
+    rotationSeconds = display.rows[0].rotation_speed || DEFAULT_ROTATION_SECONDS;
+    orientation = display.rows[0].orientation || 'landscape';
+    layoutMode = display.rows[0].layout_mode || 'carousel';
+    displayName = display.rows[0].name || null;
 
     res.json({
       rotationSeconds,
@@ -183,21 +197,23 @@ router.get('/active-content', requireDisplayCredential, async (req, res, next) =
   }
 });
 
-// POST /api/displays/heartbeat - Display screen online/offline status beacon
-router.post('/heartbeat', async (req, res, next) => {
+// POST /api/displays/heartbeat - Authenticated heartbeat for the credential's own display.
+router.post('/heartbeat', requireDisplayCredential, async (req, res, next) => {
+
   try {
-    const { display_id, status } = req.body || {};
-    if (!display_id || !UUID_RE.test(String(display_id))) {
-      return res.status(400).json({ error: 'Valid display_id is required' });
+    if (req.body?.display_id !== undefined || req.body?.status !== undefined) {
+      return res.status(400).json({ error: 'Heartbeat accepts no display identity or status fields' });
     }
-    const online = status !== 'offline';
-    await query(
-      'UPDATE displays SET is_online = $1, last_seen_at = CURRENT_TIMESTAMP WHERE id = $2',
-      [online, display_id]
+    const result = await query(
+      'UPDATE displays SET is_online = TRUE, last_seen_at = CURRENT_TIMESTAMP WHERE id = $1 AND is_paired = TRUE RETURNING id',
+      [req.display.id]
     );
-    res.json({ success: true, is_online: online });
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Display is not paired', code: 'DISPLAY_NOT_PAIRED' });
+    }
+    return res.json({ success: true, is_online: true });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
@@ -271,6 +287,85 @@ router.patch('/:id', requireAdmin, requireCanManageDisplays, async (req, res, ne
     res.json({ success: true, display: result.rows[0] });
   } catch (err) {
     next(err);
+  }
+});
+
+// POST /api/displays/:id/re-pair - Open a manager-authorized, one-time enrollment window.
+router.post('/:id/re-pair', requireAdmin, requireCanManageDisplays, async (req, res, next) => {
+  try {
+    const display = await loadScopedDisplay(req, res);
+    if (!display) return;
+
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const randomGroup = () => Array.from({ length: 4 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
+    const code = `${randomGroup()}-${randomGroup()}-${randomGroup()}`;
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      if (!(await lockDisplayAndCredentials(client, req.params.id))) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Display not found' });
+      }
+      await client.query(
+        `UPDATE display_credentials
+         SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP
+         WHERE display_id = $1 AND status IN ('active', 'pending')`,
+        [req.params.id]
+      );
+      await client.query(
+        `UPDATE displays
+         SET re_enrollment_code_hash = $2,
+             re_enrollment_expires_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes',
+             re_enrollment_created_by = $3,
+             is_online = FALSE,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [req.params.id, hashDisplayReEnrollmentCode(code), req.user.id]
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    return res.json({ success: true, reEnrollmentCode: code, expiresInSeconds: 300 });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// DELETE /api/displays/:id/credential - Revoke every pending/active display credential.
+router.delete('/:id/credential', requireAdmin, requireCanManageDisplays, async (req, res, next) => {
+  try {
+    const display = await loadScopedDisplay(req, res);
+    if (!display) return;
+
+    const client = await pool.connect();
+    let revokedCount = 0;
+    try {
+      await client.query('BEGIN');
+      if (!(await lockDisplayAndCredentials(client, req.params.id))) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Display not found' });
+      }
+      const revocation = await revokeDisplayCredentials(client, req.params.id);
+      if (!revocation.found) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Display not found' });
+      }
+      revokedCount = revocation.revokedCount;
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    return res.json({ success: true, revokedCount });
+  } catch (err) {
+    return next(err);
   }
 });
 

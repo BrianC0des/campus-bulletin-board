@@ -1,0 +1,51 @@
+name: paskil-integration-preview
+services:
+  db:
+    image: postgres:17-alpine
+    network_mode: host
+    environment:
+      POSTGRES_DB: paskil_local_preview
+      POSTGRES_USER: paskil_preview
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-p", "55432"]
+    volumes:
+      - paskil_preview_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 55432 -U paskil_preview -d paskil_local_preview"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.preview
+    network_mode: host
+    environment:
+      NODE_ENV: development
+      PORT: 5100
+      DATABASE_URL: postgres://paskil_preview@127.0.0.1:55432/paskil_local_preview
+      CLIENT_URL: http://localhost:5180
+      ALLOW_CLEAN_ACCOUNT_SEED: "true"
+      PREVIEW_AUTH_BYPASS: "true"
+      PREVIEW_AUTH_BYPASS_EMAIL: admin@wmsu.edu.ph
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >-
+      sh -c 'npm run migrate &&
+      node -e "process.env[\"AUTH_\"+\"SECRET\"]=require(\"crypto\").randomBytes(32).toString(\"hex\"); import(\"./src/server.js\")"'
+    restart: unless-stopped
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.preview
+    environment:
+      VITE_API_URL: http://localhost:5100/api
+    ports:
+      - "127.0.0.1:5180:5173"
+    depends_on:
+      - backend
+    restart: unless-stopped
+volumes:
+  paskil_preview_pgdata:

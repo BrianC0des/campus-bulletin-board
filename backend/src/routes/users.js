@@ -1,12 +1,58 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import { query } from '../config/db.js';
+import { query, pool } from '../config/db.js';
 import { requireAuth, requireCanManageUsers } from '../middleware/auth.js';
 import { normalizeScope } from '../utils/scope.js';
 import { validatePasswordStrength } from '../utils/password.js';
 import { validateAdviserEmail } from '../utils/adviserValidation.js';
 
 const router = express.Router();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Runs `work(client)` inside a single transaction; any thrown error rolls everything back.
+async function inTransaction(work) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// Thrown when a change would drop the active Campus Admin count to zero. Route handlers
+// catch this specifically and respond 400; the transaction it was thrown inside has
+// already been rolled back by `inTransaction` above.
+class CampusAdminFloorError extends Error {}
+
+function isActiveCampusAdminRow(row) {
+  return Boolean(row && row.can_manage_users === true && row.scope_code === 'ALL' && row.status === 'active');
+}
+
+// Locks, in one deterministic (id-ascending) pass, every row this mutation targets plus
+// every row that currently counts as an active Campus Admin. Locking both sets in a
+// single ORDER BY id statement means every caller -- single-user or bulk -- acquires
+// locks in the same order, so concurrent requests queue behind each other instead of
+// deadlocking, and whichever one commits first is the one the other sees when it
+// re-evaluates the remaining-admin count. Must be called inside an open transaction.
+async function lockUsersAndActiveAdmins(client, targetIds) {
+  const ids = (Array.isArray(targetIds) ? targetIds : [targetIds]).map(String);
+  const result = await client.query(
+    `SELECT id, scope_code, can_manage_users, status
+     FROM users
+     WHERE id = ANY($1::uuid[])
+        OR (can_manage_users = TRUE AND scope_code = 'ALL' AND status = 'active')
+     ORDER BY id
+     FOR UPDATE`,
+    [ids]
+  );
+  return result.rows;
+}
 
 const USER_COLUMNS = `
   u.id, 
@@ -348,54 +394,78 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
       return res.status(403).json({ error: ceilingError });
     }
 
-    const target = await query(
-      `SELECT id, scope_code, can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook
-       FROM users WHERE id = $1`,
-      [id]
-    );
-    if (target.rows.length === 0) {
+    const result = await inTransaction(async (client) => {
+      const lockedRows = await lockUsersAndActiveAdmins(client, [id]);
+      const target = lockedRows.find((r) => String(r.id) === String(id));
+      if (!target) {
+        return { notFound: true };
+      }
+
+      if (!canCallerAccessUser(req.user, target.scope_code)) {
+        return { forbidden: true };
+      }
+
+      // Revoking can_manage_users from a currently-active, campus-wide admin removes their
+      // Campus Admin status exactly as disabling them would -- same floor applies.
+      if (isActiveCampusAdminRow(target) && caps.can_manage_users === false) {
+        const remainingOthers = lockedRows.filter(
+          (r) => String(r.id) !== String(id) && isActiveCampusAdminRow(r)
+        ).length;
+        if (remainingOthers === 0) {
+          throw new CampusAdminFloorError('Cannot remove user-management permission from the last active Campus Admin.');
+        }
+      }
+
+      const fullTarget = await client.query(
+        `SELECT can_submit, can_publish, can_manage_displays, can_manage_users, can_manage_facebook
+         FROM users WHERE id = $1`,
+        [id]
+      );
+      const prevCaps = {
+        can_submit: fullTarget.rows[0].can_submit,
+        can_publish: fullTarget.rows[0].can_publish,
+        can_manage_displays: fullTarget.rows[0].can_manage_displays,
+        can_manage_users: fullTarget.rows[0].can_manage_users,
+        can_manage_facebook: fullTarget.rows[0].can_manage_facebook,
+      };
+
+      await client.query(
+        `UPDATE users
+         SET can_submit = COALESCE($1, can_submit),
+             can_publish = COALESCE($2, can_publish),
+             can_manage_displays = COALESCE($3, can_manage_displays),
+             can_manage_users = COALESCE($4, can_manage_users),
+             can_manage_facebook = COALESCE($5, can_manage_facebook),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $6`,
+        [
+          caps.can_submit !== undefined ? caps.can_submit : null,
+          caps.can_publish !== undefined ? caps.can_publish : null,
+          caps.can_manage_displays !== undefined ? caps.can_manage_displays : null,
+          caps.can_manage_users !== undefined ? caps.can_manage_users : null,
+          caps.can_manage_facebook !== undefined ? caps.can_manage_facebook : null,
+          id
+        ]
+      );
+
+      const fresh = await client.query(
+        `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
+        [id]
+      );
+
+      return { updatedUser: formatUserRow(fresh.rows[0]), prevCaps };
+    });
+
+    if (result.notFound) {
       return res.status(404).json({ error: 'User not found' });
     }
-
-    if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
+    if (result.forbidden) {
       return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
     }
 
-    const prevCaps = {
-      can_submit: target.rows[0].can_submit,
-      can_publish: target.rows[0].can_publish,
-      can_manage_displays: target.rows[0].can_manage_displays,
-      can_manage_users: target.rows[0].can_manage_users,
-      can_manage_facebook: target.rows[0].can_manage_facebook,
-    };
-
-    await query(
-      `UPDATE users
-       SET can_submit = COALESCE($1, can_submit),
-           can_publish = COALESCE($2, can_publish),
-           can_manage_displays = COALESCE($3, can_manage_displays),
-           can_manage_users = COALESCE($4, can_manage_users),
-           can_manage_facebook = COALESCE($5, can_manage_facebook),
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $6`,
-      [
-        caps.can_submit !== undefined ? caps.can_submit : null,
-        caps.can_publish !== undefined ? caps.can_publish : null,
-        caps.can_manage_displays !== undefined ? caps.can_manage_displays : null,
-        caps.can_manage_users !== undefined ? caps.can_manage_users : null,
-        caps.can_manage_facebook !== undefined ? caps.can_manage_facebook : null,
-        id
-      ]
-    );
-
-    const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
-      [id]
-    );
-
-    const updatedUser = formatUserRow(fresh.rows[0]);
+    const updatedUser = result.updatedUser;
     await recordAuditLog(req.user.id, 'capabilities_updated', 'user', id, {
-      previous_capabilities: prevCaps,
+      previous_capabilities: result.prevCaps,
       new_capabilities: {
         can_submit: updatedUser.can_submit,
         can_publish: updatedUser.can_publish,
@@ -407,12 +477,19 @@ router.patch('/:id/capabilities', requireAuth, requireCanManageUsers, async (req
 
     res.json({ success: true, user: updatedUser });
   } catch (err) {
+    if (err instanceof CampusAdminFloorError) {
+      return res.status(400).json({ error: err.message });
+    }
     next(err);
   }
 });
 
 // PATCH /api/users/:id/status - Toggle account status ('active' | 'pending' | 'disabled')
-router.patch('/:id/status', requireAuth, requireCanManageUsers, (req, res, next) => setUserStatus(req, res, next));
+router.patch('/:id/status', requireAuth, requireCanManageUsers, (req, res, next) => {
+  // Keep the dynamic route from swallowing /bulk/status before its explicit handler below.
+  if (!UUID_RE.test(req.params.id)) return next('route');
+  return setUserStatus(req, res, next);
+});
 
 // Shared by PATCH /:id/status and the legacy PATCH /:id (is_active) route
 async function setUserStatus(req, res, next, override = {}) {
@@ -429,40 +506,69 @@ async function setUserStatus(req, res, next, override = {}) {
       return res.status(400).json({ error: 'You cannot disable your own account' });
     }
 
-    const target = await query('SELECT id, scope_code, status FROM users WHERE id = $1', [id]);
-    if (target.rows.length === 0) {
+    const result = await inTransaction(async (client) => {
+      const lockedRows = await lockUsersAndActiveAdmins(client, [id]);
+      const target = lockedRows.find((r) => String(r.id) === String(id));
+      if (!target) {
+        return { notFound: true };
+      }
+
+      if (!canCallerAccessUser(req.user, target.scope_code)) {
+        return { forbidden: true };
+      }
+
+      // Any transition away from 'active' removes this user's Campus Admin status if they
+      // currently hold it, so the floor applies the same as an explicit disable.
+      if (isActiveCampusAdminRow(target) && status !== 'active') {
+        const remainingOthers = lockedRows.filter(
+          (r) => String(r.id) !== String(id) && isActiveCampusAdminRow(r)
+        ).length;
+        if (remainingOthers === 0) {
+          throw new CampusAdminFloorError('Cannot disable the last active Campus Admin.');
+        }
+      }
+
+      const finalReason = status === 'disabled'
+        ? (String(disabled_reason || reason || '').trim().slice(0, 300) || null)
+        : null;
+
+      await client.query(
+        `UPDATE users
+         SET status = $1, disabled_reason = $2, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $3`,
+        [status, finalReason, id]
+      );
+
+      const fresh = await client.query(
+        `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
+        [id]
+      );
+
+      return {
+        updatedUser: formatUserRow(fresh.rows[0]),
+        previousStatus: target.status,
+        finalReason,
+      };
+    });
+
+    if (result.notFound) {
       return res.status(404).json({ error: 'User not found' });
     }
-
-    if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
+    if (result.forbidden) {
       return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
     }
 
-    const finalReason = status === 'disabled'
-      ? (String(disabled_reason || reason || '').trim().slice(0, 300) || null)
-      : null;
-
-    await query(
-      `UPDATE users
-       SET status = $1, disabled_reason = $2, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3`,
-      [status, finalReason, id]
-    );
-
-    const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
-      [id]
-    );
-
-    const updatedUser = formatUserRow(fresh.rows[0]);
     await recordAuditLog(req.user.id, 'status_changed', 'user', id, {
-      previous_status: target.rows[0].status,
+      previous_status: result.previousStatus,
       new_status: status,
-      disabled_reason: finalReason
+      disabled_reason: result.finalReason
     }, req.ip);
 
-    res.json({ success: true, user: updatedUser, administrator: updatedUser });
+    res.json({ success: true, user: result.updatedUser, administrator: result.updatedUser });
   } catch (err) {
+    if (err instanceof CampusAdminFloorError) {
+      return res.status(400).json({ error: err.message });
+    }
     next(err);
   }
 }
@@ -480,10 +586,6 @@ router.patch('/:id', requireAuth, requireCanManageUsers, (req, res, next) => {
 router.patch('/:id/scopes', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
     const { id } = req.params;
-    const target = await query('SELECT id, scope_code FROM users WHERE id = $1', [id]);
-    if (target.rows.length === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
 
     if (req.user.scope_code !== 'ALL') {
       return res.status(403).json({ error: 'Only Campus Admins can reassign organizational units.' });
@@ -491,30 +593,191 @@ router.patch('/:id/scopes', requireAuth, requireCanManageUsers, async (req, res,
 
     const rawScope = req.body?.scope_code || req.body?.college || req.body?.allowed_colleges?.[0];
     const newScope = normalizeScope(rawScope);
+    const scopeCheck = await query('SELECT code FROM org_units WHERE code = $1', [newScope]);
+    if (scopeCheck.rows.length === 0) {
+      return res.status(400).json({ error: `Invalid organizational unit '${newScope}'.` });
+    }
 
-    await query(
-      `UPDATE users SET scope_code = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [newScope, id]
-    );
+    const result = await inTransaction(async (client) => {
+      const lockedRows = await lockUsersAndActiveAdmins(client, [id]);
+      const target = lockedRows.find((r) => String(r.id) === String(id));
+      if (!target) {
+        return { notFound: true };
+      }
 
-    const fresh = await query(
-      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
-      [id]
-    );
+      // Moving a currently-active, campus-wide admin to a non-campus-wide unit demotes them
+      // out of Campus Admin status exactly as disabling them would -- same floor applies.
+      if (isActiveCampusAdminRow(target) && newScope !== 'ALL') {
+        const remainingOthers = lockedRows.filter(
+          (r) => String(r.id) !== String(id) && isActiveCampusAdminRow(r)
+        ).length;
+        if (remainingOthers === 0) {
+          throw new CampusAdminFloorError('Cannot reassign the last active Campus Admin out of Campus-Wide scope.');
+        }
+      }
 
-    const updatedUser = formatUserRow(fresh.rows[0]);
+      await client.query(
+        `UPDATE users SET scope_code = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [newScope, id]
+      );
+
+      const fresh = await client.query(
+        `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN org_units o ON u.scope_code = o.code LEFT JOIN student_organizations so ON u.organization_id = so.id WHERE u.id = $1`,
+        [id]
+      );
+
+      return { updatedUser: formatUserRow(fresh.rows[0]), previousScope: target.scope_code };
+    });
+
+    if (result.notFound) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
     await recordAuditLog(req.user.id, 'scope_reassigned', 'user', id, {
-      previous_scope: target.rows[0].scope_code,
+      previous_scope: result.previousScope,
       new_scope: newScope
     }, req.ip);
 
-    res.json({ success: true, user: updatedUser, administrator: updatedUser });
+    res.json({ success: true, user: result.updatedUser, administrator: result.updatedUser });
   } catch (err) {
+    if (err instanceof CampusAdminFloorError) {
+      return res.status(400).json({ error: err.message });
+    }
     next(err);
   }
 });
 
-// DELETE /api/users/:id - Remove user
+// PATCH /api/users/bulk/status - Bulk enable or disable accounts.
+router.patch('/bulk/status', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  try {
+    const { user_ids: rawIds, status } = req.body || {};
+    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > 100) {
+      return res.status(400).json({ error: 'user_ids must contain between 1 and 100 user IDs.' });
+    }
+    if (!['active', 'disabled'].includes(status)) {
+      return res.status(400).json({ error: "Bulk status must be 'active' or 'disabled'." });
+    }
+
+    const ids = [...new Set(rawIds.map((value) => String(value)))];
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (ids.length !== rawIds.length || ids.some((id) => !uuidPattern.test(id))) {
+      return res.status(400).json({ error: 'user_ids must contain unique valid user IDs.' });
+    }
+    if (status === 'disabled' && ids.includes(String(req.user.id))) {
+      return res.status(400).json({ error: 'You cannot disable your own account.' });
+    }
+
+    const result = await inTransaction(async (client) => {
+      const lockedRows = await lockUsersAndActiveAdmins(client, ids);
+      const targets = lockedRows.filter((row) => ids.includes(String(row.id)));
+      if (targets.length !== ids.length) return { notFound: true };
+      if (targets.some((row) => !canCallerAccessUser(req.user, row.scope_code))) {
+        return { forbidden: true };
+      }
+      if (targets.some((row) => row.status === 'pending')) return { pendingSelection: true };
+
+      if (status === 'disabled') {
+        const disabledAdminIds = new Set(targets.filter(isActiveCampusAdminRow).map((row) => String(row.id)));
+        const remainingAdmins = lockedRows.filter(
+          (row) => isActiveCampusAdminRow(row) && !disabledAdminIds.has(String(row.id))
+        ).length;
+        if (remainingAdmins === 0) {
+          throw new CampusAdminFloorError('Bulk action cannot disable the last active Campus Admin.');
+        }
+      }
+
+      const updated = await client.query(
+        "UPDATE users SET status = $1, disabled_reason = CASE WHEN $3 THEN NULL ELSE disabled_reason END, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::uuid[]) RETURNING id",
+        [status, ids, status === 'active']
+      );
+      return { updatedIds: updated.rows.map((row) => row.id) };
+    });
+
+    if (result.notFound) return res.status(404).json({ error: 'One or more selected users no longer exist.' });
+    if (result.pendingSelection) return res.status(400).json({ error: 'Pending approvals must be handled individually.' });
+    if (result.forbidden) {
+      return res.status(403).json({ error: 'Permission denied: Selection includes users outside your organizational unit.' });
+    }
+
+    await recordAuditLog(req.user.id, 'users_bulk_status_changed', 'user_batch', null, {
+      user_ids: result.updatedIds,
+      new_status: status
+    }, req.ip);
+
+    res.json({ success: true, updated: result.updatedIds.length, user_ids: result.updatedIds });
+  } catch (err) {
+    if (err instanceof CampusAdminFloorError) {
+      return res.status(400).json({ error: err.message });
+    }
+    next(err);
+  }
+});
+
+// PATCH /api/users/bulk/scope - Bulk unit reassignment (Campus Admin only).
+router.patch('/bulk/scope', requireAuth, requireCanManageUsers, async (req, res, next) => {
+  try {
+    if (req.user.scope_code !== 'ALL') {
+      return res.status(403).json({ error: 'Only Campus Admins can reassign organizational units.' });
+    }
+
+    const { user_ids: rawIds, scope_code: rawScope } = req.body || {};
+    if (typeof rawScope !== 'string' || !rawScope.trim()) {
+      return res.status(400).json({ error: 'scope_code is required.' });
+    }
+    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > 100) {
+      return res.status(400).json({ error: 'user_ids must contain between 1 and 100 user IDs.' });
+    }
+    const ids = [...new Set(rawIds.map((value) => String(value)))];
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (ids.length !== rawIds.length || ids.some((id) => !uuidPattern.test(id))) {
+      return res.status(400).json({ error: 'user_ids must contain unique valid user IDs.' });
+    }
+
+    const newScope = normalizeScope(rawScope);
+    const scopeCheck = await query('SELECT code FROM org_units WHERE code = $1', [newScope]);
+    if (scopeCheck.rows.length === 0) {
+      return res.status(400).json({ error: `Invalid organizational unit '${newScope}'.` });
+    }
+
+    const result = await inTransaction(async (client) => {
+      const lockedRows = await lockUsersAndActiveAdmins(client, ids);
+      const targets = lockedRows.filter((row) => ids.includes(String(row.id)));
+      if (targets.length !== ids.length) return { notFound: true };
+
+      if (newScope !== 'ALL') {
+        const demotedAdminIds = new Set(targets.filter(isActiveCampusAdminRow).map((row) => String(row.id)));
+        const remainingAdmins = lockedRows.filter(
+          (row) => isActiveCampusAdminRow(row) && !demotedAdminIds.has(String(row.id))
+        ).length;
+        if (remainingAdmins === 0) {
+          throw new CampusAdminFloorError('Bulk reassignment cannot move the last active Campus Admin out of Campus-Wide scope.');
+        }
+      }
+
+      const updated = await client.query(
+        'UPDATE users SET scope_code = $1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::uuid[]) RETURNING id',
+        [newScope, ids]
+      );
+      return { updatedIds: updated.rows.map((row) => row.id) };
+    });
+
+    if (result.notFound) return res.status(404).json({ error: 'One or more selected users no longer exist.' });
+
+    await recordAuditLog(req.user.id, 'users_bulk_scope_changed', 'user_batch', null, {
+      user_ids: result.updatedIds,
+      new_scope: newScope
+    }, req.ip);
+
+    res.json({ success: true, updated: result.updatedIds.length, user_ids: result.updatedIds });
+  } catch (err) {
+    if (err instanceof CampusAdminFloorError) {
+      return res.status(400).json({ error: err.message });
+    }
+    next(err);
+  }
+});
+
+// DELETE /api/users/:id - Remove user. The same Campus Admin floor applies to deletion.
 router.delete('/:id', requireAuth, requireCanManageUsers, async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -522,23 +785,46 @@ router.delete('/:id', requireAuth, requireCanManageUsers, async (req, res, next)
       return res.status(400).json({ error: 'Cannot delete your own account' });
     }
 
-    const target = await query('SELECT id, scope_code, email FROM users WHERE id = $1', [id]);
-    if (target.rows.length === 0) {
-      return res.status(404).json({ error: 'User not found' });
-    }
+    const result = await inTransaction(async (client) => {
+      const lockedRows = await lockUsersAndActiveAdmins(client, [id]);
+      const target = lockedRows.find((row) => String(row.id) === String(id));
+      if (!target) return { notFound: true };
 
-    if (!canCallerAccessUser(req.user, target.rows[0].scope_code)) {
+      if (!canCallerAccessUser(req.user, target.scope_code)) {
+        return { forbidden: true };
+      }
+
+      if (isActiveCampusAdminRow(target)) {
+        const remainingOthers = lockedRows.filter(
+          (row) => String(row.id) !== String(id) && isActiveCampusAdminRow(row)
+        ).length;
+        if (remainingOthers === 0) {
+          throw new CampusAdminFloorError('Cannot delete the last active Campus Admin.');
+        }
+      }
+
+      const deleted = await client.query(
+        'DELETE FROM users WHERE id = $1 RETURNING email, scope_code',
+        [id]
+      );
+      return { deletedUser: deleted.rows[0] };
+    });
+
+    if (result.notFound) return res.status(404).json({ error: 'User not found' });
+    if (result.forbidden) {
       return res.status(403).json({ error: 'Permission denied: User belongs to another organizational unit.' });
     }
 
-    await query('DELETE FROM users WHERE id = $1', [id]);
     await recordAuditLog(req.user.id, 'user_deleted', 'user', id, {
-      email: target.rows[0].email,
-      scope_code: target.rows[0].scope_code
+      email: result.deletedUser.email,
+      scope_code: result.deletedUser.scope_code
     }, req.ip);
 
     res.json({ success: true });
   } catch (err) {
+    if (err instanceof CampusAdminFloorError) {
+      return res.status(400).json({ error: err.message });
+    }
     next(err);
   }
 });

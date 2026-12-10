@@ -31,7 +31,7 @@ export default function App() {
   // Refresh the cached session profile so scope/role changes apply without re-login
   useEffect(() => {
     let cancelled = false;
-    let saved = null;
+    let saved;
     try {
       saved = localStorage.getItem('campus_user');
     } catch (e) {

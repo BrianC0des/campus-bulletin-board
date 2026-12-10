@@ -1,0 +1,155 @@
+/* Settings page dark styles: cards, badges, duration chips, and Facebook setup guide */
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-card {
+  background: #1f2123 !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  padding: 24px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-icon-badge {
+  background: #25272a !important;
+  border: 0 !important;
+  color: var(--lime, #c9f23a) !important;
+  border-radius: 12px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-kv-row {
+  border-bottom: 0 !important;
+  background: #25272a !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  margin-bottom: 8px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-kv-row strong {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.settings-kv-row span, .settings-hint) {
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-page-avatar {
+  background: rgba(139, 127, 232, 0.2) !important;
+  color: #c2bbf7 !important;
+  border-radius: 12px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .orientation-badge {
+  background: rgba(139, 127, 232, 0.16) !important;
+  color: #c2bbf7 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  padding: 4px 10px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .duration-chips button {
+  background: #17191b !important;
+  border: 0 !important;
+  color: #b0b7c3 !important;
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .duration-chips button.active {
+  background: var(--violet, #8B7FE8) !important;
+  color: #ffffff !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-setup-guide {
+  background: #17191b !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  padding: 16px 18px !important;
+  color: #b0b7c3 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-setup-guide :is(strong, li, ol) {
+  color: #eef0f4 !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-setup-guide code {
+  background: #25272a !important;
+  color: var(--lime, #c9f23a) !important;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fb-setup-guide a {
+  color: #c2bbf7 !important;
+}
+
+
+/* Settings keeps the shared shell header visible for account context and notifications. */
+.admin-workspace:has(.settings-page-dark) .app-shell-header {
+  display: flex !important;
+  min-height: 58px;
+  height: auto !important;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 18px !important;
+  color: #eef0f4 !important;
+  background: #1c1e21 !important;
+  border: 1px solid #292c30 !important;
+  border-radius: 16px;
+}
+
+.admin-workspace:has(.settings-page-dark) .app-shell-header > span {
+  color: #eef0f4;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.admin-workspace:has(.settings-page-dark) .app-shell-header-actions {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.admin-workspace:has(.settings-page-dark) .app-shell-header .admin-profile {
+  color: #eef0f4 !important;
+}
+
+.admin-workspace:has(.settings-page-dark) .app-shell-header .admin-profile > span {
+  width: 32px;
+  height: 32px;
+  background: var(--lime, #c9f23a);
+  color: #121416;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.admin-workspace:has(.settings-page-dark) .app-shell-header .wire-button {
+  color: #eef0f4 !important;
+  background: #25272a !important;
+  border-color: #363a40 !important;
+}
+
+.admin-workspace:has(.settings-page-dark) .app-shell-header .wire-button:hover,
+.admin-workspace:has(.settings-page-dark) .app-shell-header .wire-button:focus-visible {
+  color: var(--lime, #c9f23a) !important;
+  background: #2b2e32 !important;
+  border-color: #454b53 !important;
+}
+
+@media (max-width: 640px) {
+  .admin-workspace:has(.settings-page-dark) .app-shell-header {
+    padding: 10px 12px !important;
+  }
+
+  .admin-workspace:has(.settings-page-dark) .app-shell-header-actions {
+    gap: 8px;
+  }
+}

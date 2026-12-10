@@ -10,6 +10,9 @@ import { signAuthToken } from '../src/middleware/auth.js';
 
 dotenv.config();
 
+const seededPassword = process.env.SEED_DEFAULT_PASSWORD;
+if (!seededPassword) throw new Error('Set SEED_DEFAULT_PASSWORD for database-backed security tests.');
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -28,10 +31,21 @@ async function runEdgeCaseAudit() {
     const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: 'admin123' }),
+      body: JSON.stringify({ email: 'admin@wmsu.edu.ph', password: seededPassword }),
     });
     assert.equal(adminLogin.status, 200);
     const { token: adminToken, user: adminUser } = await adminLogin.json();
+    const leadAdminPassword = `${seededPassword}-changed`;
+    const firstLoginChange = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        current_password: seededPassword,
+        new_password: leadAdminPassword,
+        confirm_password: leadAdminPassword,
+      }),
+    });
+    assert.equal(firstLoginChange.status, 200, 'Lead Admin must complete first-login password change before protected operations');
 
     // 2. Token tampering & forgery tests
     console.log('[Audit 1] Token forgery and tampering defenses...');
@@ -96,7 +110,7 @@ async function runEdgeCaseAudit() {
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: ephemeralEmail,
-        password: 'tempPassword123',
+        password: 'TempPassword123!',
         full_name: 'Temporary User',
         scope_code: 'CCS',
         can_submit: true,
@@ -111,10 +125,20 @@ async function runEdgeCaseAudit() {
     const tempLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: ephemeralEmail, password: 'tempPassword123' }),
+      body: JSON.stringify({ email: ephemeralEmail, password: 'TempPassword123!' }),
     });
     assert.equal(tempLogin.status, 200);
     const tempToken = (await tempLogin.json()).token;
+    const tempPasswordChange = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tempToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        current_password: 'TempPassword123!',
+        new_password: 'TempUserChanged456!',
+        confirm_password: 'TempUserChanged456!',
+      }),
+    });
+    assert.equal(tempPasswordChange.status, 200, 'Temporary user must complete first-login password change');
 
     // Verify temp user can access user management
     const check1 = await fetch(`${baseUrl}/api/users`, {
@@ -146,7 +170,7 @@ async function runEdgeCaseAudit() {
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: ccsEmail,
-        password: 'ccsPassword123',
+        password: 'CcsPassword123!',
         full_name: 'CCS Lead Coordinator',
         scope_code: 'CCS',
         can_manage_users: true,
@@ -159,9 +183,19 @@ async function runEdgeCaseAudit() {
     const ccsAuth = await (await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: ccsEmail, password: 'ccsPassword123' }),
+      body: JSON.stringify({ email: ccsEmail, password: 'CcsPassword123!' }),
     })).json();
     const ccsToken = ccsAuth.token;
+    const ccsFirstLoginChange = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ccsToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        current_password: 'CcsPassword123!',
+        new_password: 'CcsAdminChanged456!',
+        confirm_password: 'CcsAdminChanged456!',
+      }),
+    });
+    assert.equal(ccsFirstLoginChange.status, 200, 'CCS admin must complete first-login password change');
 
     // Create a target user in COE
     const coeEmail = `coe.target.${Date.now()}@wmsu.edu.ph`;
@@ -170,7 +204,7 @@ async function runEdgeCaseAudit() {
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: coeEmail,
-        password: 'coePassword123',
+        password: 'CoePassword123!',
         full_name: 'COE Target User',
         scope_code: 'COE',
         status: 'active',

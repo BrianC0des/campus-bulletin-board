@@ -12,7 +12,8 @@ import userRoutes from './routes/users.js';
 import collegeRoutes from './routes/colleges.js';
 import organizationRoutes from './routes/organizations.js';
 import { errorHandler } from './middleware/errors.js';
-import { assertAuthConfig } from './middleware/auth.js';
+import { assertAuthConfig, isDevMailboxEnabled } from './middleware/auth.js';
+import { parseTrustedProxyCidrs } from './middleware/trustedProxy.js';
 import { devMailbox, clearDevMailbox } from './services/emailService.js';
 
 dotenv.config();
@@ -23,6 +24,8 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+// Trust forwarded client IPs only from explicitly configured proxy addresses.
+app.set('trust proxy', parseTrustedProxyCidrs(process.env.TRUSTED_PROXY_CIDRS));
 
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 // 10mb: base64-encoded poster PNGs would otherwise hit 413
@@ -37,15 +40,17 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', serverTime: new Date().toISOString() });
 });
 
-// dev mailbox endpoints for live testing
-app.get('/api/dev/mailbox', (req, res) => {
-  res.json({ emails: devMailbox });
-});
+// The dev mailbox is available only in an explicitly opted-in local/test runtime.
+if (isDevMailboxEnabled()) {
+  app.get('/api/dev/mailbox', (req, res) => {
+    res.json({ emails: devMailbox });
+  });
 
-app.delete('/api/dev/mailbox', (req, res) => {
-  clearDevMailbox();
-  res.json({ success: true, message: 'Dev mailbox cleared' });
-});
+  app.delete('/api/dev/mailbox', (req, res) => {
+    clearDevMailbox();
+    res.json({ success: true, message: 'Dev mailbox cleared' });
+  });
+}
 
 // api routes
 app.use('/api/auth', authRoutes);

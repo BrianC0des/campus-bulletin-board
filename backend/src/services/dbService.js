@@ -40,13 +40,14 @@ const V_DISPLAY_SCREEN_SQL = `
     a.title, a.body, a.image_url, a.starts_at, a.ends_at,
     a.image_urls, a.target_college, a.category, a.template_id, a.template_data,
     a.daily_start_time, a.daily_end_time, a.recurrence_days,
-    a.playback_duration, a.priority, a.fb_post_id, a.fb_post_url,
+    a.playback_duration, a.priority, a.display_status, a.fb_post_id, a.fb_post_url,
     a.auto_match_displays
   FROM announcements a
   JOIN announcement_displays ad ON a.id = ad.announcement_id
   JOIN displays d ON ad.display_id = d.id
   WHERE a.deleted_at IS NULL
     AND a.publish_status = 'published'
+    AND a.display_status = 'approved'
     AND CURRENT_TIMESTAMP >= a.starts_at
     AND (a.ends_at IS NULL OR CURRENT_TIMESTAMP < a.ends_at)
     AND d.is_paired = TRUE`;
@@ -85,16 +86,10 @@ try {
       page_id VARCHAR(120) NOT NULL,
       page_name VARCHAR(255) NOT NULL,
       page_access_token TEXT NOT NULL,
-      updated_by UUID REFERENCES administrator_profiles(id) ON DELETE SET NULL,
+      updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
       updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `);
-  await query("ALTER TABLE administrator_profiles ADD COLUMN IF NOT EXISTS disabled_reason TEXT");
-  await query("ALTER TABLE administrator_profiles ADD COLUMN IF NOT EXISTS allowed_colleges TEXT[] DEFAULT '{}'");
-  await query("ALTER TABLE administrator_profiles ALTER COLUMN college TYPE VARCHAR(60)");
-  await query("ALTER TABLE administrator_profiles DROP CONSTRAINT IF EXISTS chk_admin_status");
-  await query("ALTER TABLE administrator_profiles ADD CONSTRAINT chk_admin_status CHECK (status IN ('active', 'disabled', 'pending'))");
-  await query("UPDATE administrator_profiles SET allowed_colleges = ARRAY[college] WHERE (allowed_colleges IS NULL OR array_length(allowed_colleges, 1) IS NULL) AND college IS NOT NULL AND college <> 'ALL'");
   // After migrations 001/002 the 3NF views own these names; never replace them with the legacy definitions.
   const threeNfMigrated = (await query("SELECT to_regclass('public.org_units') IS NOT NULL AS ok")).rows[0].ok;
   if (!threeNfMigrated) {
@@ -222,7 +217,7 @@ export async function saveAnnouncementWithDisplays(announcementData, displayIds,
 
 // update existing announcement and refresh display links
 // Fields left `undefined` are not touched; `ends_at: null` makes the announcement indefinite.
-export async function updateAnnouncementWithDisplays(id, announcementData, displayIds, actorId) {
+export async function updateAnnouncementWithDisplays(id, announcementData, displayIds, actorId, { revokeActionTokens = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -275,6 +270,13 @@ export async function updateAnnouncementWithDisplays(id, announcementData, displ
     updateQuery += ` WHERE id = $${params.length} AND deleted_at IS NULL RETURNING *`;
 
     const ann = await client.query(updateQuery, params);
+
+    if (revokeActionTokens) {
+      await client.query(
+        'UPDATE action_tokens SET used_at = CURRENT_TIMESTAMP WHERE announcement_id = $1 AND used_at IS NULL',
+        [id]
+      );
+    }
 
     if (displayIds && Array.isArray(displayIds)) {
       await client.query('DELETE FROM announcement_displays WHERE announcement_id = $1', [id]);

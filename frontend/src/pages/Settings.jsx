@@ -15,6 +15,8 @@ const EXPIRY_PRESETS = [
   { value: 30, label: '30d' },
 ];
 
+const DEMO_FB_STATUS = { connected: false, mode: 'demo' };
+
 export default function Settings() {
   const { user, login } = useAuth();
   const { colleges, formatLabel, reload: reloadColleges } = useColleges();
@@ -48,26 +50,35 @@ export default function Settings() {
     return primaryCollegeCode ? [{ value: primaryCollegeCode, label: formatLabel(primaryCollegeCode) }] : [];
   }, [isLeadAdmin, primaryCollegeCode, formatLabel]);
 
-  const [fbCollege, setFbCollege] = useState(() => (isLeadAdmin ? 'ALL' : (fbScopeChoices[0]?.value || '')));
-  useEffect(() => {
-    if (!fbScopeChoices.some((o) => o.value === fbCollege)) {
-      setFbCollege(fbScopeChoices[0]?.value || '');
-    }
-  }, [fbScopeChoices, fbCollege]);
+  // The Facebook scope is fully determined by the user's scope (one choice at most), so derive it.
+  const fbCollege = fbScopeChoices[0]?.value || '';
 
   // Profile display name editor
   const [editingName, setEditingName] = useState(false);
   const [displayNameInput, setDisplayNameInput] = useState(user?.full_name || '');
+  // Re-sync the editor when the stored name changes (adjust-during-render, not an effect).
+  const [displayNameSource, setDisplayNameSource] = useState(user?.full_name || '');
+  if (displayNameSource !== (user?.full_name || '')) {
+    setDisplayNameSource(user?.full_name || '');
+    setDisplayNameInput(user?.full_name || '');
+  }
   const [savingName, setSavingName] = useState(false);
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
   const [profileError, setProfileError] = useState('');
 
   // Broadcast network draft state
   const [draftSettings, setDraftSettings] = useState(settings);
+  const [draftSource, setDraftSource] = useState(settings);
+  if (draftSource !== settings) {
+    setDraftSource(settings);
+    setDraftSettings(settings);
+  }
   const [networkSavedMsg, setNetworkSavedMsg] = useState('');
 
   // Facebook integration state
-  const [fbStatus, setFbStatus] = useState(null);
+  const [fetchedFbStatus, setFbStatus] = useState(null);
+  // Without a Facebook scope there is nothing to query: always demo mode.
+  const fbStatus = fbCollege ? fetchedFbStatus : DEMO_FB_STATUS;
   const [showFbForm, setShowFbForm] = useState(false);
   const [showFbGuide, setShowFbGuide] = useState(false);
   const [confirmDisconnectFb, setConfirmDisconnectFb] = useState(false);
@@ -78,18 +89,7 @@ export default function Settings() {
   const [fbSuccess, setFbSuccess] = useState('');
 
   useEffect(() => {
-    setDraftSettings(settings);
-  }, [settings]);
-
-  useEffect(() => {
-    setDisplayNameInput(user?.full_name || '');
-  }, [user?.full_name]);
-
-  useEffect(() => {
-    if (!fbCollege) {
-      setFbStatus({ connected: false, mode: 'demo' });
-      return;
-    }
+    if (!fbCollege) return undefined;
     let cancelled = false;
     api.get(`/announcements/facebook/status?college=${encodeURIComponent(fbCollege)}`)
       .then((res) => {
@@ -247,7 +247,7 @@ export default function Settings() {
     : (user?.scope_code ? formatLabel(user.scope_code) : 'No unit assigned');
 
   return (
-    <div>
+    <div className="page-dark settings-page-dark">
       <div className="page-heading">
         <div>
           <div className="eyebrow">CONTROL ROOM / SETTINGS</div>

@@ -10,9 +10,3 @@ ALTER TABLE announcement_scope_requests
 
 CREATE INDEX IF NOT EXISTS idx_scope_requests_target ON announcement_scope_requests(target_scope, status);
 CREATE INDEX IF NOT EXISTS idx_scope_requests_announcement ON announcement_scope_requests(announcement_id);
-
--- Set demo adviser email for student organizations
-UPDATE student_organizations
-SET adviser_email = 'bryansaavedrab272@gmail.com'
-WHERE adviser_email IS NULL OR adviser_email LIKE '%@wmsu.edu.ph%';
-

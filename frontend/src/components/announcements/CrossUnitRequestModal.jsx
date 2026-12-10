@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import ConfirmModal from '../common/ConfirmModal.jsx';
 import CustomSelect from '../common/CustomSelect.jsx';
 import { getCollegeOptions } from '../../utils/colleges.js';
@@ -25,11 +25,6 @@ export default function CrossUnitRequestModal({ announcement, onClose, onSubmitt
   );
 
   const target = selectedTarget || options[0]?.value || '';
-
-  useEffect(() => {
-    setSelectedTarget('');
-    setError('');
-  }, [announcement?.id]);
 
   const handleClose = () => {
     setSelectedTarget('');

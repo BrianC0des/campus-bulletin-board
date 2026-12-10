@@ -44,15 +44,10 @@ export function FacebookFeedPreview({
       ? 'ALL'
       : announcement.target_college;
 
+  // imagePage resets because the parent modal is remounted (key) per announcement.
   useEffect(() => {
-    setImagePage(0);
-  }, [announcement?.id]);
-
-  useEffect(() => {
-    if (pageName) {
-      setResolvedPageName(pageName);
-      return;
-    }
+    // An explicit pageName wins in displayPageName below; only look one up when absent.
+    if (pageName) return undefined;
     let mounted = true;
     api.get(`/announcements/facebook/status?college=${encodeURIComponent(collegeParam)}`)
       .then((res) => {
@@ -174,7 +169,7 @@ export function FacebookFeedPreview({
 export default function FacebookShareModal({ announcement, onClose, onPublished }) {
   const titleId = useId();
   const navigate = useNavigate();
-  const [caption, setCaption] = useState('');
+  const [caption, setCaption] = useState(() => (announcement ? buildDefaultFbCaption(announcement) : ''));
   const [submitting, setSubmitting] = useState(false);
   const [sendingDraft, setSendingDraft] = useState(false);
   const [composerHint, setComposerHint] = useState(null);
@@ -186,14 +181,8 @@ export default function FacebookShareModal({ announcement, onClose, onPublished 
   const renderedMediaRef = useRef(null);
 
   useEffect(() => {
-    if (!announcement) return;
-    setCaption(buildDefaultFbCaption(announcement));
-    setError('');
-    setDraftWarning('');
-    setComposerHint(null);
-    setResult(null);
-    setRenderedMedia(null);
-    renderedMediaRef.current = null;
+    // Per-announcement UI state starts fresh because the parent remounts this modal (key).
+    if (!announcement) return undefined;
     const collegeParam =
       !announcement.target_college || announcement.target_college === 'Campus-Wide'
         ? 'ALL'
