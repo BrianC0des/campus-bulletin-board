@@ -147,7 +147,15 @@ export async function sendAdviserActionEmail({
   devMailbox.unshift(emailRecord);
   if (devMailbox.length > 50) devMailbox.pop();
 
-  if (transporter) {
+  if (process.env.BREVO_API_KEY) {
+    // HTTPS email API: works on hosts that block outbound SMTP ports (e.g. Render free tier).
+    try {
+      await sendViaBrevo({ to: recipient, subject, html });
+      emailRecord.delivered_via = 'brevo';
+    } catch (err) {
+      console.warn(`[emailService] Brevo delivery failed (${err.message}), stored in devMailbox.`);
+    }
+  } else if (transporter) {
     try {
       await transporter.sendMail({
         from: process.env.FROM_EMAIL || `"Paskil Signage" <${process.env.SMTP_USER}>`,
@@ -155,10 +163,41 @@ export async function sendAdviserActionEmail({
         subject,
         html,
       });
+      emailRecord.delivered_via = 'smtp';
     } catch (err) {
       console.warn(`[emailService] SMTP transmission failed (${err.message}), stored in devMailbox.`);
     }
   }
 
   return emailRecord;
+}
+
+/**
+ * Sends one email through Brevo's transactional HTTP API.
+ * Needs BREVO_API_KEY and FROM_EMAIL (a sender address verified in Brevo).
+ */
+async function sendViaBrevo({ to, subject, html }) {
+  const senderEmail = process.env.FROM_EMAIL;
+  if (!senderEmail) throw new Error('FROM_EMAIL is not set');
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': process.env.BREVO_API_KEY,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { email: senderEmail, name: process.env.FROM_NAME || 'PASKIL' },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 200);
+    throw new Error(`HTTP ${res.status} ${detail}`);
+  }
 }
