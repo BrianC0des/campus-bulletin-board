@@ -47,7 +47,7 @@ function renderActionStatusHtml({ success, title, message }) {
     <div class="eyebrow">PASKIL • DIGITAL SIGNAGE NETWORK</div>
     <h2>${escapeHtml(title)}</h2>
     <p>${escapeHtml(message)}</p>
-    <a href="/" class="btn">Return to Control Room</a>
+    <p style="margin:0">You can close this tab now. No PASKIL account is needed.</p>
   </div>
 </body>
 </html>
