@@ -118,26 +118,16 @@
 }
 
 .auth-card-header {
-  margin-bottom: 20px;
-}
-
-.auth-card-kicker {
-  display: inline-block;
-  margin-bottom: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: #5f655f;
+  margin-bottom: 24px;
 }
 
 .auth-card-header h1 {
   margin: 0 0 6px;
   font-family: "Space Grotesk", sans-serif;
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   color: #121416;
 }
 
@@ -148,42 +138,6 @@
   color: #4b524c;
 }
 
-/* Segmented Mode Tabs */
-.auth-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  margin-bottom: 22px;
-  border-radius: 10px;
-  background: #ece8dc;
-  border: 1px solid #dedbd1;
-}
-
-.auth-tabs button {
-  min-height: 38px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #4b524c;
-  font-family: "DM Sans", sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.auth-tabs button:hover {
-  color: #121416;
-}
-
-.auth-tabs button.active {
-  background: #121416;
-  color: var(--lime, #c9f23a);
-  box-shadow: 0 2px 6px rgba(18, 20, 22, 0.18);
-}
-
-/* Form Layout */
 .auth-form-stack {
   display: flex;
   flex-direction: column;
@@ -212,11 +166,14 @@
 .auth-field-group > label,
 .auth-field-label {
   display: block;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #4b524c;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2b302c;
+}
+
+.auth-optional {
+  font-weight: 400;
+  color: #6b716c;
 }
 
 .auth-card .field {
@@ -280,12 +237,6 @@
   color: #1a2408;
 }
 
-.auth-alert-success strong {
-  display: block;
-  margin-bottom: 2px;
-  font-weight: 700;
-}
-
 /* Submit Button */
 .auth-submit-btn {
   display: flex;
@@ -321,18 +272,12 @@
   cursor: not-allowed;
 }
 
-.auth-submit-btn svg {
-  color: var(--lime, #c9f23a);
-}
-
 .auth-card-footer {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid #e6e3d8;
+  margin-top: 20px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
+  gap: 6px;
   font-size: 13px;
   color: #5f655f;
 }
@@ -343,13 +288,14 @@
   padding: 0;
   color: #121416;
   font-size: 13px;
-  font-weight: 700;
-  text-decoration: underline;
+  font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .auth-switch-link:hover {
   color: #3158de;
+  text-decoration: underline;
 }
 
 /* Responsive */
@@ -369,10 +315,5 @@
   .auth-grid-3,
   .auth-grid-2 {
     grid-template-columns: 1fr;
-  }
-
-  .auth-card-footer {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }

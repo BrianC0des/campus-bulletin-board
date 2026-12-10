@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
 import PaskilLogo from '../components/common/PaskilLogo.jsx';
@@ -16,12 +16,8 @@ export default function Login() {
   const { login } = useAuth();
 
   const mode = searchParams.get('mode') === 'signup' ? 'signup' : 'login';
-  const [email, setEmail] = useState(
-    mode === 'login' && import.meta.env.DEV ? 'admin@wmsu.edu.ph' : ''
-  );
-  const [password, setPassword] = useState(
-    mode === 'login' && import.meta.env.DEV ? 'admin123' : ''
-  );
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -60,7 +56,7 @@ export default function Login() {
       ? publicOrgs.filter((o) => o.scope_code === scopeCode)
       : publicOrgs;
     return [
-      { value: '', label: 'None / Staff or Faculty Account' },
+      { value: '', label: 'None (staff or faculty)' },
       ...filtered.map((o) => ({ value: o.id, label: `${o.name} (${o.code})` })),
     ];
   }, [publicOrgs, scopeCode]);
@@ -115,7 +111,7 @@ export default function Login() {
       return;
     }
     if (!isPasswordStrong(password)) {
-      setError('Password must be 8+ characters with uppercase, lowercase, number, and symbol.');
+      setError('Password doesn’t meet the requirements.');
       return;
     }
     if (password.trim() !== confirmPassword.trim()) {
@@ -180,43 +176,20 @@ export default function Login() {
           onSubmit={mode === 'login' ? handleLogin : handleRegister}
         >
           <div className="auth-card-header">
-            <span className="auth-card-kicker">
-              {mode === 'login' ? 'PASKIL Control Room' : 'Institutional Account Request'}
-            </span>
-            <h1>{mode === 'login' ? 'Sign in' : 'Create an account'}</h1>
+            <h1>{mode === 'login' ? 'Sign in to PASKIL' : 'Create your account'}</h1>
             <p>
               {mode === 'login'
-                ? 'Use your authorized institutional credentials to access PASKIL.'
-                : 'Submit your details for Campus Admin review and approval.'}
+                ? 'Use your WMSU email.'
+                : 'A Campus Admin will review your request.'}
             </p>
           </div>
 
-          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              className={mode === 'login' ? 'active' : ''}
-              onClick={() => switchMode('login')}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signup'}
-              className={mode === 'signup' ? 'active' : ''}
-              onClick={() => switchMode('signup')}
-            >
-              Sign Up
-            </button>
-          </div>
 
           <div className="auth-form-stack">
             {mode === 'signup' && (
               <div className="auth-grid-3">
                 <div className="auth-field-group">
-                  <label htmlFor="auth-first-name">First Name</label>
+                  <label htmlFor="auth-first-name">First name</label>
                   <input
                     id="auth-first-name"
                     className="field"
@@ -229,19 +202,18 @@ export default function Login() {
                   />
                 </div>
                 <div className="auth-field-group">
-                  <label htmlFor="auth-middle-name">Middle Name</label>
+                  <label htmlFor="auth-middle-name">Middle name <span className="auth-optional">(optional)</span></label>
                   <input
                     id="auth-middle-name"
                     className="field"
                     type="text"
                     value={middleName}
                     onChange={(e) => setMiddleName(e.target.value)}
-                    placeholder="Optional"
                     autoComplete="additional-name"
                   />
                 </div>
                 <div className="auth-field-group">
-                  <label htmlFor="auth-last-name">Last Name</label>
+                  <label htmlFor="auth-last-name">Last name</label>
                   <input
                     id="auth-last-name"
                     className="field"
@@ -259,7 +231,7 @@ export default function Login() {
             {mode === 'signup' ? (
               <div className="auth-grid-2">
                 <div className="auth-field-group">
-                  <label htmlFor="auth-email">Campus Email</label>
+                  <label htmlFor="auth-email">WMSU email</label>
                   <input
                     id="auth-email"
                     className="field"
@@ -272,20 +244,20 @@ export default function Login() {
                   />
                 </div>
                 <div className="auth-field-group">
-                  <label htmlFor="auth-position">Position / Role Title</label>
+                  <label htmlFor="auth-position">Position <span className="auth-optional">(optional)</span></label>
                   <input
                     id="auth-position"
                     className="field"
                     type="text"
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
-                    placeholder="e.g. Unit PIO / Staff"
+                    placeholder="e.g. Unit PIO"
                   />
                 </div>
               </div>
             ) : (
               <div className="auth-field-group">
-                <label htmlFor="auth-email">Campus Email</label>
+                <label htmlFor="auth-email">WMSU email</label>
                 <input
                   id="auth-email"
                   className="field"
@@ -302,7 +274,7 @@ export default function Login() {
             {mode === 'signup' && (
               <div className="auth-grid-2">
                 <div className="auth-field-group">
-                  <span className="auth-field-label">Unit / College</span>
+                  <span className="auth-field-label">Unit / college</span>
                   <CustomSelect
                     ariaLabel="Unit or College"
                     value={scopeCode}
@@ -314,7 +286,7 @@ export default function Login() {
                   />
                 </div>
                 <div className="auth-field-group">
-                  <span className="auth-field-label">Accredited Student Org</span>
+                  <span className="auth-field-label">Student organization</span>
                   <CustomSelect
                     ariaLabel="Accredited student organization"
                     value={organizationId}
@@ -322,7 +294,7 @@ export default function Login() {
                     onChange={setOrganizationId}
                   />
                   <span className="auth-field-hint">
-                    Faculty advisers are verified and assigned by admins.
+                    Advisers are assigned by admins.
                   </span>
                 </div>
               </div>
@@ -334,7 +306,7 @@ export default function Login() {
                 id="auth-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'signup' ? 'Create a strong password' : 'Enter your password'}
+                placeholder={mode === 'signup' ? 'Create a password' : ''}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 showRequirements={mode === 'signup'}
                 required
@@ -343,12 +315,12 @@ export default function Login() {
 
             {mode === 'signup' && (
               <div className="auth-field-group">
-                <label htmlFor="auth-confirm-password">Confirm Password</label>
+                <label htmlFor="auth-confirm-password">Confirm password</label>
                 <PasswordInput
                   id="auth-confirm-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter your password"
+                  placeholder=""
                   autoComplete="new-password"
                   required
                 />
@@ -357,8 +329,7 @@ export default function Login() {
 
             {successMsg && (
               <div className="auth-alert auth-alert-success" role="status">
-                <strong>Request Submitted</strong>
-                <span>{successMsg}</span>
+                {successMsg}
               </div>
             )}
 
@@ -369,27 +340,22 @@ export default function Login() {
             )}
 
             <button type="submit" className="auth-submit-btn" disabled={submitting}>
-              <span>
-                {submitting
-                  ? mode === 'login' ? 'Signing in...' : 'Submitting request...'
-                  : mode === 'login' ? 'Sign In' : 'Submit Sign Up Request'}
-              </span>
-              <ArrowRight size={16} aria-hidden="true" />
+              {submitting
+                ? mode === 'login' ? 'Signing in…' : 'Submitting…'
+                : mode === 'login' ? 'Sign in' : 'Create account'}
             </button>
           </div>
 
           <div className="auth-card-footer">
             <span>
-              {mode === 'login'
-                ? 'Need an institutional account?'
-                : 'Already have an approved account?'}
+              {mode === 'login' ? 'Don’t have an account?' : 'Already have an account?'}
             </span>
             <button
               type="button"
               className="auth-switch-link"
               onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
             >
-              {mode === 'login' ? 'Sign up' : 'Sign in instead'}
+              {mode === 'login' ? 'Sign up' : 'Sign in'}
             </button>
           </div>
         </form>
