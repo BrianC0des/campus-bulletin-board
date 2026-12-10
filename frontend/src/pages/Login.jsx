@@ -1,19 +1,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
 import PaskilLogo from '../components/common/PaskilLogo.jsx';
 import PasswordInput, { isPasswordStrong } from '../components/common/PasswordInput.jsx';
 import CustomSelect from '../components/common/CustomSelect.jsx';
 import { useColleges } from '../utils/colleges.js';
+import heroCampusBg from '../assets/hero-campus.jpg';
+import '../styles/pages/auth.css';
 
 export default function Login() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { login } = useAuth();
 
-  const [mode, setMode] = useState('login');
-  const [email, setEmail] = useState(import.meta.env.DEV ? 'admin@wmsu.edu.ph' : '');
-  const [password, setPassword] = useState(import.meta.env.DEV ? 'admin123' : '');
+  const mode = searchParams.get('mode') === 'signup' ? 'signup' : 'login';
+  const [email, setEmail] = useState(
+    mode === 'login' && import.meta.env.DEV ? 'admin@wmsu.edu.ph' : ''
+  );
+  const [password, setPassword] = useState(
+    mode === 'login' && import.meta.env.DEV ? 'admin123' : ''
+  );
   const [confirmPassword, setConfirmPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -56,6 +64,19 @@ export default function Login() {
       ...filtered.map((o) => ({ value: o.id, label: `${o.name} (${o.code})` })),
     ];
   }, [publicOrgs, scopeCode]);
+
+  const switchMode = (nextMode) => {
+    setError('');
+    setSuccessMsg('');
+    if (nextMode === 'signup') {
+      setEmail('');
+      setPassword('');
+      setConfirmPassword('');
+      setSearchParams({ mode: 'signup' }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -120,6 +141,7 @@ export default function Login() {
       setFirstName('');
       setMiddleName('');
       setLastName('');
+      setEmail('');
       setPassword('');
       setConfirmPassword('');
       setOrganizationId('');
@@ -132,194 +154,246 @@ export default function Login() {
   };
 
   return (
-    <div className="login-page" style={{ minHeight: '100vh' }}>
-      <div className="login-title">
-        <PaskilLogo tagline={false} className="login-brand" />
-        <h1>
-          Make campus
-          <br />
-          <em>impossible to miss.</em>
-        </h1>
-        <p>One control room for every screen, story, and student moment.</p>
-      </div>
+    <div className="auth-page">
+      <div
+        className="auth-bg"
+        style={{ backgroundImage: `url(${heroCampusBg})` }}
+        aria-hidden="true"
+      />
+      <div className="auth-scrim" aria-hidden="true" />
 
-      <form className="sketch-box login-box" onSubmit={mode === 'login' ? handleLogin : handleRegister}>
-        <div className="login-box-heading">
-          <span>{mode === 'login' ? 'SECURE ACCESS' : 'ADMIN REGISTRATION'}</span>
-          <strong>{mode === 'login' ? '01' : '02'}</strong>
+      <header className="auth-topbar">
+        <div className="auth-topbar-inner">
+          <Link to="/" className="auth-brand" aria-label="PASKIL Home">
+            <PaskilLogo tagline={false} />
+          </Link>
+          <Link to="/" className="auth-back-link">
+            <ArrowLeft size={14} aria-hidden="true" />
+            Back to home
+          </Link>
         </div>
-        <h2>{mode === 'login' ? 'Welcome back' : 'Request access'}</h2>
+      </header>
 
-        <div className="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            className={mode === 'login' ? 'active' : ''}
-            onClick={() => {
-              setMode('login');
-              setError('');
-              setSuccessMsg('');
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'signup'}
-            className={mode === 'signup' ? 'active' : ''}
-            onClick={() => {
-              setMode('signup');
-              setError('');
-              setSuccessMsg('');
-              setEmail('');
-              setPassword('');
-            }}
-          >
-            Sign Up
-          </button>
-        </div>
+      <main className="auth-main">
+        <form
+          className={`auth-card ${mode === 'signup' ? 'is-signup' : ''}`}
+          onSubmit={mode === 'login' ? handleLogin : handleRegister}
+        >
+          <div className="auth-card-header">
+            <span className="auth-card-kicker">
+              {mode === 'login' ? 'PASKIL Control Room' : 'Institutional Account Request'}
+            </span>
+            <h1>{mode === 'login' ? 'Sign in' : 'Create an account'}</h1>
+            <p>
+              {mode === 'login'
+                ? 'Use your authorized institutional credentials to access PASKIL.'
+                : 'Submit your details for Campus Admin review and approval.'}
+            </p>
+          </div>
 
-        {mode === 'signup' && (
-          <>
-            <div className="composite-name-fields">
-              <label>
-                FIRST NAME
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              className={mode === 'login' ? 'active' : ''}
+              onClick={() => switchMode('login')}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              className={mode === 'signup' ? 'active' : ''}
+              onClick={() => switchMode('signup')}
+            >
+              Sign Up
+            </button>
+          </div>
+
+          <div className="auth-form-stack">
+            {mode === 'signup' && (
+              <div className="auth-grid-3">
+                <div className="auth-field-group">
+                  <label htmlFor="auth-first-name">First Name</label>
+                  <input
+                    id="auth-first-name"
+                    className="field"
+                    type="text"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="Juan"
+                    autoComplete="given-name"
+                    required
+                  />
+                </div>
+                <div className="auth-field-group">
+                  <label htmlFor="auth-middle-name">Middle Name</label>
+                  <input
+                    id="auth-middle-name"
+                    className="field"
+                    type="text"
+                    value={middleName}
+                    onChange={(e) => setMiddleName(e.target.value)}
+                    placeholder="Optional"
+                    autoComplete="additional-name"
+                  />
+                </div>
+                <div className="auth-field-group">
+                  <label htmlFor="auth-last-name">Last Name</label>
+                  <input
+                    id="auth-last-name"
+                    className="field"
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Dela Cruz"
+                    autoComplete="family-name"
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
+            {mode === 'signup' ? (
+              <div className="auth-grid-2">
+                <div className="auth-field-group">
+                  <label htmlFor="auth-email">Campus Email</label>
+                  <input
+                    id="auth-email"
+                    className="field"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@wmsu.edu.ph"
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+                <div className="auth-field-group">
+                  <label htmlFor="auth-position">Position / Role Title</label>
+                  <input
+                    id="auth-position"
+                    className="field"
+                    type="text"
+                    value={position}
+                    onChange={(e) => setPosition(e.target.value)}
+                    placeholder="e.g. Unit PIO / Staff"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="auth-field-group">
+                <label htmlFor="auth-email">Campus Email</label>
                 <input
+                  id="auth-email"
                   className="field"
-                  type="text"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Juan"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@wmsu.edu.ph"
+                  autoComplete="email"
                   required
                 />
-              </label>
-              <label>
-                MIDDLE NAME
-                <input
-                  className="field"
-                  type="text"
-                  value={middleName}
-                  onChange={(e) => setMiddleName(e.target.value)}
-                  placeholder="Optional"
-                />
-              </label>
-              <label>
-                LAST NAME
-                <input
-                  className="field"
-                  type="text"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Dela Cruz"
-                  required
-                />
-              </label>
-            </div>
+              </div>
+            )}
 
-            <label>
-              POSITION / ROLE TITLE
-              <input
-                className="field"
-                type="text"
-                value={position}
-                onChange={(e) => setPosition(e.target.value)}
-                placeholder="e.g. Unit PIO / Staff"
-              />
-            </label>
-          </>
-        )}
+            {mode === 'signup' && (
+              <div className="auth-grid-2">
+                <div className="auth-field-group">
+                  <span className="auth-field-label">Unit / College</span>
+                  <CustomSelect
+                    ariaLabel="Unit or College"
+                    value={scopeCode}
+                    options={unitOptions}
+                    onChange={(val) => {
+                      setScopeCode(val);
+                      setOrganizationId('');
+                    }}
+                  />
+                </div>
+                <div className="auth-field-group">
+                  <span className="auth-field-label">Accredited Student Org</span>
+                  <CustomSelect
+                    ariaLabel="Accredited student organization"
+                    value={organizationId}
+                    options={orgOptions}
+                    onChange={setOrganizationId}
+                  />
+                  <span className="auth-field-hint">
+                    Faculty advisers are verified and assigned by admins.
+                  </span>
+                </div>
+              </div>
+            )}
 
-        <label>
-          CAMPUS EMAIL
-          <input
-            className="field"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@wmsu.edu.ph"
-            required
-          />
-        </label>
-
-        <label>
-          PASSWORD
-          <PasswordInput
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={mode === 'signup' ? 'Create a strong password' : 'Enter your password'}
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            showRequirements={mode === 'signup'}
-            required
-          />
-        </label>
-
-        {mode === 'signup' && (
-          <>
-            <label>
-              CONFIRM PASSWORD
+            <div className="auth-field-group">
+              <label htmlFor="auth-password">Password</label>
               <PasswordInput
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your password"
-                autoComplete="new-password"
+                id="auth-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'signup' ? 'Create a strong password' : 'Enter your password'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                showRequirements={mode === 'signup'}
                 required
               />
-            </label>
+            </div>
 
-            <label>
-              UNIT / COLLEGE
-              <CustomSelect
-                ariaLabel="Unit or College"
-                value={scopeCode}
-                options={unitOptions}
-                onChange={(val) => {
-                  setScopeCode(val);
-                  setOrganizationId('');
-                }}
-              />
-            </label>
+            {mode === 'signup' && (
+              <div className="auth-field-group">
+                <label htmlFor="auth-confirm-password">Confirm Password</label>
+                <PasswordInput
+                  id="auth-confirm-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your password"
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+            )}
 
-            <label>
-              ACCREDITED STUDENT ORGANIZATION (IF APPLICABLE)
-              <CustomSelect
-                ariaLabel="Accredited student organization"
-                value={organizationId}
-                options={orgOptions}
-                onChange={setOrganizationId}
-              />
-              <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#64748b' }}>
-                Faculty advisers are verified and assigned by administrators.
-              </small>
-            </label>
-          </>
-        )}
+            {successMsg && (
+              <div className="auth-alert auth-alert-success" role="status">
+                <strong>Request Submitted</strong>
+                <span>{successMsg}</span>
+              </div>
+            )}
 
-        {successMsg && (
-          <div className="pairing-success" role="status" style={{ gridTemplateColumns: '1fr', marginBottom: 12 }}>
-            <strong>Request Submitted</strong>
-            <span>{successMsg}</span>
+            {error && (
+              <div className="auth-alert auth-alert-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            <button type="submit" className="auth-submit-btn" disabled={submitting}>
+              <span>
+                {submitting
+                  ? mode === 'login' ? 'Signing in...' : 'Submitting request...'
+                  : mode === 'login' ? 'Sign In' : 'Submit Sign Up Request'}
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
           </div>
-        )}
 
-        <div
-          className="error-placeholder"
-          role={error ? 'alert' : undefined}
-          style={error ? { color: '#b91c1c', borderColor: '#b91c1c', background: '#fef2f2' } : undefined}
-        >
-          {error || (mode === 'login' ? 'Authorized accounts only' : 'Campus Admin approval required before login')}
-        </div>
-
-        <button type="submit" className="wire-button dark" disabled={submitting}>
-          {submitting
-            ? mode === 'login' ? 'Entering control room...' : 'Submitting request...'
-            : mode === 'login' ? 'Enter control room' : 'Submit sign up request'}{' '}
-          <span>→</span>
-        </button>
-      </form>
-
-      <span className="corner-note">CAMPUS DIGITAL SIGNAGE CONTROL ROOM</span>
+          <div className="auth-card-footer">
+            <span>
+              {mode === 'login'
+                ? 'Need an institutional account?'
+                : 'Already have an approved account?'}
+            </span>
+            <button
+              type="button"
+              className="auth-switch-link"
+              onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
+            >
+              {mode === 'login' ? 'Sign up' : 'Sign in instead'}
+            </button>
+          </div>
+        </form>
+      </main>
     </div>
   );
 }
