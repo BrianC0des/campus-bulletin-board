@@ -15,7 +15,6 @@ import {
   List,
   BadgeCheck,
   Radio,
-  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import PairingModal from '../components/displays/PairingModal.jsx';
@@ -65,18 +64,10 @@ export default function Displays() {
   const [showPairingModal, setShowPairingModal] = useState(() => Boolean(initialPairParam));
   const [initialPairCode, setInitialPairCode] = useState(() => initialPairParam?.trim().toUpperCase() || '');
   const [removeDisplayTarget, setRemoveDisplayTarget] = useState(null);
-  const [reEnrollmentTarget, setReEnrollmentTarget] = useState(null);
   const [credentialRevokeTarget, setCredentialRevokeTarget] = useState(null);
-  const [oneTimeReEnrollment, setOneTimeReEnrollment] = useState(null);
   const [displayActionBusy, setDisplayActionBusy] = useState(false);
   const [alertModal, setAlertModal] = useState(null);
 
-  useEffect(() => {
-    if (!oneTimeReEnrollment) return undefined;
-    const timeoutMs = Math.max(0, Number(oneTimeReEnrollment.expiresInSeconds) || 300) * 1000;
-    const timeout = window.setTimeout(() => setOneTimeReEnrollment(null), timeoutMs);
-    return () => window.clearTimeout(timeout);
-  }, [oneTimeReEnrollment]);
 
   useEffect(() => {
     if (searchParams.has('pair')) setSearchParams({}, { replace: true });
@@ -113,51 +104,23 @@ export default function Displays() {
     return () => clearInterval(timer);
   }, []);
 
-  const confirmIssueReEnrollment = async () => {
-    if (!reEnrollmentTarget || !canManageDisplays || displayActionBusy) return;
-    const target = reEnrollmentTarget;
-    try {
-      setDisplayActionBusy(true);
-      setActionError('');
-      const result = await api.post(`/displays/${encodeURIComponent(target.id)}/re-pair`);
-      if (typeof result?.reEnrollmentCode !== 'string' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(result.reEnrollmentCode)) {
-        throw new Error('The server did not return a valid one-time re-enrollment code. Ask an administrator to issue a fresh code.');
-      }
-      setReEnrollmentTarget(null);
-      setDisplays((items) => items.map((item) =>
-        item.id === target.id ? { ...item, is_online: false } : item
-      ));
-      // Keep this secret in component memory only; never persist it or place it in a URL.
-      setOneTimeReEnrollment({
-        displayName: target.name,
-        code: result.reEnrollmentCode,
-        expiresInSeconds: Number(result.expiresInSeconds) || 300,
-      });
-    } catch (err) {
-      setActionError(err.message || `Could not issue a re-enrollment code for ${target.name}.`);
-      setReEnrollmentTarget(null);
-    } finally {
-      setDisplayActionBusy(false);
-    }
-  };
-
   const confirmCredentialRevocation = async () => {
     if (!credentialRevokeTarget || !canManageDisplays || displayActionBusy) return;
     const target = credentialRevokeTarget;
     try {
       setDisplayActionBusy(true);
       setActionError('');
-      const result = await api.delete(`/displays/${encodeURIComponent(target.id)}/credential`);
+      await api.post(`/displays/${encodeURIComponent(target.id)}/unpair`);
       setDisplays((items) => items.map((item) =>
         item.id === target.id ? { ...item, is_online: false } : item
       ));
       setCredentialRevokeTarget(null);
       setAlertModal({
-        title: 'Display credential revoked',
-        description: `${target.name} can no longer authenticate or receive live updates. Its announcement assignments were not changed. ${Number(result?.revokedCount) || 0} credential(s) revoked.`,
+        title: 'Display disconnected',
+        description: `${target.name} is unpaired and will show a fresh pairing code. Choose Pair display and scan or enter that code to reconnect it. Existing settings and announcement assignments are preserved.`,
       });
     } catch (err) {
-      setActionError(err.message || `Could not revoke the credential for ${target.name}.`);
+      setActionError(err.message || `Could not disconnect ${target.name}.`);
       setCredentialRevokeTarget(null);
     } finally {
       setDisplayActionBusy(false);
@@ -275,17 +238,9 @@ export default function Displays() {
         onClick: () => navigate(`/announcements?newForDisplay=${encodeURIComponent(display.id)}`),
       },
       canManage && display.is_paired && {
-        key: 're-enroll',
-        label: 'Issue re-enrollment code',
-        shortLabel: 'Re-enroll',
-        icon: <RotateCcw size={15} />,
-        disabled: displayActionBusy,
-        onClick: () => setReEnrollmentTarget(display),
-      },
-      canManage && display.is_paired && {
-        key: 'revoke-credential',
-        label: 'Revoke display credential',
-        shortLabel: 'Revoke',
+        key: 'unpair-display',
+        label: 'Disconnect display and require pairing',
+        shortLabel: 'Disconnect',
         icon: <Unplug size={15} />,
         tone: 'danger',
         disabled: displayActionBusy,
@@ -302,7 +257,7 @@ export default function Displays() {
       },
       canManage && !display.is_paired && {
         key: 'register',
-        label: 'Register display',
+        label: 'Pair display',
         shortLabel: 'Register',
         icon: <PlusCircle size={15} />,
         tone: 'lime',
@@ -348,7 +303,7 @@ export default function Displays() {
             onClick={() => setShowPairingModal(true)}
           >
 
-            Register display <span>+</span>
+            Pair display <span>+</span>
           </button>
         )}
       </div>
@@ -585,7 +540,7 @@ export default function Displays() {
                     ? 'Try clearing your search or unit/status filters.'
                     : 'Open /live on a campus TV or monitor and register it with its pairing code.'
                 }
-                actionLabel={hasActiveFilters ? 'Clear filters' : canManageDisplays ? 'Register display +' : undefined}
+                actionLabel={hasActiveFilters ? 'Clear filters' : canManageDisplays ? 'Pair display +' : undefined}
                 onAction={hasActiveFilters ? clearFilters : canManageDisplays ? () => setShowPairingModal(true) : undefined}
               />
             </div>
@@ -758,52 +713,25 @@ export default function Displays() {
             setInitialPairCode('');
             fetchDisplays({ silent: true });
             setAlertModal({
-              title: 'Display registered',
-              description: `${info?.name || 'The display'} is now registered and will start receiving its assigned announcements once it connects.`,
+              title: info?.reconnected ? 'Display reconnected' : 'Display registered',
+              description: info?.reconnected
+                ? `${info.name} is connected again with its previous settings and assigned announcements.`
+                : `${info?.name || 'The display'} is now registered and will start receiving its assigned announcements once it connects.`,
             });
           }}
         />
       )}
 
       <ConfirmModal
-        open={Boolean(reEnrollmentTarget)}
-        eyebrow="DISPLAY SECURITY"
-        title={`Issue a new code for ${reEnrollmentTarget?.name || 'this display'}?`}
-        description="This immediately revokes the display's current credential and opens a five-minute re-enrollment window. The display will stop receiving live content until it completes re-enrollment. Existing announcement assignments are preserved."
-        confirmLabel={displayActionBusy ? 'Issuing…' : 'Revoke current credential & issue code'}
-        danger
-        onCancel={() => setReEnrollmentTarget(null)}
-        onConfirm={confirmIssueReEnrollment}
-      />
-
-      <ConfirmModal
         open={Boolean(credentialRevokeTarget)}
         eyebrow="DISPLAY SECURITY"
-        title={`Revoke ${credentialRevokeTarget?.name || 'this display'} credential?`}
-        description="The display will immediately lose access to protected playback and heartbeat services until it is re-enrolled. Announcement assignments will remain unchanged. This action does not issue a replacement code."
-        confirmLabel={displayActionBusy ? 'Revoking…' : 'Revoke credential'}
+        title={`Disconnect ${credentialRevokeTarget?.name || 'this display'}?`}
+        description="The display will stop showing announcements and return to pairing mode. Its existing identity, settings, and announcement assignments will be preserved. You can reconnect it using Pair display and its fresh code."
+        confirmLabel={displayActionBusy ? 'Disconnecting…' : 'Disconnect & require pairing'}
         danger
         onCancel={() => setCredentialRevokeTarget(null)}
         onConfirm={confirmCredentialRevocation}
       />
-
-      <ConfirmModal
-        open={Boolean(oneTimeReEnrollment)}
-        eyebrow="ONE-TIME RE-ENROLLMENT CREDENTIAL"
-        title={`New code for ${oneTimeReEnrollment?.displayName || 'display'}`}
-        description={`This code is shown once and expires in ${Math.ceil((oneTimeReEnrollment?.expiresInSeconds || 300) / 60)} minutes. Provide it directly to the trusted person operating the display.`}
-        confirmLabel="I've copied the code"
-        isAlert
-        onConfirm={() => setOneTimeReEnrollment(null)}
-      >
-        <div style={{ margin: '18px 0', padding: '18px', borderRadius: 10, background: 'var(--surface-raised, #20242b)', textAlign: 'center' }}>
-          <code style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.12em', userSelect: 'all' }}>
-            {oneTimeReEnrollment?.code}
-          </code>
-        </div>
-        <p role="note">Treat this code like a password. Do not send it in a URL, screenshot, public message, or support log. Closing this dialog clears it from the page.</p>
-      </ConfirmModal>
-
 
       <ConfirmModal
         open={Boolean(removeDisplayTarget)}

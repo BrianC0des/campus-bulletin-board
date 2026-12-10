@@ -31,6 +31,35 @@ export async function revokeDisplayCredentials(client, displayId) {
   return { found: true, revokedCount: revoked.rows.length };
 }
 
+// Return a display to its normal pairing flow while preserving its record,
+// settings, and announcement assignments. Pending credentials cannot access
+// protected playback; the manager must pair the newly displayed code again.
+export async function unpairDisplayForPairing(client, displayId) {
+  if (!(await lockDisplayCredentialRows(client, displayId))) return { found: false, pendingCount: 0 };
+  const pending = await client.query(
+    `UPDATE display_credentials
+     SET status = 'pending', revoked_at = NULL, activated_at = NULL
+     WHERE display_id = $1 AND status IN ('active', 'pending')
+     RETURNING id`,
+    [displayId]
+  );
+  await client.query(
+    `UPDATE displays
+     SET is_paired = FALSE,
+         is_online = FALSE,
+         pairing_code = NULL,
+         previous_pairing_code = NULL,
+         pairing_code_prev2 = NULL,
+         re_enrollment_code_hash = NULL,
+         re_enrollment_expires_at = NULL,
+         re_enrollment_created_by = NULL,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1`,
+    [displayId]
+  );
+  return { found: true, pendingCount: pending.rows.length };
+}
+
 export async function consumeDisplayReEnrollment(client, codeHash, credentialHash) {
   const candidate = await client.query(
     `SELECT id FROM displays
