@@ -532,6 +532,10 @@
     min-height: 200px;
   }
 
+  .landing-tile-body p {
+    padding-right: 64px;
+  }
+
   .landing-reason-card {
     min-height: 170px;
   }

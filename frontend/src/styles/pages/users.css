@@ -876,7 +876,9 @@
     width: 100%;
     min-width: 0;
     min-height: 0;
-    grid-template-columns: 38px minmax(0, 1fr);
+    /* !important: Users.jsx sets the desktop column widths inline.
+       Card columns: checkbox | avatar | name + email. */
+    grid-template-columns: 20px 38px minmax(0, 1fr) !important;
     gap: 8px 11px;
     border: 1px solid rgba(255, 255, 255, 0.07) !important;
     border-radius: 13px;
@@ -884,18 +886,34 @@
     padding: 14px !important;
   }
 
-  .users-page-dark .user-table.table-layout .user-row > .user-avatar {
+  /* Row children: span(checkbox), .user-avatar, strong(name), span(email),
+     span(unit), span(status), span.row-actions */
+  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(1) {
     grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .user-avatar {
+    grid-column: 2;
     grid-row: 1 / span 2;
   }
 
   .users-page-dark .user-table.table-layout .user-row > strong,
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(1) {
-    grid-column: 2;
+  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(2) {
+    grid-column: 3;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(2),
+  .users-page-dark .user-table.table-layout .user-row > strong { grid-row: 1; }
+  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(2) { grid-row: 2; }
+  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(3) { grid-row: 3; }
+  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(4) { grid-row: 4; }
+  .users-page-dark .user-table.table-layout .user-row > .row-actions { grid-row: 5; }
+
   .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(3),
+  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(4),
   .users-page-dark .user-table.table-layout .user-row > .row-actions {
     grid-column: 1 / -1;
     min-width: 0;
