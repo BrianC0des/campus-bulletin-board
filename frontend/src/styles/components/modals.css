@@ -69,6 +69,18 @@
   color: #121416 !important;
 }
 
+/* Step number badges: light --ink made them invisible in dark mode */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wizard-step-tab span {
+  background: #3a3d42;
+  color: #eef0f4;
+  font-weight: 700;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wizard-step-tab.active span {
+  background: #121416;
+  color: var(--lime, #c9f23a);
+}
+
 .admin-shell:has(:is(.dashboard-dark, .page-dark)) .account-type[aria-pressed="true"] {
   background: rgba(139, 127, 232, 0.22) !important;
   color: #eef0f4 !important;
@@ -114,4 +126,22 @@
 .admin-shell:has(:is(.dashboard-dark, .page-dark)) .dev-mail-result.error {
   background: rgba(255, 107, 87, 0.14) !important;
   color: #ffd3cc !important;
+}
+
+/* Password helper line under the field (PasswordInput showRequirements).
+   Light default; dark override inside the admin shell. */
+.pw-requirements {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pw-requirements {
+  color: #9aa1ad;
+}
+
+/* Forced password change modal: dark divider lines instead of light ones */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .force-password-modal :is(.modal-head, .modal-actions) {
+  border-color: #2e3136;
 }

@@ -11,6 +11,8 @@ import PermissionList from '../components/users/PermissionList.jsx';
 import { readCapabilities, isCampusAdminUser, getAccountLabel, CAPABILITIES } from '../components/users/capabilities.js';
 import { useColleges } from '../utils/colleges.js';
 import { useAuth } from '../context/AuthContext.jsx';
+
+const UNIT_GROUPS = ['Academic Colleges', 'Administrative Offices', 'Student Governance'];
 import api from '../services/api.js';
 
 const DISABLE_REASONS = [
@@ -27,7 +29,10 @@ const DEFAULT_USERS = [
   { id: 3, full_name: 'Admin User 3', email: 'admin3@campus.edu', scope_code: 'COE', college: 'COE', department: 'COE', is_active: false, can_submit: true, can_publish: true, can_manage_displays: true, can_manage_users: true },
 ];
 
-const IMPORT_HEADERS = ['full_name', 'email', 'password', 'role', 'college', 'department', 'position'];
+// One CSV format for both directions (like Google Workspace): an export can be edited and
+// imported back. role/status are informational and ignored on import; password is left blank
+// on export and is required for new accounts on import (they must change it on first sign-in).
+const CSV_COLUMNS = ['full_name', 'email', 'unit', 'role', 'status', 'password'];
 
 // Starting permission sets for new accounts. Every flag can be changed afterwards.
 const ACCOUNT_TYPES = [
@@ -147,7 +152,8 @@ export default function Users() {
   }, [searchParams, setSearchParams]);
   const [collegeFilter, setCollegeFilter] = useState('All');
   const [userPage, setUserPage] = useState(1);
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  // Closed by default so the user table gets the full width; "Filters" opens the sidebar.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortBy, setSortBy] = useState('newest');
   const [unitSearch, setUnitSearch] = useState('');
   const [unitsOpen, setUnitsOpen] = useState(true);
@@ -157,11 +163,16 @@ export default function Users() {
   const [bulkError, setBulkError] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkConfirm, setBulkConfirm] = useState(null);
-  const { colleges, addCollege, removeCollege, getOptions: getCollegeOptions, formatLabel } = useColleges();
+  const { colleges, addCollege, updateCollege, removeCollege, getOptions: getCollegeOptions, formatLabel } = useColleges();
   const [activeTab, setActiveTab] = useState('users');
   const [newColCode, setNewColCode] = useState('');
   const [newColName, setNewColName] = useState('');
   const [newColCategory, setNewColCategory] = useState('Academic Colleges');
+  const [addUnitOpen, setAddUnitOpen] = useState(false);
+  // Inline edit of one unit row: { code, name, category } or null
+  const [editUnit, setEditUnit] = useState(null);
+  const [savingEditUnit, setSavingEditUnit] = useState(false);
+  const [editUnitError, setEditUnitError] = useState('');
   const [colError, setColError] = useState('');
   const [savingCol, setSavingCol] = useState(false);
 
@@ -259,11 +270,12 @@ export default function Users() {
         includeAllFilter: true,
         includeCampusWide: true,
         extraValues: users.map((u) => u.college || u.department),
-      }).map((opt) =>
-        opt.value === 'All'
-          ? { ...opt, label: 'All Units', shortLabel: 'All Units' }
-          : opt
-      ),
+      }).map((opt) => {
+        if (opt.value === 'All') return { ...opt, label: 'All Units', shortLabel: 'All Units' };
+        // As a filter this shows only campus-wide accounts, not every unit, so don't label it "(All Units)".
+        if (opt.value === 'Campus-Wide') return { ...opt, label: 'Campus-Wide only' };
+        return opt;
+      }),
     [users, getCollegeOptions]
   );
 
@@ -487,10 +499,35 @@ export default function Users() {
       await addCollege({ code: newColCode, name: newColName, category: newColCategory });
       setNewColCode('');
       setNewColName('');
+      setAddUnitOpen(false);
     } catch (err) {
       setColError(err.message || 'Could not add unit.');
     } finally {
       setSavingCol(false);
+    }
+  };
+
+  const startEditUnit = (unit) => {
+    setEditUnitError('');
+    setEditUnit({ code: unit.code, name: unit.name || '', category: unit.category || UNIT_GROUPS[0] });
+  };
+
+  const handleSaveUnit = async (e) => {
+    e.preventDefault();
+    if (!editUnit) return;
+    if (editUnit.name.trim().length < 2) {
+      setEditUnitError('Full name must be at least 2 characters.');
+      return;
+    }
+    try {
+      setSavingEditUnit(true);
+      setEditUnitError('');
+      await updateCollege(editUnit.code, { name: editUnit.name, category: editUnit.category });
+      setEditUnit(null);
+    } catch (err) {
+      setEditUnitError(err.message || 'Could not save unit.');
+    } finally {
+      setSavingEditUnit(false);
     }
   };
 
@@ -668,7 +705,6 @@ export default function Users() {
   const handleExportCsv = () => {
     // #19: Blob-based download with full RFC-4180 quote escaping on every
     // field (not just name), instead of an encodeURI(data:) href.
-    const headers = ['Name', 'Email', 'Role', 'Unit', 'Status'];
     const rows = users.map((u) => {
       const name = u.full_name || u.name || '';
       const role = getAccountLabel(u);
@@ -676,27 +712,27 @@ export default function Users() {
       const assignedList = Array.isArray(u.allowed_colleges) && u.allowed_colleges.length > 0
         ? u.allowed_colleges
         : (u.college ? [u.college] : (u.department ? [u.department] : []));
-      const collegeLabel =
-        isCampusAdminUser(u) || assignedList.some((c) => c === 'ALL' || c === 'Campus-Wide')
+      const unit = u.scope_code
+        ? (u.scope_code === 'ALL' ? 'Campus-Wide' : u.scope_code)
+        : (isCampusAdminUser(u) || assignedList.some((c) => c === 'ALL' || c === 'Campus-Wide')
           ? 'Campus-Wide'
-          : (assignedList.length > 0 ? assignedList.join(', ') : 'Unassigned');
-      return [name, u.email || '', role, collegeLabel, status].map(csvEscape);
+          : (assignedList[0] || ''));
+      return [name, u.email || '', unit, role, status, ''].map(csvEscape);
     });
-    const csvContent = [headers.map(csvEscape).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    downloadCsv('paskil-users.csv', csvContent);
+    const csvContent = [CSV_COLUMNS.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    downloadCsv(`paskil-users-${new Date().toISOString().slice(0, 10)}.csv`, csvContent);
   };
 
   const downloadImportTemplate = () => {
     const sampleRow = [
       'Juan Dela Cruz',
       'juan.delacruz@wmsu.edu.ph',
-      'TempPass123',
-      'college_admin',
       'CCS',
-      'CCS',
-      'Program Admin',
+      '',
+      '',
+      'TempPass123!',
     ].map(csvEscape);
-    const csvContent = [IMPORT_HEADERS.join(','), sampleRow.join(',')].join('\r\n');
+    const csvContent = [CSV_COLUMNS.join(','), sampleRow.join(',')].join('\r\n');
     downloadCsv('paskil-users-import-template.csv', csvContent);
   };
 
@@ -714,7 +750,7 @@ export default function Users() {
         setImportError('The CSV file is empty.');
         return;
       }
-      const headers = rows[0].map((h) => h.trim().toLowerCase());
+      const headers = rows[0].map((h) => h.trim().toLowerCase().replace(/^\ufeff/, ''));
       const dataRows = rows.slice(1);
       const parsed = [];
       const errors = [];
@@ -723,6 +759,8 @@ export default function Users() {
         headers.forEach((h, colIdx) => {
           record[h] = (r[colIdx] ?? '').trim();
         });
+        // Accept the older "college" header too
+        if (!record.unit && record.college) record.unit = record.college;
         const lineNumber = idx + 2; // header is line 1, rows are 1-indexed after it
         if (!record.full_name) errors.push(`Row ${lineNumber}: full_name is required.`);
         if (!record.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)) {
@@ -731,10 +769,8 @@ export default function Users() {
         if (!record.password || record.password.length < 6) {
           errors.push(`Row ${lineNumber}: password must be at least 6 characters.`);
         }
-        if (record.role && !['lead_admin', 'college_admin', 'admin'].includes(record.role)) {
-          errors.push(`Row ${lineNumber}: role must be lead_admin, college_admin, or admin.`);
-        }
-        parsed.push(record);
+        // Only the columns the server uses are sent; role/status are ignored on import
+        parsed.push({ full_name: record.full_name, email: record.email, password: record.password, college: record.unit || '' });
       });
       setImportRows(parsed);
       setImportErrors(errors);
@@ -800,7 +836,7 @@ export default function Users() {
               <svg className="button-icon" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 15.5h12" />
               </svg>
-              Export Users CSV
+              Export CSV
             </button>
             <button
               type="button"
@@ -830,132 +866,155 @@ export default function Users() {
       </div>
 
       <div className="page-tabs-row" role="tablist" aria-label="User and unit management sections">
+        {/* Counts live in the tabs (GitHub/Linear style) instead of a separate "Total users" card */}
         {[
-          { value: 'All', label: `All Users (${users.length})` },
-          { value: 'Active', label: 'Active' },
-          { value: 'Pending', label: 'Pending Approval' },
-          { value: 'Disabled', label: 'Disabled' },
+          { value: 'All', label: 'All users', count: users.length },
+          { value: 'Active', label: 'Active', count: activeCount },
+          { value: 'Pending', label: 'Pending approval', count: pendingCount },
+          { value: 'Disabled', label: 'Disabled', count: users.length - activeCount - pendingCount },
         ].map((tab) => (
           <button key={tab.value} type="button" role="tab"
             aria-selected={activeTab === 'users' && statusFilter === tab.value}
             className={`page-tab ${activeTab === 'users' && statusFilter === tab.value ? 'active' : ''}`}
             onClick={() => { setActiveTab('users'); setStatusFilter(tab.value); setUserPage(1); }}>
             {tab.label}
+            <span className={`page-tab-count${tab.value === 'Pending' && tab.count > 0 ? ' attention' : ''}`}>{tab.count}</span>
           </button>
         ))}
         <button type="button" role="tab" aria-selected={activeTab === 'colleges'}
           className={`page-tab ${activeTab === 'colleges' ? 'active' : ''}`}
           onClick={() => setActiveTab('colleges')}>
-          Units ({colleges.length})
+          Units
+          <span className="page-tab-count">{colleges.length}</span>
         </button>
       </div>
 
       {activeTab === 'colleges' ? (
-        <div className="sketch-box form-section" style={{ padding: 20 }}>
-          <h3 style={{ margin: '0 0 6px', fontFamily: 'Space Grotesk, sans-serif' }}>Campus Units</h3>
-          <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--muted)' }}>
-            Configure the colleges, offices, and student governance units for your institution. Campus Admins manage this directory.
-          </p>
-
-          {isCampusAdmin && (
-          <form onSubmit={handleAddCollege} className="manage-college-form">
-            <div className="manage-college-grid">
-              <label>
-                <span className="field-caption">SHORT CODE</span>
-                <input
-                  className="field"
-                  value={newColCode}
-                  onChange={(e) => setNewColCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. CAIS"
-                  maxLength={30}
-                />
-              </label>
-              <label>
-                <span className="field-caption">FULL NAME</span>
-                <input
-                  className="field"
-                  value={newColName}
-                  onChange={(e) => setNewColName(e.target.value)}
-                  placeholder="e.g. College of Asian & Islamic Studies"
-                  maxLength={150}
-                />
-              </label>
-              <label>
-                <span className="field-caption">GROUP</span>
-                <CustomSelect
-                  ariaLabel="Organizational unit group"
-                  value={newColCategory}
-                  options={[
-                    { value: 'Academic Colleges', label: 'Academic Colleges' },
-                    { value: 'Administrative Offices', label: 'Administrative Offices' },
-                    { value: 'Student Governance', label: 'Student Governance' },
-                  ]}
-                  onChange={setNewColCategory}
-                />
-              </label>
+        <section className="units-panel" aria-labelledby="units-heading">
+          <div className="units-panel-head">
+            <div>
+              <h3 id="units-heading">Campus units</h3>
+              <p>Colleges, offices and student groups that users and displays can belong to.</p>
             </div>
-            {colError && <div className="pairing-error" role="alert" style={{ marginTop: 10 }}>{colError}</div>}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-              <button type="submit" className="wire-button dark" disabled={savingCol}>
-                <Plus size={14} /> {savingCol ? 'Adding...' : 'Add unit'}
+            {isCampusAdmin && !addUnitOpen && (
+              <button type="button" className="wire-button dark" onClick={() => { setColError(''); setAddUnitOpen(true); }}>
+                <Plus size={14} /> Add unit
               </button>
-            </div>
-          </form>
+            )}
+          </div>
+
+          {isCampusAdmin && addUnitOpen && (
+            <form onSubmit={handleAddCollege} className="units-add-form">
+              <input
+                className="field units-add-code"
+                value={newColCode}
+                onChange={(e) => setNewColCode(e.target.value.toUpperCase())}
+                placeholder="Code, e.g. CAIS"
+                aria-label="Short code"
+                maxLength={30}
+                autoFocus
+              />
+              <input
+                className="field"
+                value={newColName}
+                onChange={(e) => setNewColName(e.target.value)}
+                placeholder="Full name, e.g. College of Asian & Islamic Studies"
+                aria-label="Full name"
+                maxLength={150}
+              />
+              <CustomSelect
+                ariaLabel="Unit group"
+                value={newColCategory}
+                options={UNIT_GROUPS.map((group) => ({ value: group, label: group }))}
+                onChange={setNewColCategory}
+              />
+              <button type="button" className="wire-button" onClick={() => { setAddUnitOpen(false); setColError(''); }}>Cancel</button>
+              <button type="submit" className="wire-button dark" disabled={savingCol}>{savingCol ? 'Adding...' : 'Add'}</button>
+              {colError && <p className="units-add-error" role="alert">{colError}</p>}
+            </form>
           )}
 
-          <div className="college-directory-list" style={{ maxHeight: 420 }}>
-            {colleges.map((c) => (
-              <div key={c.code} className="college-directory-row">
-                <div>
-                  <strong>{c.code}</strong>
-                  <span>{c.name}</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="orientation-badge">{c.category}</span>
-                  {isCampusAdmin && (
-                  <button
-                    type="button"
-                    className="icon-action-btn danger"
-                    aria-label={`Remove ${c.code}`}
-                    title={`Remove ${c.code}`}
-                    onClick={() => setRemoveCollegeTarget(c)}
-                  >
-                    <Trash2 size={14} />
-                    <span className="btn-label">Remove</span>
-                  </button>
-                  )}
-                </div>
+          {UNIT_GROUPS.concat([...new Set(colleges.map((c) => c.category))].filter((g) => !UNIT_GROUPS.includes(g)))
+            .map((group) => ({ group, items: colleges.filter((c) => (c.category || '') === group) }))
+            .filter(({ items }) => items.length > 0)
+            .map(({ group, items }) => (
+              <div key={group} className="units-group">
+                <h4 className="units-group-title">{group} <span>{items.length}</span></h4>
+                <ul className="units-list">
+                  {items.map((c) => (editUnit?.code === c.code ? (
+                    <li key={c.code} className="units-row is-editing">
+                      <form className="units-edit-form" onSubmit={handleSaveUnit} onKeyDown={(e) => { if (e.key === 'Escape') setEditUnit(null); }}>
+                        <span className="units-code" title="Unit codes can't be changed">{c.code}</span>
+                        <input
+                          className="field"
+                          value={editUnit.name}
+                          onChange={(e) => setEditUnit((u) => ({ ...u, name: e.target.value }))}
+                          aria-label={`Full name for ${c.code}`}
+                          maxLength={150}
+                          autoFocus
+                        />
+                        <CustomSelect
+                          ariaLabel={`Group for ${c.code}`}
+                          value={editUnit.category}
+                          options={UNIT_GROUPS.map((g) => ({ value: g, label: g }))}
+                          onChange={(value) => setEditUnit((u) => ({ ...u, category: value }))}
+                        />
+                        <button type="button" className="wire-button" onClick={() => setEditUnit(null)}>Cancel</button>
+                        <button type="submit" className="wire-button dark" disabled={savingEditUnit}>{savingEditUnit ? 'Saving...' : 'Save'}</button>
+                        {editUnitError && <p className="units-add-error" role="alert">{editUnitError}</p>}
+                      </form>
+                    </li>
+                  ) : (
+                    <li key={c.code} className="units-row">
+                      <span className="units-code">{c.code}</span>
+                      <span className="units-name">{c.name}</span>
+                      {isCampusAdmin && (
+                        <span className="units-row-actions">
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          aria-label={`Edit ${c.code}`}
+                          title={`Edit ${c.code}`}
+                          onClick={() => startEditUnit(c)}
+                        >
+                          <PenLine size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-action-btn danger"
+                          aria-label={`Remove ${c.code}`}
+                          title={`Remove ${c.code}`}
+                          onClick={() => setRemoveCollegeTarget(c)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                        </span>
+                      )}
+                    </li>
+                  )))}
+                </ul>
               </div>
             ))}
-          </div>
-        </div>
+        </section>
       ) : (
         <>
-          {pendingCount > 0 && (
+          {pendingCount > 0 && statusFilter !== 'Pending' && (
             <div className="pending-banner" role="status">
               <span>
-                <strong>{pendingCount} pending sign-up request{pendingCount === 1 ? '' : 's'}</strong> awaiting Campus Admin approval.
+                <strong>{pendingCount} sign-up request{pendingCount === 1 ? '' : 's'}</strong> waiting for approval.
               </span>
               <button
                 type="button"
-                className="wire-button"
+                className="text-action"
                 onClick={() => {
                   setStatusFilter('Pending');
                   setUserPage(1);
                 }}
               >
-                Review Pending
+                Review
               </button>
             </div>
           )}
-
-      <div className="sketch-box user-count-card">
-        <div>
-          <span>Total users</span>
-          <strong>{users.length}</strong>
-        </div>
-        <small>{activeCount} active accounts</small>
-      </div>
 
       <div className="market-toolbar">
         <button type="button" className={`filter-toggle-pill ${filtersOpen ? 'active' : ''}`} onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
@@ -984,22 +1043,25 @@ export default function Users() {
         </aside>}
         <div className="market-content-area">
       {selectedUserIds.length > 0 && (
-        <div className="bulk-user-toolbar" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '10px 12px', marginBottom: 12, border: '1px solid var(--border-color, #777)', borderRadius: 8 }}>
-          <strong>{selectedUserIds.length} selected</strong>
-          <button type="button" className="wire-button" disabled={bulkBusy} onClick={() => setBulkConfirm({ type: 'status', status: 'active', label: 'Enable selected accounts' })}>Enable</button>
-          <button type="button" className="wire-button danger" disabled={bulkBusy} onClick={() => setBulkConfirm({ type: 'status', status: 'disabled', label: 'Disable selected accounts' })}>Disable</button>
+        <div className="bulk-user-toolbar" role="toolbar" aria-label="Bulk actions for selected users">
+          <strong className="bulk-count">{selectedUserIds.length} selected</strong>
+          <span className="bulk-divider" aria-hidden="true" />
+          <button type="button" className="bulk-action" disabled={bulkBusy} onClick={() => setBulkConfirm({ type: 'status', status: 'active', label: 'Enable selected accounts' })}><UserCheck size={14} /> Enable</button>
+          <button type="button" className="bulk-action danger" disabled={bulkBusy} onClick={() => setBulkConfirm({ type: 'status', status: 'disabled', label: 'Disable selected accounts' })}><UserX size={14} /> Disable</button>
           {isCampusAdmin && (
             <>
-              <select aria-label="Assign selected users to unit" value={bulkUnit} onChange={(e) => setBulkUnit(e.target.value)} style={{ minWidth: 170, padding: '8px 10px' }}>
-                <option value="">Choose unit…</option>
-                {adminCollegeOptions.filter((option) => option.value).map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-              <button type="button" className="wire-button" disabled={bulkBusy || !bulkUnit} onClick={() => setBulkConfirm({ type: 'scope', label: 'Reassign selected users' })}>Change unit</button>
+              <span className="bulk-divider" aria-hidden="true" />
+              <CustomSelect
+                className="bulk-unit-select"
+                ariaLabel="Assign selected users to unit"
+                value={bulkUnit}
+                onChange={setBulkUnit}
+                options={[{ value: '', label: 'Move to unit…' }, ...adminCollegeOptions.filter((option) => option.value)]}
+              />
+              <button type="button" className="bulk-action" disabled={bulkBusy || !bulkUnit} onClick={() => setBulkConfirm({ type: 'scope', label: 'Reassign selected users' })}>Apply</button>
             </>
           )}
-          <button type="button" className="wire-button" disabled={bulkBusy} onClick={() => setSelectedUserIds([])}>Clear selection</button>
+          <button type="button" className="bulk-clear" disabled={bulkBusy} onClick={() => setSelectedUserIds([])} aria-label="Clear selection" title="Clear selection"><X size={16} /></button>
         </div>
       )}
       {bulkError && <p role="alert" className="form-error">{bulkError}</p>}
@@ -1460,7 +1522,7 @@ export default function Users() {
 
             <div className="registration-fields import-csv-fields">
               <p className="import-csv-hint">
-                Columns expected: full_name, email, password, role, college, department, position.
+                Same columns as <strong>Export CSV</strong>: full_name, email, unit, role, status, password. Fill in a temporary password for each new user, they'll be asked to change it when they first sign in. Unit is a code like CCS, or Campus-Wide. Role and status are ignored, and existing emails are skipped.
               </p>
               <button type="button" className="wire-button" onClick={downloadImportTemplate}>
                 Download sample template

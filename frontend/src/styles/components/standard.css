@@ -1,0 +1,713 @@
+/* ==========================================================================
+   Dark-admin design standard (loaded last).
+   One look for badges, buttons, dividers and focus states, following common
+   dashboard conventions (GitHub / Vercel / Linear / Stripe):
+   - status badges: tinted pill + dot, no border, one size
+   - buttons: borderless; icon buttons transparent with hover fill
+   - inputs: single lime focus style
+   - dividers: one subtle line colour
+   Scoped to the dark admin shell so the light login page is untouched.
+   ========================================================================== */
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) {
+  --std-line: rgba(255, 255, 255, 0.08);
+  --std-surface: #25272a;
+  --std-surface-hover: #2e3136;
+  --std-text: #eef0f4;
+  --std-muted: #b0b7c3;
+  --std-success-bg: rgba(201, 242, 58, 0.14);
+  --std-success-fg: #d7f77c;
+  --std-neutral-bg: rgba(255, 255, 255, 0.08);
+  --std-neutral-fg: #b0b7c3;
+  --std-info-bg: rgba(139, 127, 232, 0.18);
+  --std-info-fg: #c2bbf7;
+  --std-danger-bg: rgba(255, 107, 87, 0.16);
+  --std-danger-fg: #ff9a8c;
+}
+
+/* ---- Status badges ------------------------------------------------------ */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-status, .fleet-badge) {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: max-content !important;
+  padding: 3px 10px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  line-height: 1.4 !important;
+  text-transform: none !important;
+}
+
+/* Dot only on live-state badges (connection), drawn in CSS instead of ○ ● glyphs */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .fleet-badge.has-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex: none;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-status.active, .fleet-badge.online) {
+  background: var(--std-success-bg) !important;
+  color: var(--std-success-fg) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-status.expired, .content-status.draft, .fleet-badge.standby, .fleet-badge.neutral) {
+  background: var(--std-neutral-bg) !important;
+  color: var(--std-neutral-fg) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-status.scheduled, .content-status.pending, .fleet-badge.pending) {
+  background: var(--std-info-bg) !important;
+  color: var(--std-info-fg) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.content-status.rejected, .content-status.taken_down, .fleet-badge.offline) {
+  background: var(--std-danger-bg) !important;
+  color: var(--std-danger-fg) !important;
+}
+
+/* "Priority" meta tag: proper badge padding instead of a highlighter strip */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .content-meta-flag {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1px 8px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+}
+
+/* ---- Icon buttons (table/card row actions) ------------------------------ */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--std-muted) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn:not(:disabled):hover,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .icon-action-btn:not(:disabled):focus-visible {
+  background: var(--std-surface-hover) !important;
+  color: var(--std-text) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.icon-action-btn.danger, .icon-action-btn.takedown-btn, .icon-action-btn.reject-btn) {
+  background: transparent !important;
+  color: var(--std-danger-fg) !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.icon-action-btn.danger, .icon-action-btn.takedown-btn, .icon-action-btn.reject-btn):not(:disabled):hover {
+  background: var(--std-danger-bg) !important;
+  color: var(--std-danger-fg) !important;
+}
+
+/* ---- Small secondary buttons (Close, Edit, All Displays, Clear) --------- */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .text-action {
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--std-surface) !important;
+  color: var(--std-text) !important;
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .text-action:not(:disabled):hover {
+  background: var(--std-surface-hover) !important;
+}
+
+/* Scan button inside the pairing-code field */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pairing-scan-btn {
+  border: 0;
+  background: var(--std-surface-hover);
+  color: var(--std-text);
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pairing-scan-btn:hover {
+  background: #383b41;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pairing-scan-btn.is-scanning {
+  background: var(--std-danger-bg);
+  color: var(--std-danger-fg);
+}
+
+/* ---- Sidebar "Log out": same borderless style as the nav links ---------- */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .sidebar .sidebar-bottom {
+  border-color: transparent !important;
+}
+
+/* ---- Step number badges in wizard modals -------------------------------- */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .wizard-modal-step-badge {
+  border: 0 !important;
+}
+
+/* ---- Dividers inside modals -------------------------------------------- */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(.modal-head, .modal-actions, .wizard-modal-footer, .wizard-steps-bar) {
+  border-color: var(--std-line) !important;
+}
+
+/* ---- Form fields: one focus style -------------------------------------- */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(input:not([type='checkbox']):not([type='radio']), select, textarea):focus,
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) :is(input:not([type='checkbox']):not([type='radio']), select, textarea):focus-visible {
+  outline: none !important;
+  border-color: var(--lime, #c9f23a) !important;
+  box-shadow: 0 0 0 3px rgba(201, 242, 58, 0.18) !important;
+}
+
+/* Native checkboxes: dark, lime when checked (instead of white browser boxes) */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) input[type='checkbox'] {
+  accent-color: var(--lime, #c9f23a);
+  color-scheme: dark;
+}
+
+/* Password helper line must not inherit label caps/spacing/bold */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .pw-requirements {
+  font-weight: 400 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+/* ---- Row-action tooltips ------------------------------------------------
+   The last button's hover label was centred on the button, so (while hidden)
+   it poked past the table's right edge and forced a horizontal scrollbar on
+   tables that otherwise fit. Right-align it so it stays inside the table. */
+.row-actions > .icon-action-btn:last-child .btn-label {
+  left: auto;
+  right: 0;
+  transform: translateY(2px);
+}
+
+.row-actions > .icon-action-btn:last-child:not(:disabled):hover .btn-label,
+.row-actions > .icon-action-btn:last-child:not(:disabled):focus-visible .btn-label {
+  transform: translateY(0);
+}
+
+/* ---- Bulk selection bar (Gmail / GitHub style) --------------------------
+   One filled bar, no outline; plain ghost actions; themed unit picker; X to clear. */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 6px 6px 6px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #2a2d31;
+  color: #eef0f4;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: #eef0f4;
+  margin-right: 4px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #eef0f4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-action.danger {
+  color: #ff8f7a;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-unit-select {
+  min-width: 220px;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #b0b7c3;
+  cursor: pointer;
+}
+
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .bulk-user-toolbar .bulk-clear:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef0f4;
+}
+
+/* ---- Number inputs --------------------------------------------------------
+   Native spin arrows render as white OS boxes on the dark theme. Hide them
+   everywhere; NumberStepper adds themed − / + buttons where stepping matters,
+   and arrow keys still work in every number field. */
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.number-stepper {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 6px;
+}
+
+.number-stepper .field {
+  margin: 0;
+  text-align: center;
+}
+
+.number-stepper-btn {
+  display: inline-grid;
+  place-items: center;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: #2a2d31;
+  color: #eef0f4;
+  cursor: pointer;
+}
+
+.number-stepper-btn:hover:not(:disabled) {
+  background: #34383e;
+}
+
+.number-stepper-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---- Top bar: notifications + account menu (GitHub / Vercel / Linear) ---- */
+.app-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 4px 10px;
+}
+
+.topbar-menu-root {
+  position: relative;
+}
+
+.topbar-icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #b0b7c3;
+  cursor: pointer;
+}
+
+.topbar-icon-btn:hover,
+.topbar-icon-btn.open {
+  background: #25272a;
+  color: #eef0f4;
+}
+
+.topbar-badge {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 2px solid #121416;
+  border-radius: 999px;
+  background: #ff6b57;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  box-sizing: content-box;
+}
+
+.profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #eef0f4;
+  font: inherit;
+  cursor: pointer;
+}
+
+.profile-trigger:hover,
+.profile-trigger.open {
+  background: #25272a;
+}
+
+.profile-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--lime, #c9f23a);
+  color: #121416;
+  font-size: 11px;
+  font-weight: 800;
+  flex: none;
+}
+
+.profile-avatar.lg {
+  width: 40px;
+  height: 40px;
+  font-size: 13px;
+}
+
+.profile-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-chevron {
+  color: #9aa1ad;
+  transition: transform 0.15s ease;
+}
+
+.profile-trigger.open .profile-chevron {
+  transform: rotate(180deg);
+}
+
+.topbar-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 80;
+  width: 300px;
+  padding: 6px;
+  border: 1px solid #2e3136;
+  border-radius: 14px;
+  background: #1f2123;
+  color: #eef0f4;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.topbar-dropdown-sep {
+  height: 1px;
+  margin: 6px 0;
+  background: #2e3136;
+}
+
+.topbar-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #eef0f4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topbar-dropdown-item:hover,
+.topbar-dropdown-item:focus-visible {
+  background: #2a2d31;
+  outline: none;
+}
+
+.topbar-dropdown-item svg {
+  color: #9aa1ad;
+  flex: none;
+}
+
+.topbar-dropdown-item.danger,
+.topbar-dropdown-item.danger svg {
+  color: #ff8f7a;
+}
+
+.profile-dropdown-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+}
+
+.profile-dropdown-head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-dropdown-head strong {
+  font-size: 14px;
+  color: #eef0f4;
+}
+
+.profile-dropdown-head small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #9aa1ad;
+}
+
+.profile-role {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(201, 242, 58, 0.14);
+  color: var(--lime, #c9f23a);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.notif-dropdown {
+  width: 340px;
+}
+
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 10px;
+}
+
+.notif-head strong {
+  font-size: 14px;
+}
+
+.notif-head span {
+  font-size: 12px;
+  color: #9aa1ad;
+}
+
+.notif-item .notif-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #2a2d31;
+  flex: none;
+}
+
+.notif-item:hover .notif-icon {
+  background: #34383e;
+}
+
+.notif-item .notif-label {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.notif-item .notif-count {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ff6b57;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.notif-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 16px 22px;
+  text-align: center;
+}
+
+.notif-empty svg {
+  color: var(--lime, #c9f23a);
+  margin-bottom: 4px;
+}
+
+.notif-empty strong {
+  font-size: 13px;
+}
+
+.notif-empty small {
+  font-size: 12px;
+  color: #9aa1ad;
+}
+
+/* ---- Content preview page ----------------------------------------------
+   The dark theme flips --ink to near-white, which drew a thick white bezel
+   around the preview. Use a thin dark frame instead, plus a readable caption. */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .screen-frame.preview-screen,
+.screen-frame.preview-screen {
+  padding: 0 !important;
+  border: 1px solid #2e3136 !important;
+  border-radius: 14px !important;
+  background: #0b0c0d !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4) !important;
+}
+
+.preview-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  color: #9aa1ad;
+}
+
+/* ---- Dashboard "Needs attention" --------------------------------------------
+   The legacy light rule (.attention-tag.unassigned → beige bg + var(--ink)) won
+   in dark mode and drew white text on a white pill. One badge colour per reason. */
+.admin-shell:has(.dashboard-dark) .attention-list {
+  gap: 2px;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-row {
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-row:hover {
+  background: #25272a !important;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-row strong {
+  color: #eef0f4;
+  font-size: 13.5px;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-row small {
+  color: #9aa1ad;
+  font-size: 12px;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-tag:is(.pending) {
+  background: rgba(139, 127, 232, 0.18);
+  color: #c2bbf7;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-tag:is(.rejected) {
+  background: rgba(255, 107, 87, 0.16);
+  color: #ff9a8c;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-tag:is(.unassigned) {
+  background: rgba(245, 190, 70, 0.16);
+  color: #f5c96a;
+}
+
+.admin-shell:has(.dashboard-dark) .attention-tag:is(.expired, .draft) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #c4cad4;
+}
+
+.dashboard-dark .dash-delta-pill.neutral {
+  background: rgba(255, 255, 255, 0.08);
+  color: #c4cad4;
+}
+
+/* ---- PASKIL wordmark (image logo) ------------------------------------------ */
+.paskil-logo .paskil-wordmark {
+  display: block;
+  width: auto;
+  height: 22px;
+  image-rendering: auto;
+  user-select: none;
+}
+
+.login-brand .paskil-wordmark {
+  height: 40px;
+}
+
+.display-brand .paskil-wordmark {
+  height: 11px;
+}
+
+.paskil-logo small {
+  display: block;
+  margin-top: 8px;
+}
+
+/* Settings card headings: subtle divider instead of the bright white line */
+.admin-shell:has(:is(.dashboard-dark, .page-dark)) .settings-card-head {
+  border-bottom-color: #2e3136 !important;
+}
+
+/* ---- Dropdown menus (CustomSelect) ----------------------------------------
+   A forced 290px min-width with left:0 made short triggers (e.g. "Sort: Newest")
+   open a menu that ran past the panel's right edge. Size to content and grow
+   leftward from the trigger's right edge; full-width form selects are unchanged
+   because their menu is still at least as wide as the field. */
+.custom-select .custom-select-menu {
+  left: auto !important;
+  right: 0 !important;
+  min-width: max(100%, 180px) !important;
+  width: max-content !important;
+  max-width: min(360px, 90vw) !important;
+}
+
+.custom-select .custom-select-menu button {
+  white-space: nowrap;
+}

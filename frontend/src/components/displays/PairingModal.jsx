@@ -229,14 +229,14 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
         department: resolvedDepartment,
       });
       setPaired(true);
-      setTimeout(() => {
-        onPaired({
-          name: name.trim(),
-          location: location.trim(),
-          department: resolvedDepartment,
-          pairing_code: pairingCode.trim().toUpperCase(),
-        });
-      }, 900);
+      // Close straight into the page's "Display registered" confirmation. The old 0.9 s
+      // in-modal success flash vanished before it could be read and duplicated that message.
+      onPaired({
+        name: name.trim(),
+        location: location.trim(),
+        department: resolvedDepartment,
+        pairing_code: pairingCode.trim().toUpperCase(),
+      });
     } catch (err) {
       setError(err.message || 'Pairing code not found or expired. Check the display and try again.');
       setPaired(false);
@@ -290,6 +290,7 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
               <button
                 type="button"
                 onClick={scanning ? stopScanner : startScanner}
+                className={`pairing-scan-btn${scanning ? ' is-scanning' : ''}`}
                 style={{
                   position: 'absolute',
                   right: '5px',
@@ -301,12 +302,9 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
                   padding: '0 12px',
                   fontSize: '11px',
                   fontWeight: 600,
-                  borderRadius: '5px',
-                  border: scanning ? '1px solid #ef4444' : '1px solid #b8c0cc',
-                  background: scanning ? '#ef4444' : 'var(--white)',
-                  color: scanning ? '#ffffff' : 'var(--ink)',
+                  borderRadius: '8px',
                   cursor: 'pointer',
-                  transition: 'background-color 0.15s ease, border-color 0.15s ease'
+                  transition: 'background-color 0.15s ease'
                 }}
                 title={scanning ? 'Cancel camera scan' : 'Scan pairing QR code with camera'}
               >
@@ -456,20 +454,6 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
         {error && (
           <div className="pairing-error" role="alert">
             {error}
-          </div>
-        )}
-
-        {paired && (
-          <div className="pairing-success" role="status">
-            <strong>
-              <svg className="button-icon" viewBox="0 0 20 20" aria-hidden="true">
-                <path d="m4 10.5 3.5 3.5L16 5.5" />
-              </svg>
-              DISPLAY CONNECTED
-            </strong>
-            <span>{name}</span>
-            <span>{location}</span>
-            <span>{department === 'Custom' ? customDepartment : department}</span>
           </div>
         )}
 

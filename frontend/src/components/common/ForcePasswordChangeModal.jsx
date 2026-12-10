@@ -48,7 +48,7 @@ export default function ForcePasswordChangeModal() {
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="force-pw-title">
-      <div className="modal-card sketch-box" style={{ maxWidth: 480, width: '92%' }}>
+      <div className="sketch-box confirm-modal force-password-modal" style={{ maxWidth: 480 }}>
         <div className="modal-head">
           <div>
             <span className="eyebrow">SECURITY CHECK</span>
@@ -57,7 +57,7 @@ export default function ForcePasswordChangeModal() {
             </h3>
           </div>
         </div>
-        <p style={{ fontSize: 13, color: '#475569', marginTop: 4, marginBottom: 14 }}>
+        <p style={{ fontSize: 13, marginTop: 12, marginBottom: 14 }}>
           Your account was created by an administrator. Please set a new personal password before accessing PASKIL.
         </p>
 

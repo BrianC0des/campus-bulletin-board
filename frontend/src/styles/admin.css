@@ -801,7 +801,7 @@ textarea:focus-visible {
   padding: var(--space-6);
 }
 .login-box-heading { display: flex; justify-content: space-between; color: #606660; font-size: 10px; }
-.login-box-heading strong { color: var(--coral); font-family: "Space Grotesk", sans-serif; font-size: 16px; }
+.login-box-heading strong { color: #c2391f; /* darker coral: 5.4:1 on the light login card (was 2.8:1) */ font-family: "Space Grotesk", sans-serif; font-size: 16px; }
 .login-box h2 {
   border-color: #d8d6cd;
   font-family: "Space Grotesk", sans-serif;
@@ -3325,7 +3325,7 @@ body {
   padding: 4px 0;
   font-size: 14px;
   font-weight: 500;
-  color: #7d8594;
+  color: #9aa1ad; /* was #7d8594 (4.49:1); now ~6.4:1 on the dark panel */
   cursor: pointer;
   transition: color 0.12s ease;
 }
@@ -3633,7 +3633,7 @@ body {
 
 .filter-row-sub {
   font-size: 11px;
-  color: #7d8594;
+  color: #9aa1ad; /* was #7d8594 (3.8:1 on the active row); now ≥5.4:1 */
 }
 
 .filter-row-stat {

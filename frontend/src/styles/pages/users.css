@@ -155,8 +155,33 @@
 }
 
 .users-page-dark .page-tab.active {
-  background: #25272a;
+  background: transparent;
   color: #eef0f4;
+  font-weight: 700;
+}
+
+/* Small count pill inside each tab (replaces the old "Total users" card) */
+.users-page-dark .page-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #b0b7c3;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.users-page-dark .page-tab.active .page-tab-count {
+  background: rgba(255, 255, 255, 0.14);
+  color: #eef0f4;
+}
+
+.users-page-dark .page-tab-count.attention {
+  background: rgba(139, 127, 232, 0.22);
+  color: #c2bbf7;
 }
 
 .users-page-dark .user-count-card,
@@ -255,12 +280,12 @@
 }
 
 .users-page-dark .user-table.table-layout .user-head > :first-child {
-  grid-column: 1 / span 2;
+  grid-column: auto;
 }
 
 .users-page-dark .user-table.table-layout .user-row {
   height: auto;
-  min-height: 78px;
+  min-height: 62px;
   border: 0 !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.055) !important;
   background: transparent !important;
@@ -389,12 +414,12 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  border: 1px solid rgba(139, 127, 232, 0.18);
-  border-radius: 13px;
-  background: rgba(139, 127, 232, 0.09);
+  border: 0;
+  border-radius: 10px;
+  background: rgba(139, 127, 232, 0.1);
   color: #d4d0fb;
-  padding: 13px 16px;
-  font-size: 12px;
+  padding: 8px 8px 8px 14px;
+  font-size: 12.5px;
 }
 
 .users-page-dark .pending-banner strong {
@@ -881,5 +906,185 @@
     justify-content: flex-start;
     padding-top: 8px;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* ---- Units tab: simple grouped directory list (GitHub/Linear style) ---- */
+.users-page-dark .units-panel {
+  background: #1f2123;
+  border-radius: 15px;
+  padding: 20px 22px 8px;
+}
+
+.users-page-dark .units-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.users-page-dark .units-panel-head h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: #eef0f4;
+}
+
+.users-page-dark .units-panel-head p {
+  margin: 0;
+  font-size: 13px;
+  color: #9aa1ad;
+}
+
+.users-page-dark .units-add-form {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 210px auto auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.users-page-dark .units-add-form .field {
+  margin: 0;
+  height: 40px;
+}
+
+.users-page-dark .units-add-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: #ff8f7a;
+}
+
+.users-page-dark .units-group + .units-group {
+  margin-top: 10px;
+}
+
+.users-page-dark .units-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #858e9c;
+}
+
+.users-page-dark .units-group-title span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #b0b7c3;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.users-page-dark .units-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.users-page-dark .units-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 0;
+}
+
+.users-page-dark .units-row:hover {
+  background: #25272a;
+}
+
+.users-page-dark .units-code {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lime, #c9f23a);
+  letter-spacing: 0.02em;
+}
+
+.users-page-dark .units-name {
+  font-size: 13.5px;
+  color: #eef0f4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Delete only shows on row hover/focus, like most admin lists */
+.users-page-dark .units-row .icon-action-btn {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.users-page-dark .units-row:hover .icon-action-btn,
+.users-page-dark .units-row .icon-action-btn:focus-visible {
+  opacity: 1;
+}
+
+@media (max-width: 900px) {
+  .users-page-dark .units-add-form {
+    grid-template-columns: 1fr;
+  }
+  .users-page-dark .units-row .icon-action-btn {
+    opacity: 1;
+  }
+}
+
+/* Units: edit + delete actions and the inline edit row */
+.users-page-dark .units-row {
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+}
+
+.users-page-dark .units-row-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.users-page-dark .units-row .units-row-actions {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.users-page-dark .units-row:hover .units-row-actions,
+.users-page-dark .units-row:focus-within .units-row-actions {
+  opacity: 1;
+}
+
+.users-page-dark .units-row .units-row-actions .icon-action-btn {
+  opacity: 1;
+}
+
+.users-page-dark .units-row.is-editing {
+  display: block;
+  padding: 8px;
+  background: #25272a;
+}
+
+.users-page-dark .units-edit-form {
+  display: grid;
+  grid-template-columns: 102px minmax(0, 1fr) 210px auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.users-page-dark .units-edit-form .field {
+  margin: 0;
+  height: 38px;
+}
+
+@media (max-width: 900px) {
+  .users-page-dark .units-edit-form {
+    grid-template-columns: 1fr;
+  }
+  .users-page-dark .units-row .units-row-actions {
+    opacity: 1;
   }
 }

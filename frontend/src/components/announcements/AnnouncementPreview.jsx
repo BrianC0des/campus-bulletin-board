@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowLeft, Monitor } from 'lucide-react';
 import TemplateRenderer, { ScaledStage } from './templates/TemplateRenderer.jsx';
 import { SlideControls, usePreviewSlides } from './templates/ImageSlideshow.jsx';
 
@@ -27,12 +28,12 @@ export default function AnnouncementPreview({
           <h2>Content Preview</h2>
         </div>
         <button type="button" className="wire-button" onClick={onClose}>
-          Back
+          <ArrowLeft size={15} /> Back to content
         </button>
       </div>
 
       <div
-        className="screen-frame screen-frame-large"
+        className="screen-frame screen-frame-large preview-screen"
         style={{
           width: 'min(100%, calc((100vh - 220px) * 16 / 9))',
           minWidth: 320,
@@ -53,15 +54,10 @@ export default function AnnouncementPreview({
 
       <SlideControls {...controls} />
 
-      <div className="preview-bottom">
-        <button type="button" className="wire-button" onClick={onClose}>
-          Back
-        </button>
-        <span>Full-screen responsive display preview</span>
-        <button type="button" className="wire-button dark" onClick={onClose}>
-          Done previewing
-        </button>
-      </div>
+      {/* One exit (the header button); the old bottom bar repeated it as Back + Done */}
+      <p className="preview-caption">
+        <Monitor size={14} /> This is how it will look on a 16:9 campus display.
+      </p>
     </div>
   );
 }

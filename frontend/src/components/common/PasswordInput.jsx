@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Check, Circle } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 
+// Strength rules used by isPasswordStrong(); the UI shows them as one helper line.
 export const PASSWORD_RULES = [
-  { id: 'len', label: 'At least 8 characters', test: (v) => v.length >= 8 },
-  { id: 'upper', label: 'One uppercase letter (A-Z)', test: (v) => /[A-Z]/.test(v) },
-  { id: 'lower', label: 'One lowercase letter (a-z)', test: (v) => /[a-z]/.test(v) },
-  { id: 'num', label: 'One number (0-9)', test: (v) => /[0-9]/.test(v) },
-  { id: 'sym', label: 'One symbol (!@#$%^&*)', test: (v) => /[^A-Za-z0-9]/.test(v) },
+  { id: 'len', test: (v) => v.length >= 8 },
+  { id: 'upper', test: (v) => /[A-Z]/.test(v) },
+  { id: 'lower', test: (v) => /[a-z]/.test(v) },
+  { id: 'num', test: (v) => /[0-9]/.test(v) },
+  { id: 'sym', test: (v) => /[^A-Za-z0-9]/.test(v) },
 ];
+
+export const PASSWORD_HINT = 'Use 8 or more characters with a mix of upper and lowercase letters, numbers & symbols';
 
 export function isPasswordStrong(value) {
   const pw = typeof value === 'string' ? value.trim() : '';
@@ -68,40 +71,8 @@ export default function PasswordInput({
       </div>
 
       {showRequirements && (
-        <ul
-          aria-label="Password requirements"
-          style={{
-            listStyle: 'none',
-            margin: '8px 0 0',
-            padding: '8px 10px',
-            background: '#faf8f2',
-            border: '1px solid #e2dfd5',
-            borderRadius: 8,
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
-            gap: '4px 10px',
-            fontSize: 11,
-          }}
-        >
-          {PASSWORD_RULES.map((rule) => {
-            const ok = rule.test(current);
-            return (
-              <li
-                key={rule.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  color: ok ? '#15803d' : '#64748b',
-                  fontWeight: ok ? 600 : 500,
-                }}
-              >
-                {ok ? <Check size={12} /> : <Circle size={10} />}
-                <span>{rule.label}</span>
-              </li>
-            );
-          })}
-        </ul>
+        // Plain helper text under the field (colour set in modals.css for light/dark themes).
+        <div className="pw-requirements">{PASSWORD_HINT}</div>
       )}
     </div>
   );
