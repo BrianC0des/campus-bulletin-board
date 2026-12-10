@@ -59,8 +59,13 @@ export async function sendAdviserActionEmail({
   const safeAuthor = escapeHtml(author?.full_name || 'Student Representative');
   const safeScope = escapeHtml(announcement?.target_scope || 'Campus-Wide');
   const safeBody = escapeHtml(announcement?.body ?? '');
-  const imageUrl = safeImageUrl(announcement?.image_url);
-  const safeImage = imageUrl ? escapeHtml(imageUrl) : '';
+  const rawImages = Array.isArray(announcement?.image_urls) && announcement.image_urls.length
+    ? announcement.image_urls
+    : announcement?.image_url ? [announcement.image_url] : [];
+  const safeImages = [...new Set(rawImages.map(safeImageUrl).filter(Boolean))]
+    .slice(0, 10)
+    .map((url, index) => `<img src="${escapeHtml(url)}" alt="Announcement image ${index + 1}" style="max-width: 100%; max-height: 320px; object-fit: contain; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin: 8px auto;" />`)
+    .join('');
 
   const html = `
 <!DOCTYPE html>
@@ -102,7 +107,7 @@ export async function sendAdviserActionEmail({
           <span class="meta-tag">Scope: ${safeScope}</span>
         </div>
         ${safeBody ? `<p style="font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.5;">${safeBody}</p>` : ''}
-        ${safeImage ? `<img src="${safeImage}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+        ${safeImages}
       </div>
 
       <p style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Choose an action:</p>
