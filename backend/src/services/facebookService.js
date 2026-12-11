@@ -165,12 +165,12 @@ export function buildDefaultFbMessage(ann) {
   return lines.join('\n');
 }
 
-async function uploadBufferToFacebook({ pageId, token, buffer, filename = 'announcement.png', caption, published }) {
+async function uploadBufferToFacebook({ pageId, token, buffer, filename = 'announcement.png', contentType = 'image/png', caption, published }) {
   const form = new FormData();
   form.append('access_token', token);
   form.append('published', published ? 'true' : 'false');
   if (caption) form.append('caption', caption);
-  form.append('source', new Blob([buffer], { type: 'image/png' }), filename);
+  form.append('source', new Blob([buffer], { type: contentType }), filename);
 
   const { res, data } = await fbRequest(`${GRAPH_API}/${encodeURIComponent(pageId)}/photos`, {
     method: 'POST',
@@ -183,13 +183,14 @@ async function uploadBufferToFacebook({ pageId, token, buffer, filename = 'annou
   return data;
 }
 
-async function uploadPhotoToFacebook({ pageId, token, localPath, caption, published }) {
-  const fileBuffer = await fs.readFile(localPath);
+async function uploadPhotoToFacebook({ pageId, token, source, caption, published }) {
+  const media = await readMediaSource(source);
   return uploadBufferToFacebook({
     pageId,
     token,
-    buffer: fileBuffer,
-    filename: path.basename(localPath),
+    buffer: media.buffer,
+    filename: media.filename,
+    contentType: media.contentType,
     caption,
     published,
   });
@@ -206,6 +207,54 @@ function resolveUploadPath(url) {
   if (!url || typeof url !== 'string' || !url.startsWith('/uploads/')) return null;
   const filename = path.basename(url);
   return path.join(UPLOADS_ROOT, filename);
+}
+
+// Largest stored file we will download to re-upload to Facebook (images are capped at 5 MB on upload)
+const MAX_REMOTE_MEDIA_BYTES = 60 * 1024 * 1024;
+const REMOTE_MEDIA_TIMEOUT_MS = 30000;
+
+function mimeFromName(name) {
+  const ext = path.extname(name || '').toLowerCase();
+  return { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm' }[ext]
+    || 'application/octet-stream';
+}
+
+/**
+ * Where a stored announcement file lives:
+ * - '/uploads/...'                -> this server's disk (local / dev)
+ * - '<R2_PUBLIC_URL>/...'         -> Cloudflare R2 (production)
+ * Only our own R2 public origin is accepted, so a crafted URL can never make the
+ * server fetch arbitrary addresses (SSRF). Returns null for anything else.
+ */
+function resolveMediaSource(url) {
+  const localPath = resolveUploadPath(url);
+  if (localPath) return { kind: 'local', path: localPath, filename: path.basename(localPath) };
+  const r2Base = String(process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!r2Base || typeof url !== 'string') return null;
+  let target;
+  let base;
+  try {
+    target = new URL(url);
+    base = new URL(r2Base);
+  } catch {
+    return null;
+  }
+  if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname.replace(/\/?$/, '/'))) return null;
+  return { kind: 'remote', url: target.href, filename: path.basename(target.pathname) || 'media' };
+}
+
+async function readMediaSource(source) {
+  if (source.kind === 'local') {
+    return { buffer: await fs.readFile(source.path), filename: source.filename, contentType: mimeFromName(source.filename) };
+  }
+  const res = await fetch(source.url, { signal: AbortSignal.timeout(REMOTE_MEDIA_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`Could not load the announcement file from storage (HTTP ${res.status})`);
+  const declared = Number(res.headers.get('content-length') || 0);
+  if (declared > MAX_REMOTE_MEDIA_BYTES) throw new Error('The announcement file is too large to share');
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > MAX_REMOTE_MEDIA_BYTES) throw new Error('The announcement file is too large to share');
+  const contentType = (res.headers.get('content-type') || '').split(';')[0].trim() || mimeFromName(source.filename);
+  return { buffer, filename: source.filename, contentType };
 }
 
 /**
@@ -232,9 +281,15 @@ export async function publishToFacebookPage({
     throw err;
   }
 
-  const localPaths = includeMedia
-    ? (Array.isArray(imageUrls) ? imageUrls : []).map(resolveUploadPath).filter(Boolean)
-    : [];
+  // Stored announcement photos (local disk or R2). Photos the server cannot reach are reported
+  // as an error instead of silently posting the caption alone.
+  const requestedImages = includeMedia ? (Array.isArray(imageUrls) ? imageUrls : []).filter(Boolean) : [];
+  const localPaths = requestedImages.map(resolveMediaSource).filter(Boolean);
+  if (requestedImages.length > 0 && localPaths.length === 0) {
+    const err = new Error('The announcement images are stored somewhere this server cannot read, so they could not be attached. Check R2_PUBLIC_URL on the server.');
+    err.status = 502;
+    throw err;
+  }
 
   if (localPaths.length === 0) {
     const generatedBuffer = includeMedia ? decodeBase64Png(generatedImageBase64) : null;
@@ -309,7 +364,7 @@ export async function publishToFacebookPage({
     const data = await uploadPhotoToFacebook({
       pageId,
       token,
-      localPath: localPaths[0],
+      source: localPaths[0],
       caption: message,
       published: true,
     });
@@ -324,11 +379,11 @@ export async function publishToFacebookPage({
   }
 
   const attachedMedia = [];
-  for (const filePath of localPaths.slice(0, 10)) {
+  for (const source of localPaths.slice(0, 10)) {
     const photo = await uploadPhotoToFacebook({
       pageId,
       token,
-      localPath: filePath,
+      source,
       published: false,
     });
     if (photo.id) attachedMedia.push({ media_fbid: photo.id });
