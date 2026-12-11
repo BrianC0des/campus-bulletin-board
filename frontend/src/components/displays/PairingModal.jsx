@@ -332,6 +332,7 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
           {/* Integrated Scanner Drawer */}
           {scanning && (
             <div
+              className="pairing-scanner-viewport"
               style={{
                 position: 'relative',
                 width: '100%',
@@ -349,6 +350,7 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
               }}
             >
               <video
+                className="pairing-scanner-video"
                 ref={videoRef}
                 playsInline
                 muted

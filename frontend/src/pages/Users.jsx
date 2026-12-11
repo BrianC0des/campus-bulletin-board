@@ -1109,11 +1109,11 @@ export default function Users() {
 
             return (
               <div className="user-row" key={u.id || u.email} style={{ gridTemplateColumns: '32px 40px 1.1fr 1.5fr 1fr .8fr 1fr' }}>
-                <span><input type="checkbox" aria-label={"Select " + name} disabled={isPending || isSelf} checked={selectedUserIds.includes(String(u.id))} onChange={() => toggleUserSelection(u.id)} /></span>
+                <label className="user-select-cell"><input type="checkbox" aria-label={"Select " + name} disabled={isPending || isSelf} checked={selectedUserIds.includes(String(u.id))} onChange={() => toggleUserSelection(u.id)} /></label>
                 <div className="user-avatar">{initials}</div>
-                <strong>{name}</strong>
-                <span>{u.email}</span>
-                <span>
+                <strong className="user-row-name">{name}</strong>
+                <span className="user-row-email">{u.email}</span>
+                <span className="user-row-unit">
                   {isPending ? (
                     <div className="pending-request-meta">
                       <span className="orientation-badge college-scope-pill" title={formatLabel(requestedCollege)}>
@@ -1131,7 +1131,7 @@ export default function Users() {
                     </span>
                   )}
                 </span>
-                <span>
+                <span className="user-row-status">
                   <span className={`content-status ${isPending ? 'scheduled' : isActive ? 'active' : 'expired'}`}>
                     {isPending ? 'Pending' : isActive ? 'Active' : 'Disabled'}
                   </span>

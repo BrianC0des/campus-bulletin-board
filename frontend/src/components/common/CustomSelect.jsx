@@ -1,10 +1,14 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
+import { createPortal } from 'react-dom';
 
 export default function CustomSelect({ value, onChange, options, className = '', ariaLabel, disabled = false, id }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const [menuPosition, setMenuPosition] = useState(null);
+  const [isDarkTheme, setIsDarkTheme] = useState(false);
   const optionRefs = useRef([]);
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;
@@ -15,7 +19,10 @@ export default function CustomSelect({ value, onChange, options, className = '',
 
   useEffect(() => {
     const closeOnOutsideClick = (event) => {
-      if (!rootRef.current?.contains(event.target)) {
+      if (
+        !rootRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) {
         setOpen(false);
       }
     };
@@ -23,9 +30,53 @@ export default function CustomSelect({ value, onChange, options, className = '',
     return () => document.removeEventListener('mousedown', closeOnOutsideClick);
   }, []);
 
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+
+    const updateMenuPosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+
+      const rect = trigger.getBoundingClientRect();
+      const viewportPadding = 12;
+      const gap = 6;
+      const desiredHeight = Math.min(230, options.length * 38 + 10);
+      const spaceBelow = window.innerHeight - rect.bottom - viewportPadding - gap;
+      const spaceAbove = rect.top - viewportPadding - gap;
+      const opensAbove = spaceBelow < Math.min(desiredHeight, 170) && spaceAbove > spaceBelow;
+      const availableHeight = Math.max(48, opensAbove ? spaceAbove : spaceBelow);
+      const menuHeight = Math.min(desiredHeight, availableHeight);
+      const width = Math.min(Math.max(rect.width, 190), window.innerWidth - viewportPadding * 2);
+      const left = Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - width - viewportPadding));
+      const top = opensAbove ? Math.max(viewportPadding, rect.top - menuHeight - gap) : rect.bottom + gap;
+
+      setMenuPosition({ top, left, width, maxHeight: menuHeight });
+    };
+
+    updateMenuPosition();
+    window.addEventListener('resize', updateMenuPosition);
+    document.addEventListener('scroll', updateMenuPosition, true);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', updateMenuPosition);
+      document.removeEventListener('scroll', updateMenuPosition, true);
+    };
+  }, [open, options.length]);
+
   // Highlight the selected option at the moment the list is opened (event-driven, not an effect).
   const openList = () => {
     setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)));
+    setMenuPosition(null);
+    setIsDarkTheme(Boolean(rootRef.current?.closest('.page-dark, .dashboard-dark')));
     setOpen(true);
   };
 
@@ -44,12 +95,7 @@ export default function CustomSelect({ value, onChange, options, className = '',
   };
 
   const handleMenuKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      setOpen(false);
-      triggerRef.current?.focus();
-    } else if (e.key === 'Tab') {
-      // Close on Tab and let focus move naturally from the trigger.
+    if (e.key === 'Tab') {
       setOpen(false);
       triggerRef.current?.focus();
     } else if (e.key === 'ArrowDown') {
@@ -98,10 +144,20 @@ export default function CustomSelect({ value, onChange, options, className = '',
           <path d="m4 6 4 4 4-4" />
         </svg>
       </button>
-      {open && (
+      {open && menuPosition && createPortal(
         <div
+          ref={menuRef}
           id={listboxId}
-          className="custom-select-menu"
+          className={`custom-select-menu${isDarkTheme ? ' custom-select-menu-dark' : ''}`}
+          style={{
+            position: 'fixed',
+            top: menuPosition.top,
+            left: menuPosition.left,
+            width: menuPosition.width,
+            minWidth: 0,
+            '--custom-select-menu-max-height': `${menuPosition.maxHeight}px`,
+            zIndex: 2000,
+          }}
           role="listbox"
           aria-label={ariaLabel}
           aria-activedescendant={optionId(activeIndex)}
@@ -132,7 +188,8 @@ export default function CustomSelect({ value, onChange, options, className = '',
               )}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

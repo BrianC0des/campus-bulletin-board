@@ -457,6 +457,12 @@
     padding: 14px !important;
   }
 
+  /* Keep the thumbnail inside its 72px column so it cannot cover the title. */
+  .admin-shell:has(.page-dark) .content-table.table-layout .content-row > .item-thumb {
+    width: 72px !important;
+    min-width: 0 !important;
+  }
+
   .admin-shell:has(.page-dark) .content-table.table-layout .content-row > .content-status,
   .admin-shell:has(.page-dark) .content-table.table-layout .content-row > .assignment-cell,
   .admin-shell:has(.page-dark) .content-table.table-layout .content-row > .row-actions {
@@ -465,6 +471,48 @@
   }
 
   .admin-shell:has(.page-dark) .content-table.table-layout .row-actions {
-    flex-wrap: wrap;
+    display: flex;
+    flex-wrap: wrap !important;
+    justify-content: flex-start;
+    gap: 8px;
   }
+
+  .admin-shell:has(.page-dark) .content-table.table-layout .row-actions .icon-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px !important;
+    flex: 0 0 auto !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    padding: 10px 12px !important;
+    border: 0 !important;
+    border-radius: 9px !important;
+    background: #292c2f !important;
+  }
+
+  .admin-shell:has(.page-dark) .content-table.table-layout .row-actions .icon-action-btn .btn-label {
+    position: static !important;
+    display: inline !important;
+    border: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    opacity: 1 !important;
+    transform: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: currentColor !important;
+    pointer-events: auto;
+  }
+}
+
+/* Rows grow with wrapped titles instead of overlapping the next row. */
+.admin-shell:has(.page-dark) .content-table.table-layout .content-row {
+  height: auto;
+  min-height: 88px;
+}
+
+.admin-shell:has(.page-dark) .content-table.table-layout .icon-action-btn svg {
+  flex-shrink: 0;
 }

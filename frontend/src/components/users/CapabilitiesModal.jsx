@@ -38,7 +38,7 @@ export default function CapabilitiesModal({
   const saved = readCapabilities(user);
   const isDirty = CAPABILITIES.some(({ key }) => caps[key] !== saved[key]);
   const enabledCount = CAPABILITIES.filter(({ key }) => caps[key]).length;
-  const grantsCampusAdmin = user.scope_code === 'ALL' && caps.can_manage_users;
+  const hasCampusWideScope = user.scope_code === 'ALL';
 
   return (
     <div className="user-modal-wash" onClick={saving ? undefined : onClose}>
@@ -86,7 +86,7 @@ export default function CapabilitiesModal({
         </div>
 
         {!readOnly && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 8 }}>
+          <div className="perm-bulk-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 8 }}>
             <button
               type="button"
               className="wire-button"
@@ -112,24 +112,25 @@ export default function CapabilitiesModal({
           </div>
         )}
 
-        <PermissionList
-          value={caps}
-          disabled={readOnly || saving}
-          onToggle={(key) => setCaps((prev) => ({ ...prev, [key]: !prev[key] }))}
-          onSetGroup={(keys, nextVal) =>
-            setCaps((prev) => {
-              const patch = { ...prev };
-              keys.forEach((k) => {
-                patch[k] = nextVal;
-              });
-              return patch;
-            })
-          }
-        />
+        <div className="perm-list-scroll" role="region" aria-label="Permission settings">
+          <PermissionList
+            value={caps}
+            disabled={readOnly || saving}
+            onToggle={(key) => setCaps((prev) => ({ ...prev, [key]: !prev[key] }))}
+            onSetGroup={(keys, nextVal) =>
+              setCaps((prev) => {
+                const patch = { ...prev };
+                keys.forEach((k) => {
+                  patch[k] = nextVal;
+                });
+                return patch;
+              })}
+          />
+        </div>
 
         <p className="perm-note" aria-live="polite">
           {enabledCount} of {CAPABILITIES.length} permissions enabled.
-          {grantsCampusAdmin && ' Campus-wide user management gives campus admin access.'}
+          {hasCampusWideScope && ' For campus-wide accounts, enabling Manage users grants campus admin access.'}
           {readOnly && ' You cannot change your own permissions.'}
         </p>
 

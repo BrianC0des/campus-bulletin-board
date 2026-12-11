@@ -54,7 +54,6 @@ export default function Displays() {
   const [displayPage, setDisplayPage] = useState(1);
   const [displayLayout, setDisplayLayout] = useState('table');
   const [filtersOpen, setFiltersOpen] = useState(true);
-  const [liveOnly, setLiveOnly] = useState(false);
   const [sortBy, setSortBy] = useState('newest');
   const [unitSearch, setUnitSearch] = useState('');
   const [unitsOpen, setUnitsOpen] = useState(true);
@@ -176,13 +175,12 @@ export default function Displays() {
         ? 'Online'
         : 'Offline';
     const matchesStatus = registrationFilter === 'All' || status === registrationFilter;
-    const matchesLive = !liveOnly || Boolean(display.is_paired && display.is_online);
     const matchesCollege =
       collegeFilter === 'All' || dept.toLowerCase() === collegeFilter.toLowerCase();
     const matchesLocation =
       locationFilter === 'All' ||
       String(display.location || '').trim().toLowerCase() === locationFilter.toLowerCase();
-    return matchesSearch && matchesStatus && matchesLive && matchesCollege && matchesLocation;
+    return matchesSearch && matchesStatus && matchesCollege && matchesLocation;
   }).sort((a, b) => {
     if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
     if (sortBy === 'online') return Number(Boolean(b.is_online)) - Number(Boolean(a.is_online));
@@ -206,14 +204,12 @@ export default function Displays() {
   const hasActiveFilters =
     displaySearch.trim() !== '' ||
     registrationFilter !== 'All' ||
-    liveOnly ||
     collegeFilter !== 'All' ||
     locationFilter !== 'All';
 
   const clearFilters = () => {
     setDisplaySearch('');
     setRegistrationFilter('All');
-    setLiveOnly(false);
     setCollegeFilter('All');
     setLocationFilter('All');
     setDisplayPage(1);
@@ -341,22 +337,6 @@ export default function Displays() {
         >
           {filtersOpen ? <ChevronLeft size={14} /> : <SlidersHorizontal size={14} />}
           Filters
-        </button>
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={liveOnly}
-          className={`live-mode-switch ${liveOnly ? 'on' : ''}`}
-          onClick={() => {
-            setLiveOnly((v) => !v);
-            setDisplayPage(1);
-          }}
-        >
-          <span className="live-mode-track">
-            <span className="live-mode-thumb" />
-          </span>
-          Live only
         </button>
 
         <div className="market-search-pill">
@@ -596,7 +576,7 @@ export default function Displays() {
             </div>
           ) : (
             <div className="sketch-box display-table table-layout">
-              <div className="displays-table-scroll">
+              <div className="displays-table-scroll" role="region" aria-label="Registered campus displays table" tabIndex={0}>
                 <table className="displays-data-table">
                   <caption className="sr-only">Registered campus displays</caption>
                   <thead>

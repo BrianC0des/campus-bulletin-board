@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, Navigate, NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -7,6 +7,8 @@ import {
   Users,
   Settings,
   LogOut,
+  Menu,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import PaskilLogo from './PaskilLogo.jsx';
@@ -19,6 +21,15 @@ import ProfileMenu from './ProfileMenu.jsx';
 export default function Layout() {
   const { user, logout } = useAuth();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
 
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -38,7 +49,14 @@ export default function Layout() {
         Skip to main content
       </a>
 
-      <aside className="sidebar">
+      {mobileNavOpen && (
+        <button type="button" className="mobile-nav-backdrop" aria-label="Close navigation menu" onClick={() => setMobileNavOpen(false)} />
+      )}
+
+      <aside id="primary-sidebar" className={`sidebar ${mobileNavOpen ? 'mobile-nav-open' : ''}`}>
+        <button type="button" className="mobile-nav-close" aria-label="Close navigation menu" onClick={() => setMobileNavOpen(false)}>
+          <X size={20} />
+        </button>
         <div className="system-mark">
           <PaskilLogo />
         </div>
@@ -46,6 +64,7 @@ export default function Layout() {
         <nav aria-label="Primary navigation">
           <NavLink
             to="/dashboard"
+            onClick={() => setMobileNavOpen(false)}
             className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
           >
             <LayoutDashboard size={15} />
@@ -54,6 +73,7 @@ export default function Layout() {
           {canSeeContent && (
             <NavLink
               to="/announcements"
+              onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
             >
               <Megaphone size={15} />
@@ -63,6 +83,7 @@ export default function Layout() {
           {canSeeDisplays && (
             <NavLink
               to="/displays"
+              onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
             >
               <Monitor size={15} />
@@ -72,6 +93,7 @@ export default function Layout() {
           {canSeeUsers && (
             <NavLink
               to="/users"
+              onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
             >
               <Users size={15} />
@@ -80,6 +102,7 @@ export default function Layout() {
           )}
           <NavLink
             to="/settings"
+            onClick={() => setMobileNavOpen(false)}
             className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}
           >
             <Settings size={15} />
@@ -90,7 +113,10 @@ export default function Layout() {
         <button
           type="button"
           className="sidebar-bottom"
-          onClick={() => setConfirmLogout(true)}
+          onClick={() => {
+            setMobileNavOpen(false);
+            setConfirmLogout(true);
+          }}
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
         >
           <LogOut size={13} />
@@ -101,6 +127,17 @@ export default function Layout() {
       <div className="admin-workspace">
         {/* One top bar on every page: notifications + account menu */}
         <header className="app-topbar">
+          <button
+            type="button"
+            className="mobile-nav-toggle"
+            aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-controls="primary-sidebar"
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen((open) => !open)}
+          >
+            <Menu size={20} />
+            <span>Menu</span>
+          </button>
           {!mustChangePassword && <NotificationBell />}
           <ProfileMenu user={user} onLogout={() => setConfirmLogout(true)} />
         </header>

@@ -210,3 +210,98 @@
 .settings-avatar-remove:hover {
   background: #ff6b57;
 }
+
+/* Small-screen settings: let account editing and action groups wrap instead of overflowing. */
+@media (max-width: 640px) {
+  .admin-shell:has(.settings-page-dark) .settings-card {
+    padding: 16px !important;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-card-head {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-card-head > div:not(:first-child) {
+    flex: 1 1 180px !important;
+    min-width: 0;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-card-head h3,
+  .admin-shell:has(.settings-page-dark) .settings-kv-row strong {
+    overflow-wrap: anywhere;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-kv-row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-kv-row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-kv-row > div {
+    flex-wrap: wrap;
+  }
+
+  .admin-shell:has(.settings-page-dark) .profile-inline-edit {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .admin-shell:has(.settings-page-dark) .profile-inline-edit .field {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-shell:has(.settings-page-dark) .profile-inline-edit .wire-button {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 44px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-actions .wire-button {
+    flex: 1 1 150px;
+    min-height: 44px;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-shell:has(.settings-page-dark) .duration-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .duration-chips button {
+    min-height: 44px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-avatar-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .settings-avatar-remove {
+    width: 32px;
+    height: 32px;
+  }
+
+  .admin-shell:has(.settings-page-dark) .fb-setup-guide {
+    overflow-wrap: anywhere;
+  }
+
+  .admin-shell:has(.settings-page-dark) .fb-setup-guide a {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}

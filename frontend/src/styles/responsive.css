@@ -1,0 +1,985 @@
+/*
+ * PASKIL responsive layout layer.
+ * Loaded after page styles so responsive behavior is consistent across routes.
+ * Keep this file limited to layout/overflow/touch behavior; page visuals stay
+ * owned by their existing stylesheets.
+ */
+
+:root {
+  --paskil-content-gutter: clamp(14px, 2.2vw, 28px);
+  --paskil-control-height: 40px;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+#root,
+.admin-shell,
+.admin-workspace,
+.admin-main,
+.admin-main > *,
+.admin-main :is(.dashboard-dark, .page-dark, .users-page-dark, .settings-page-dark) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-shell {
+  grid-template-columns: 220px minmax(0, 1fr) !important;
+  width: 100%;
+  min-height: 100dvh !important;
+}
+
+.admin-workspace {
+  width: 100%;
+  min-width: 0;
+  padding-right: 12px !important;
+}
+
+.admin-main {
+  width: 100%;
+  min-width: 0;
+  padding: var(--paskil-content-gutter) !important;
+  overflow-x: clip !important;
+}
+
+.admin-main :is(img, video, canvas, iframe) {
+  max-width: 100%;
+}
+
+.admin-main :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.admin-main :is(input, select) {
+  min-height: var(--paskil-control-height);
+}
+
+.admin-main :is(.page-heading, .list-view-toolbar, .display-view-toolbar, .user-view-toolbar, .toolbar) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-main .page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+}
+
+.admin-main .page-heading > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-main .page-heading h1,
+.admin-main .page-heading h2,
+.admin-main .page-heading h3 {
+  overflow-wrap: anywhere;
+}
+
+.admin-main .market-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-main .market-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-main .market-toolbar :is(.toolbar-search, .toolbar-filter) {
+  flex: 1 1 160px;
+  min-width: 0 !important;
+}
+
+.admin-main .page-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-main .page-actions > *,
+.admin-main .row-actions > *,
+.admin-main .modal-actions > * {
+  max-width: 100%;
+}
+
+.admin-main .wire-button,
+.admin-main .page-actions > button,
+.admin-main .modal-actions > button {
+  min-height: var(--paskil-control-height);
+}
+
+.admin-main .row-actions > button {
+  min-height: 36px;
+}
+
+.admin-main .wire-button {
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.admin-main :is(.summary-grid, .dash-stat-grid, .dashboard-lower, .settings-stack, .settings-grid, .manage-college-grid, .college-directory-list, .market-card-grid) {
+  min-width: 0;
+}
+
+.admin-main .page-tabs-row {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-main .page-tabs-row > * {
+  flex: 0 0 auto;
+}
+
+.admin-main :is(.summary-grid, .dashboard-lower) > *,
+.admin-main :is(.settings-stack, .settings-grid, .manage-college-grid, .college-directory-list) > * {
+  min-width: 0;
+}
+
+.admin-main :is(.content-table.table-layout, .user-table.table-layout, .display-table.table-layout, .display-list.table-layout, .displays-data-table-wrapper) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-main :is(.content-table.table-layout, .user-table.table-layout, .display-table.table-layout) > * {
+  min-width: 620px;
+}
+
+.admin-main :is(.modal, .modal-content, .confirm-modal, .add-user-modal, .assignment-modal, .registration-modal, .pairing-modal) {
+  max-width: min(100%, 720px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.admin-main :is(.modal-actions, .row-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-main :is(.modal-actions, .row-actions) > button {
+  flex: 0 1 auto;
+}
+
+@media (max-width: 1024px) {
+  .admin-shell {
+    grid-template-columns: 220px minmax(0, 1fr) !important;
+  }
+
+  .admin-workspace {
+    padding-right: 10px !important;
+  }
+
+  .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 22px !important;
+  }
+
+  .admin-main .summary-grid,
+  .admin-main .dash-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .admin-main .dashboard-lower {
+    grid-template-columns: minmax(0, 1fr) !important;
+    height: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-shell {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .admin-shell > .sidebar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand logout"
+      "navigation navigation";
+    grid-template-rows: min-content min-content;
+    align-items: center;
+    gap: 8px 12px;
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 100px !important;
+    padding: 12px 16px 10px !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, .08) !important;
+    z-index: 20;
+  }
+
+  .admin-shell > .sidebar .system-mark {
+    grid-area: brand;
+    width: auto !important;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .admin-shell > .sidebar nav {
+    grid-area: navigation;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 6px !important;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 2px 0 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-shell > .sidebar .side-link {
+    display: inline-flex !important;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: auto !important;
+    min-width: max-content;
+    min-height: 40px;
+    margin: 0 !important;
+    padding: 9px 13px !important;
+    white-space: nowrap;
+  }
+
+  .admin-shell > .sidebar .sidebar-bottom {
+    grid-area: logout;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-height: 40px;
+    margin: 0 !important;
+    padding: 8px 12px !important;
+    white-space: nowrap;
+  }
+
+  .admin-shell > .admin-workspace {
+    width: 100%;
+    min-height: 0;
+    padding: 10px !important;
+  }
+
+  .admin-workspace:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 10px !important;
+  }
+
+  .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    border-radius: 16px !important;
+    padding: 20px !important;
+  }
+
+  .admin-workspace .app-topbar {
+    min-height: 42px;
+    padding: 0 2px 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-shell > .sidebar {
+    padding: 10px 12px 8px !important;
+    gap: 8px;
+  }
+
+  .admin-shell > .sidebar .system-mark .paskil-logo small {
+    display: none !important;
+  }
+
+  .admin-shell > .sidebar .side-link {
+    min-height: 38px;
+    padding: 8px 11px !important;
+    font-size: 12px !important;
+  }
+
+  .admin-shell > .sidebar .sidebar-bottom {
+    min-height: 38px;
+    padding: 7px 10px !important;
+    font-size: 12px;
+  }
+
+  .admin-shell > .admin-workspace,
+  .admin-workspace:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 8px !important;
+  }
+
+  .admin-main,
+  .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 16px !important;
+    border-radius: 14px !important;
+  }
+
+  .admin-workspace .app-topbar {
+    min-height: 40px;
+    padding: 0 0 8px;
+  }
+
+  .admin-main .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .admin-main .page-heading > .wire-button {
+    width: 100%;
+  }
+
+  .admin-main .page-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .admin-main .page-actions > .wire-button,
+  .admin-main .page-actions > button {
+    flex: 1 1 140px;
+  }
+
+  .admin-main .summary-grid,
+  .admin-main .dash-stat-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+
+  .admin-main .summary {
+    min-height: 112px !important;
+    padding: 14px !important;
+  }
+
+  .admin-main .summary strong {
+    font-size: clamp(24px, 7vw, 34px) !important;
+  }
+
+  .admin-main .market-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-main .market-workspace {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .admin-main .market-filter-sidebar,
+  .admin-main .market-content-area {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .admin-main .market-toolbar > .filter-toggle-pill {
+    align-self: flex-start;
+    width: auto;
+  }
+
+  .admin-main .market-toolbar > .market-search-pill,
+  .admin-main .market-toolbar > .custom-select {
+    width: 100%;
+    min-width: 0 !important;
+    flex: 1 1 100%;
+  }
+
+  .admin-main .market-toolbar > .density-toggle-group {
+    align-self: flex-end;
+    width: max-content;
+  }
+
+  .admin-main .market-card-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-main .dashboard-lower {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-main :is(.list-view-toolbar, .display-view-toolbar, .user-view-toolbar) {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .admin-main :is(.toolbar, .toolbar-filters) {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-main :is(.toolbar input, .toolbar select, .toolbar .custom-select, .toolbar-filter) {
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .admin-main :is(.content-table.cards-layout, .user-table.cards-layout, .display-list.cards-layout) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-main :is(.content-table.table-layout, .user-table.table-layout, .display-table.table-layout) {
+    max-width: 100%;
+  }
+
+  .admin-main :is(.pagination, .pagination-controls) {
+    flex-wrap: wrap;
+  }
+
+  .admin-main .pagination {
+    align-items: flex-start;
+  }
+
+  .admin-main :is(.modal-actions, .row-actions) > button {
+    flex: 1 1 120px;
+  }
+
+  .admin-main :is(.settings-kv-row, .settings-card-head, .user-count-card) {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 390px) {
+  .admin-shell > .sidebar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 9px !important;
+  }
+
+  .admin-shell > .sidebar .side-link {
+    padding-inline: 10px !important;
+    font-size: 11px !important;
+  }
+
+  .admin-shell > .sidebar .sidebar-bottom {
+    padding-inline: 8px !important;
+    font-size: 11px;
+  }
+
+  .admin-main,
+  .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 12px !important;
+  }
+
+  .admin-main .summary-grid,
+  .admin-main .dash-stat-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-main .page-actions > .wire-button,
+  .admin-main .page-actions > button {
+    flex-basis: 100%;
+  }
+}
+
+
+/* Mobile navigation: keep the workspace full-width and put navigation in a
+   dismissible off-canvas drawer instead of shrinking the page into a nav strip. */
+.mobile-nav-toggle,
+.mobile-nav-close,
+.mobile-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    height: auto;
+  }
+
+  body {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .admin-shell {
+    display: block !important;
+    width: 100% !important;
+    min-height: 100dvh !important;
+    height: auto !important;
+  }
+
+  .admin-shell > .sidebar {
+    position: fixed !important;
+    z-index: 1001 !important;
+    inset: 0 auto 0 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 22px !important;
+    width: min(84vw, 300px) !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    padding: 22px 16px !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    background: #111315 !important;
+    border-right: 1px solid rgba(255,255,255,.12) !important;
+    box-shadow: 18px 0 48px rgba(0,0,0,.28) !important;
+    transform: translateX(-110%);
+    visibility: hidden;
+    transition: transform .22s ease, visibility .22s ease;
+  }
+
+  .admin-shell > .sidebar.mobile-nav-open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .admin-shell > .sidebar .system-mark {
+    width: auto !important;
+    margin: 0 !important;
+  }
+
+  .admin-shell > .sidebar nav {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    width: 100% !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .admin-shell > .sidebar .side-link {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 46px !important;
+    padding: 12px 14px !important;
+    gap: 12px !important;
+    text-align: left !important;
+    white-space: normal !important;
+  }
+
+  .admin-shell > .sidebar .sidebar-bottom {
+    display: flex !important;
+    width: 100% !important;
+    min-height: 44px !important;
+    margin-top: auto !important;
+  }
+
+  .mobile-nav-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-end;
+    width: 40px;
+    height: 40px;
+    margin: -8px -4px -14px 0;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 10px;
+    background: #202326;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .mobile-nav-backdrop {
+    display: block;
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgba(0,0,0,.58);
+  }
+
+  .admin-shell > .admin-workspace,
+  .admin-shell > .admin-workspace:has(:is(.dashboard-dark, .page-dark)) {
+    display: flex;
+    flex-direction: column;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 100dvh;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .admin-workspace .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex !important;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    width: 100%;
+    min-height: 58px;
+    padding: 8px 14px !important;
+    background: rgba(17,19,21,.96);
+    border-bottom: 1px solid rgba(255,255,255,.08);
+    backdrop-filter: blur(12px);
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 42px;
+    min-height: 40px;
+    margin-right: auto;
+    padding: 8px 11px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 10px;
+    background: #202326;
+    color: #f5f5f5;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .admin-shell > .admin-workspace > .admin-main,
+  .admin-shell > .admin-workspace > .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    flex: 1 0 auto;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: calc(100dvh - 58px);
+    height: auto !important;
+    margin: 0 !important;
+    padding: clamp(14px, 4vw, 22px) !important;
+    overflow: visible !important;
+  }
+
+  .admin-main > * {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 390px) {
+  .admin-main,
+  .admin-shell > .admin-workspace > .admin-main,
+  .admin-shell > .admin-workspace > .admin-main:has(:is(.dashboard-dark, .page-dark)) {
+    padding: 12px !important;
+  }
+
+  .admin-workspace .app-topbar {
+    padding-inline: 10px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell *,
+  .admin-shell *::before,
+  .admin-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Portalled custom-select menus size to their trigger and viewport, not a stale min-width rule. */
+.custom-select-trigger[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.custom-select-menu {
+  min-width: 0 !important;
+  max-height: var(--custom-select-menu-max-height, 280px) !important;
+  box-sizing: border-box;
+}
+
+.custom-select-menu button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.custom-select-menu-dark {
+  background: #1f2123 !important;
+  border: 0 !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .45) !important;
+}
+
+.custom-select-menu-dark button {
+  color: #b0b7c3 !important;
+}
+
+.custom-select-menu-dark button:hover,
+.custom-select-menu-dark button.selected {
+  background: #2a2c2f !important;
+  color: #eef0f4 !important;
+}
+
+/* Targeted mobile repairs based on the authenticated-page review. */
+@media (max-width: 700px) {
+
+  /* Template category chips wrap without clipping or forcing tiny buttons. */
+  .template-gallery,
+  .template-gallery > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .template-gallery .page-heading {
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .template-gallery .page-heading > .wire-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .template-filter-pills {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px !important;
+    width: 100%;
+  }
+
+  .template-filter-pills .filter-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 38px;
+    padding: 8px 9px !important;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+
+  .template-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  /* Announcement creation steps and footer actions stack instead of collide. */
+  .form-step-head {
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+
+  .form-step-head > :first-child {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .form-step-head > .orientation-badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .wizard-nav-footer,
+  .wizard-nav-footer.wizard-nav-3col {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+    width: 100%;
+  }
+
+  .wizard-nav-footer .wire-button,
+  .wizard-nav-footer.wizard-nav-3col .wire-button {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 42px;
+    white-space: normal;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .display-check-item {
+    align-items: flex-start !important;
+    min-width: 0;
+    padding: 12px !important;
+  }
+
+  .display-check-item > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Scanner gets a real camera-sized viewport on phones, not a short thumbnail. */
+  .pairing-scanner-viewport {
+    width: 100% !important;
+    min-height: 260px !important;
+    max-height: min(58dvh, 440px) !important;
+    aspect-ratio: 4 / 3 !important;
+    margin-block: 12px 16px !important;
+  }
+
+  .pairing-scanner-video {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 260px;
+    object-fit: cover !important;
+  }
+
+  /* Semantic display table remains scrollable; never crop its right columns. */
+  .displays-table-scroll,
+  .displays-data-table-wrapper {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto !important;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .displays-data-table {
+    min-width: 560px;
+  }
+
+  .display-table.table-layout {
+    overflow-x: auto !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-shell > .sidebar {
+    z-index: 1201 !important;
+    width: min(86vw, 320px) !important;
+    max-width: calc(100vw - 48px) !important;
+    padding: 18px 16px max(18px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .mobile-nav-backdrop {
+    z-index: 1200 !important;
+  }
+
+  .admin-workspace .app-topbar {
+    z-index: 100 !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .wizard-steps-bar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 7px !important;
+    width: 100%;
+  }
+
+  .wizard-step-tab {
+    display: flex !important;
+    align-items: center;
+    justify-content: flex-start !important;
+    gap: 9px;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 42px;
+    padding: 9px 12px !important;
+    white-space: normal !important;
+    text-align: left;
+    line-height: 1.3;
+  }
+
+  .wizard-step-tab > span {
+    flex: 0 0 24px;
+    display: inline-grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+  }
+}
+
+/* Mobile header menus: keep the account trigger compact and menus inside the viewport. */
+@media (max-width: 700px) {
+  .topbar-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .profile-trigger {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0 !important;
+    gap: 0;
+  }
+
+  .profile-trigger .profile-name,
+  .profile-trigger .profile-chevron {
+    display: none !important;
+  }
+
+  .profile-trigger .profile-avatar {
+    width: 34px;
+    height: 34px;
+  }
+
+}
+
+/* The semantic display table scrolls inside its own viewport, never behind a clipped card. */
+.displays-page .display-table.table-layout,
+.admin-main .display-table.table-layout {
+  min-width: 0 !important;
+  overflow: visible !important;
+}
+
+.displays-page .display-table.table-layout > .displays-table-scroll,
+.admin-main .display-table.table-layout > .displays-table-scroll {
+  /* Contains absolutely positioned .sr-only text, which would widen the page. */
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: inherit;
+}
+
+.displays-page .displays-data-table,
+.admin-main .displays-data-table {
+  width: 100%;
+  min-width: 560px !important;
+  table-layout: auto;
+}
+
+.admin-main .displays-data-table :is(th, td) {
+  padding-inline: 10px;
+}
+
+.displays-table-scroll:focus-visible {
+  outline: 2px solid var(--lime, #c9f23a);
+  outline-offset: 2px;
+}

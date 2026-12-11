@@ -752,56 +752,6 @@
     grid-template-columns: minmax(0, 1fr) !important;
   }
 
-  .users-page-dark .user-table.table-layout {
-    overflow: visible;
-    gap: 10px;
-    background: transparent !important;
-  }
-
-  .users-page-dark .user-table.table-layout .user-head {
-    display: none !important;
-  }
-
-  .users-page-dark .user-table.table-layout .user-row {
-    grid-template-columns: 38px minmax(0, 1fr);
-    gap: 8px 11px;
-    min-height: 0;
-    border: 1px solid rgba(255, 255, 255, 0.07) !important;
-    border-radius: 13px;
-    background: #1f2123 !important;
-    padding: 14px !important;
-  }
-
-  .users-page-dark .user-row > .user-avatar {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  .users-page-dark .user-row > strong {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .users-page-dark .user-row > span:nth-of-type(1) {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .users-page-dark .user-row > span:nth-of-type(2),
-  .users-page-dark .user-row > span:nth-of-type(3),
-  .users-page-dark .user-row > .row-actions {
-    grid-column: 1 / -1;
-  }
-
-  .users-page-dark .user-row > span:nth-of-type(2) { grid-row: 3; }
-  .users-page-dark .user-row > span:nth-of-type(3) { grid-row: 4; }
-  .users-page-dark .user-row > .row-actions {
-    grid-row: 5;
-    justify-content: flex-start;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-  }
-
   .users-page-dark .college-directory-row > div:last-child {
     justify-content: space-between !important;
     flex-wrap: wrap;
@@ -854,6 +804,10 @@
   color: var(--lime, #c9f23a);
 }
 
+/* Phone/tablet user directory: one real table that scrolls sideways inside its
+   own region. Every row uses the same fixed tracks so columns line up with the
+   header, and the user column stays pinned while scrolling to the actions.
+   !important is used only against inline styles or existing !important rules. */
 @media (max-width: 960px) {
   .users-page-dark .market-content-area,
   .users-page-dark .user-table {
@@ -863,67 +817,209 @@
   }
 
   .users-page-dark .user-table.table-layout {
-    overflow: visible;
-    gap: 10px;
-    background: transparent !important;
+    --user-row-bg: #1f2123;
+    display: block !important;
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-padding-left: 200px;
   }
 
-  .users-page-dark .user-table.table-layout .user-head {
-    display: none !important;
+  .users-page-dark .user-table.table-layout .user-head,
+  .users-page-dark .user-table.table-layout .user-row {
+    grid-template-columns: 24px 36px minmax(190px, 1fr) 120px 92px 256px !important;
+    column-gap: 14px;
+    row-gap: 2px;
+    box-sizing: border-box;
+    width: max(100%, 824px);
+    min-width: 0;
+    padding: 0 18px !important;
+  }
+
+  /* Email sits under the name, so the separate CONTACT heading is dropped. */
+  .users-page-dark .user-table.table-layout .user-head > :nth-child(3) {
+    display: none;
   }
 
   .users-page-dark .user-table.table-layout .user-row {
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    /* !important: Users.jsx sets the desktop column widths inline.
-       Card columns: checkbox | avatar | name + email. */
-    grid-template-columns: 20px 38px minmax(0, 1fr) !important;
-    gap: 8px 11px;
-    border: 1px solid rgba(255, 255, 255, 0.07) !important;
-    border-radius: 13px;
-    background: #1f2123 !important;
-    padding: 14px !important;
+    --user-row-bg: #1f2123;
+    grid-template-rows: auto auto;
+    min-height: 68px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
   }
 
-  /* Row children: span(checkbox), .user-avatar, strong(name), span(email),
-     span(unit), span(status), span.row-actions */
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(1) {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    align-self: center;
+  .users-page-dark .user-table.table-layout .user-row:hover {
+    --user-row-bg: #25272a;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > * {
+    grid-row: 1 / -1;
+  }
+
+  /* The label is the touch target; it fills the row height and left gutter. */
+  .users-page-dark .user-table.table-layout .user-row > .user-select-cell {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    margin: 0 -10px 0 -18px;
+    padding-left: 18px;
+    cursor: pointer;
+  }
+
+  .users-page-dark .user-table.table-layout input[type='checkbox'] {
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+    min-height: 18px;
+    margin: 0;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > :is(.user-row-name, .user-row-email) {
+    grid-column: 3;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    display: flex;
+    align-self: stretch;
+    margin-left: -14px;
+    padding: 0 8px 0 14px;
+    background: var(--user-row-bg);
+  }
+
+  .users-page-dark .user-table.table-layout .user-head > :nth-child(2) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    margin-left: -14px;
+    padding-left: 14px;
+    background: #181a1c;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .user-row-name {
+    grid-row: 1;
+    z-index: 2;
+    align-items: flex-end;
+    padding-top: 12px;
+    line-height: 1.35;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .user-row-email {
+    grid-row: 2;
+    align-items: flex-start;
+    margin-top: -5px;
+    padding-top: 5px;
+    padding-bottom: 12px;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .user-row-unit {
+    grid-column: 4;
+    padding-block: 10px;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .user-row-status {
+    grid-column: 5;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .row-actions {
+    grid-column: 6;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 8px !important;
+  }
+
+  .users-page-dark .user-table.table-layout .row-actions .icon-action-btn {
+    flex: 0 0 auto;
+    gap: 7px !important;
+    min-height: 44px !important;
+    padding: 10px 12px !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 1;
+    transform: none;
+  }
+
+  .users-page-dark .user-table.table-layout .row-actions .icon-action-btn.danger {
+    background: rgba(239, 68, 68, 0.09) !important;
+  }
+
+  .users-page-dark .user-table.table-layout .row-actions .icon-action-btn:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.11) !important;
+  }
+
+  .users-page-dark .user-table.table-layout .row-actions .icon-action-btn.danger:not(:disabled):hover {
+    background: rgba(239, 68, 68, 0.16) !important;
+  }
+
+  .users-page-dark .user-table.table-layout .row-actions .icon-action-btn:focus-visible {
+    outline: 2px solid var(--lime, #c9f23a) !important;
+    outline-offset: -2px;
+  }
+
+  /* Labels are hover tooltips on desktop; touch has no hover, so show them inline. */
+  .users-page-dark .user-table.table-layout .row-actions .icon-action-btn .btn-label {
+    position: static;
+    z-index: auto;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font: inherit;
+    opacity: 1;
+    transform: none;
+    pointer-events: none;
+  }
+}
+
+/* Phones and small tablets: drop the decorative initials so the pinned user
+   column leaves room, and the whole table fits without scrolling at 768px. */
+@media (max-width: 800px) {
+  .users-page-dark .user-table.table-layout .user-head,
+  .users-page-dark .user-table.table-layout .user-row {
+    grid-template-columns: 24px minmax(160px, 1fr) 112px 84px 256px !important;
+    column-gap: 12px;
+    width: max(100%, 712px);
+    padding-inline: 14px !important;
+  }
+
+  .users-page-dark .user-table.table-layout .user-head > :nth-child(2) {
+    grid-column: 2 !important;
+    margin-left: -12px;
+    padding-left: 12px;
   }
 
   .users-page-dark .user-table.table-layout .user-row > .user-avatar {
+    display: none;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > .user-select-cell {
+    margin-left: -14px;
+    padding-left: 14px;
+  }
+
+  .users-page-dark .user-table.table-layout .user-row > :is(.user-row-name, .user-row-email) {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    margin-left: -12px;
+    padding-left: 12px;
   }
 
-  .users-page-dark .user-table.table-layout .user-row > strong,
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(2) {
+  .users-page-dark .user-table.table-layout .user-row > .user-row-unit {
     grid-column: 3;
-    min-width: 0;
-    overflow-wrap: anywhere;
   }
 
-  .users-page-dark .user-table.table-layout .user-row > strong { grid-row: 1; }
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(2) { grid-row: 2; }
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(3) { grid-row: 3; }
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(4) { grid-row: 4; }
-  .users-page-dark .user-table.table-layout .user-row > .row-actions { grid-row: 5; }
-
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(3),
-  .users-page-dark .user-table.table-layout .user-row > span:nth-of-type(4),
-  .users-page-dark .user-table.table-layout .user-row > .row-actions {
-    grid-column: 1 / -1;
-    min-width: 0;
+  .users-page-dark .user-table.table-layout .user-row > .user-row-status {
+    grid-column: 4;
   }
 
   .users-page-dark .user-table.table-layout .user-row > .row-actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    grid-column: 5;
   }
 }
 
