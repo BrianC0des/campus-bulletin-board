@@ -95,7 +95,11 @@ router.post('/code', pairingCodeRateLimit, requireEnrollmentCredentialForRotatio
       // Serialize concurrent first requests that use the same generated credential.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [normalizedCredentialHash]);
     }
-    await client.query("DELETE FROM displays WHERE is_paired = FALSE AND created_at < NOW() - INTERVAL '10 minutes'");
+    // Only abandoned first-time enrollments. A disconnected display (paired_at set) is waiting to be
+    // reconnected; deleting it would also cascade away its announcement assignments.
+    await client.query(
+      "DELETE FROM displays WHERE is_paired = FALSE AND paired_at IS NULL AND created_at < NOW() - INTERVAL '10 minutes'"
+    );
 
     if (req.display && !(await lockPendingDisplayCredential(client, req, normalizedCredentialHash))) {
 
@@ -303,7 +307,7 @@ router.get('/status', pairingStatusRateLimit, requireDisplayEnrollmentCredential
   try {
 
     const result = await query(
-      'SELECT id, name, location, is_paired, created_at FROM displays WHERE id = $1',
+      'SELECT id, name, location, is_paired, pairing_code, created_at FROM displays WHERE id = $1',
       [req.display.id]
     );
     if (result.rows.length === 0) {
@@ -313,6 +317,7 @@ router.get('/status', pairingStatusRateLimit, requireDisplayEnrollmentCredential
     return res.json({
       found: true,
       isPaired: display.is_paired,
+      hasPairingCode: Boolean(display.pairing_code),
       displayId: display.id,
       name: display.name,
       displayName: display.name,
@@ -323,76 +328,124 @@ router.get('/status', pairingStatusRateLimit, requireDisplayEnrollmentCredential
   }
 });
 
-// POST /api/pairing/pair - Pair an unregistered display. Requires the can_manage_displays capability; student
+// Unpaired display currently showing this code (codes stay valid for 3 minutes).
+const PAIRABLE_BY_CODE = `(pairing_code = $1 OR previous_pairing_code = $1 OR pairing_code_prev2 = $1)
+           AND is_paired = FALSE
+           AND created_at > NOW() - INTERVAL '3 minutes'`;
+
+function parsePairingCode(value) {
+  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return PAIRING_CODE_RE.test(code) ? code : null;
+}
+
+// Unit for a first-time display. Lead admins are unrestricted; everyone else may only pair into their own
+// colleges. A blank department defaults to the admin's own college (or Campus-Wide when unscoped).
+async function resolveNewDisplayUnit(user, department) {
+  const allowed = allowedColleges(user);
+  let requestedDept;
+  if (department !== undefined && department !== null && String(department).trim() !== '') {
+    requestedDept = normalizeDepartment(department);
+  } else if (!allowed) {
+    requestedDept = normalizeDepartment('');
+  } else {
+    const own = normalizeCollege(user.scope_code);
+    const fallback = allowed.includes(own) ? own : allowed.find((c) => c !== 'ALL') || (allowed.includes('ALL') ? 'ALL' : null);
+    if (!fallback) return { status: 403, error: 'Cannot pair a display outside your unit' };
+    requestedDept = normalizeDepartment(fallback);
+  }
+  if (!canAccessCollege(user, requestedDept)) {
+    return { status: 403, error: 'Cannot pair a display outside your unit' };
+  }
+  const scopeCode = normalizeCollege(requestedDept);
+  const unit = await query('SELECT code FROM org_units WHERE code = $1', [scopeCode]);
+  if (unit.rows.length === 0) return { status: 400, error: `Unknown unit '${scopeCode}'` };
+  return { department: requestedDept, scopeCode };
+}
+
+// POST /api/pairing/lookup - Tell a manager whether a code belongs to a display they already registered,
+// so Pair Display can reconnect it without asking for its name and location again.
+router.post('/lookup', pairingStatusRateLimit, requireAuth, requireCanManageDisplays, async (req, res, next) => {
+  try {
+    const code = parsePairingCode(req.body?.code);
+    if (!code) return res.status(400).json({ error: 'Invalid pairing code format' });
+    const result = await query(
+      `SELECT name, location, COALESCE(department, 'Campus-Wide') AS department
+       FROM displays WHERE ${PAIRABLE_BY_CODE} AND paired_at IS NOT NULL LIMIT 1`,
+      [code]
+    );
+    const display = result.rows[0];
+    if (!display || !canAccessCollege(req.user, display.department)) return res.json({ existing: false });
+    return res.json({ existing: true, ...display });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/pairing/pair - Pair a new display, or reconnect a disconnected one. Requires the can_manage_displays capability; student
 // authors and other submitters cannot pair, and nobody can pair into a unit outside their own scope.
 router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, next) => {
   try {
     const { code, name, location, department } = req.body || {};
-    if (!code || !name) {
-      return res.status(400).json({ error: 'Pairing code and name are required' });
+    if (!code) {
+      return res.status(400).json({ error: 'Pairing code is required' });
     }
-    if (typeof code !== 'string' || typeof name !== 'string') {
-      return res.status(400).json({ error: 'Pairing code and name must be text' });
-    }
-
-    const pairingCode = code.trim().toUpperCase();
-    if (!PAIRING_CODE_RE.test(pairingCode)) {
+    const pairingCode = parsePairingCode(code);
+    if (!pairingCode) {
       return res.status(400).json({ error: 'Invalid pairing code format' });
-    }
-    const displayName = name.trim();
-    if (!displayName) {
-      return res.status(400).json({ error: 'Pairing code and name are required' });
-    }
-
-    // Scope: lead admins are unrestricted; everyone else may only pair into their own colleges.
-    // A blank department defaults to the admin's own college (or Campus-Wide when unscoped).
-    const allowed = allowedColleges(req.user);
-    let requestedDept;
-    if (department !== undefined && department !== null && String(department).trim() !== '') {
-      requestedDept = normalizeDepartment(department);
-    } else if (!allowed) {
-      requestedDept = normalizeDepartment('');
-    } else {
-      const own = normalizeCollege(req.user.scope_code);
-      const fallback = allowed.includes(own) ? own : allowed.find((c) => c !== 'ALL') || (allowed.includes('ALL') ? 'ALL' : null);
-      if (!fallback) {
-        return res.status(403).json({ error: 'Cannot pair a display outside your unit' });
-      }
-      requestedDept = normalizeDepartment(fallback);
-    }
-    if (!canAccessCollege(req.user, requestedDept)) {
-      return res.status(403).json({ error: 'Cannot pair a display outside your unit' });
-    }
-
-    const scopeCode = normalizeCollege(requestedDept);
-    const unit = await query('SELECT code FROM org_units WHERE code = $1', [scopeCode]);
-    if (unit.rows.length === 0) {
-      return res.status(400).json({ error: `Unknown unit '${scopeCode}'` });
     }
 
     const client = await pool.connect();
     let display;
+    let reconnected;
     try {
       await client.query('BEGIN');
+      const fail = async (status, error) => {
+        await client.query('ROLLBACK');
+        return res.status(status).json({ error });
+      };
+
+      // Display row first, then its credentials: the same lock order as every other credential writer.
+      const found = await client.query(
+        `SELECT id, paired_at, COALESCE(department, 'Campus-Wide') AS department
+         FROM displays WHERE ${PAIRABLE_BY_CODE} FOR UPDATE`,
+        [pairingCode]
+      );
+      if (found.rows.length === 0) {
+        return await fail(404, 'Pairing code not found, expired, or already used');
+      }
+      const target = found.rows[0];
+      reconnected = target.paired_at !== null;
+
+      // Reconnecting keeps the display's name, location, unit and settings; only its own managers may do it.
+      let details = [null, null, null, null];
+      if (reconnected) {
+        if (!canAccessCollege(req.user, target.department)) {
+          return await fail(403, 'This display belongs to another unit');
+        }
+      } else {
+        const displayName = typeof name === 'string' ? name.trim() : '';
+        if (!displayName) {
+          return await fail(400, 'Pairing code and name are required');
+        }
+        const unit = await resolveNewDisplayUnit(req.user, department);
+        if (unit.error) return await fail(unit.status, unit.error);
+        details = [displayName, location ? String(location).trim() || null : null, unit.department, unit.scopeCode];
+      }
+
       // Consume the code and activate only the credential hash enrolled by this display.
       const result = await client.query(
         `UPDATE displays
-         SET name = $1, location = $2, department = $3, scope_code = $5, paired_by = $6,
+         SET name = COALESCE($2, name), location = COALESCE($3, location),
+             department = COALESCE($4, department), scope_code = COALESCE($5, scope_code), paired_by = $6,
              is_paired = TRUE, paired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
              pairing_code = NULL, previous_pairing_code = NULL, pairing_code_prev2 = NULL
-         WHERE (pairing_code = $4 OR previous_pairing_code = $4 OR pairing_code_prev2 = $4)
-           AND is_paired = FALSE
-           AND created_at > NOW() - INTERVAL '3 minutes'
+         WHERE id = $1
          RETURNING id, pairing_code, previous_pairing_code, pairing_code_prev2,
                    name, location, scope_code, department, rotation_speed, orientation,
                    layout_mode, is_paired, paired_at, is_online, last_seen_at,
                    paired_by, created_at, updated_at`,
-        [displayName, location ? String(location).trim() || null : null, requestedDept, pairingCode, scopeCode, req.user.id]
+        [target.id, ...details, req.user.id]
       );
-      if (result.rows.length === 0) {
-        await client.query('ROLLBACK');
-        return res.status(404).json({ error: 'Pairing code not found, expired, or already used' });
-      }
       display = result.rows[0];
 
       const activated = await client.query(
@@ -404,8 +457,7 @@ router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, nex
       );
 
       if (activated.rows.length !== 1) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({ error: 'Display enrollment credential is missing or already consumed' });
+        return await fail(409, 'Display enrollment credential is missing or already consumed');
       }
       await client.query('COMMIT');
     } catch (err) {
@@ -415,8 +467,8 @@ router.post('/pair', requireAuth, requireCanManageDisplays, async (req, res, nex
       client.release();
     }
 
-    // Newly paired displays start empty: announcements are only shown once explicitly assigned to them.
-    return res.json({ success: true, message: 'Display paired successfully', display });
+    // First-time displays start empty: announcements are only shown once explicitly assigned to them.
+    return res.json({ success: true, message: 'Display paired successfully', reconnected, display });
   } catch (err) {
     next(err);
   }

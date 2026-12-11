@@ -8,7 +8,7 @@ import {
   hashDisplayReEnrollmentCode,
 } from '../middleware/auth.js';
 import { canAccessCollege, normalizeCollege, normalizeDepartment, scopeSqlValues } from '../utils/scope.js';
-import { lockDisplayCredentialRows, revokeDisplayCredentials } from './displayCredentialTransactions.js';
+import { lockDisplayCredentialRows, revokeDisplayCredentials, unpairDisplayForPairing } from './displayCredentialTransactions.js';
 
 const router = express.Router();
 
@@ -331,6 +331,39 @@ router.post('/:id/re-pair', requireAdmin, requireCanManageDisplays, async (req, 
       client.release();
     }
     return res.json({ success: true, reEnrollmentCode: code, expiresInSeconds: 300 });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/displays/:id/unpair - Return an existing display to its normal pairing-code flow.
+router.post('/:id/unpair', requireAdmin, requireCanManageDisplays, async (req, res, next) => {
+  try {
+    const display = await loadScopedDisplay(req, res);
+    if (!display) return;
+    const client = await pool.connect();
+    let pendingCount = 0;
+    try {
+      await client.query('BEGIN');
+      const result = await unpairDisplayForPairing(client, req.params.id);
+      if (!result.found) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Display not found' });
+      }
+      pendingCount = result.pendingCount;
+      if (pendingCount === 0) {
+        // No screen holds a usable credential, so nothing could ever reconnect this display.
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This display has no linked screen to disconnect. Remove it and pair the screen again.' });
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    return res.json({ success: true, pendingCount });
   } catch (err) {
     return next(err);
   }

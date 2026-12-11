@@ -783,4 +783,22 @@ input[type='number']::-webkit-outer-spin-button {
   color: #fff;
   font-size: 11px;
   font-weight: 700;
+
+/* ---- Phones (≤640px) ------------------------------------------------------
+   "Log out" is already in the profile menu, so the sidebar copy is hidden.
+   Modal buttons wrap instead of overflowing. Tab bar sizing is in admin.css. */
+@media (max-width: 640px) {
+  .admin-shell .sidebar .sidebar-bottom {
+    display: none !important;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .modal-actions > .wire-button {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
 }

@@ -1,0 +1,565 @@
+/* PASKIL Official Landing Page — Cinematic Full-Bleed Layout
+   Faithful to PASKIL's Charcoal (#121416), Panel (#1c1e21/#1f2123),
+   Electric Lime (#c9f23a), Warm Ivory (#f4f1e8/#fffdf8), Coral (#ff6b57), and Violet (#8B7FE8). */
+
+.landing-page {
+  min-height: 100vh;
+  background: #121416;
+  color: #eef0f4;
+  font-family: "DM Sans", sans-serif;
+  overflow-x: clip;
+}
+
+.landing-container {
+  width: min(1160px, 100%);
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+/* Buttons */
+.landing-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.landing-btn-xl {
+  min-height: 52px;
+  padding: 13px 26px;
+  font-size: 17px;
+  border-radius: 8px;
+}
+
+.landing-btn:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px #121416, 0 0 0 4px var(--violet, #8B7FE8);
+}
+
+.landing-btn-lime {
+  background: var(--lime, #c9f23a);
+  color: #121416;
+  border-color: var(--lime, #c9f23a);
+}
+
+.landing-btn-lime:hover {
+  background: #d8f864;
+  border-color: #d8f864;
+  color: #121416;
+}
+
+.landing-btn-glass {
+  background: rgba(28, 30, 33, 0.78);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+}
+
+.landing-btn-glass:hover {
+  background: rgba(42, 46, 52, 0.9);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+}
+
+/* Full-Bleed Cinematic Hero */
+.landing-hero {
+  position: relative;
+  min-height: min(760px, 92vh);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.landing-hero-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 42%;
+  filter: saturate(0.78) contrast(1.06) brightness(0.72);
+  transform: scale(1.02);
+}
+
+.landing-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(12, 14, 16, 0.82) 0%,
+      rgba(18, 20, 22, 0.50) 42%,
+      rgba(18, 20, 22, 0.88) 84%,
+      #121416 100%
+    ),
+    radial-gradient(circle at 50% 44%, rgba(18, 20, 22, 0.34) 0%, rgba(12, 14, 16, 0.72) 100%);
+}
+
+/* Top bar overlaid on hero */
+.landing-topbar {
+  position: relative;
+  z-index: 2;
+  padding: 20px 0;
+}
+
+.landing-topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.landing-brand {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.landing-brand .paskil-tv-frame {
+  min-height: 34px;
+  padding: 6px 20px 7px 10px;
+  background: rgba(18, 20, 22, 0.65);
+  backdrop-filter: blur(6px);
+}
+
+.landing-brand .paskil-name {
+  font-size: 18px;
+}
+
+.landing-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Centered Hero Content */
+.landing-hero-content {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  max-width: 780px;
+  padding: 56px 28px 96px;
+  margin: auto;
+}
+
+.landing-hero-content h1 {
+  margin: 0 0 18px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(38px, 5.8vw, 66px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  color: #ffffff;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
+}
+
+.landing-hero-sub {
+  margin: 0 auto 14px;
+  max-width: 600px;
+  font-size: clamp(17px, 2.2vw, 22px);
+  font-weight: 500;
+  line-height: 1.4;
+  color: #eef0f4;
+}
+
+.landing-hero-prompt {
+  margin: 0 auto 28px;
+  max-width: 540px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #c5ccd6;
+}
+
+.landing-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Signature subtle curved accent transition */
+.landing-hero-curve {
+  position: relative;
+  z-index: 2;
+  height: 44px;
+  width: 112%;
+  margin-left: -6%;
+  background: #121416;
+  border-top: 3px solid var(--lime, #c9f23a);
+  border-top-left-radius: 50% 100%;
+  border-top-right-radius: 50% 100%;
+  box-shadow: 0 -14px 36px rgba(201, 242, 58, 0.14);
+}
+
+/* Content Sections */
+.landing-section {
+  padding: 40px 0 36px;
+}
+
+.landing-section-title {
+  margin: 0 0 22px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(22px, 2.5vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+/* Section 2: Featured Poster Rail */
+.landing-rail-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.landing-tile {
+  position: relative;
+  min-height: 268px;
+  padding: 22px 20px 24px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.landing-tile:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.landing-tile-lime {
+  background: linear-gradient(155deg, #252b16 0%, #17191b 65%);
+}
+
+.landing-tile-ivory {
+  background: linear-gradient(155deg, #2b2924 0%, #17191b 65%);
+}
+
+.landing-tile-violet {
+  background: linear-gradient(155deg, #242138 0%, #17191b 65%);
+}
+
+.landing-tile-coral {
+  background: linear-gradient(155deg, #341e1c 0%, #17191b 65%);
+}
+
+.landing-tile-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef0f4;
+}
+
+.landing-tile-lime .landing-tile-tag {
+  background: rgba(201, 242, 58, 0.16);
+  color: var(--lime, #c9f23a);
+}
+
+.landing-tile-ivory .landing-tile-tag {
+  background: rgba(244, 241, 232, 0.16);
+  color: #f4f1e8;
+}
+
+.landing-tile-violet .landing-tile-tag {
+  background: rgba(139, 127, 232, 0.2);
+  color: #c5beff;
+}
+
+.landing-tile-coral .landing-tile-tag {
+  background: rgba(255, 107, 87, 0.2);
+  color: #ff9d90;
+}
+
+.landing-tile-body {
+  position: relative;
+  z-index: 1;
+  margin-top: 24px;
+}
+
+.landing-tile-body h3 {
+  margin: 0 0 8px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.landing-tile-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #b0b7c3;
+}
+
+.landing-tile-rank {
+  position: absolute;
+  right: 12px;
+  bottom: -14px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 96px;
+  font-weight: 700;
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Section 3: More Reasons to Use PASKIL */
+.landing-reasons-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.landing-reason-card {
+  position: relative;
+  min-height: 224px;
+  padding: 24px 20px 64px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #212429 0%, #181a1d 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.landing-reason-card h3 {
+  margin: 0 0 10px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.landing-reason-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #b0b7c3;
+}
+
+.landing-reason-icon {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.landing-reason-icon-lime {
+  background: rgba(201, 242, 58, 0.14);
+  color: var(--lime, #c9f23a);
+}
+
+.landing-reason-icon-violet {
+  background: rgba(139, 127, 232, 0.16);
+  color: #b9b1fa;
+}
+
+.landing-reason-icon-ivory {
+  background: rgba(244, 241, 232, 0.12);
+  color: #f4f1e8;
+}
+
+.landing-reason-icon-coral {
+  background: rgba(255, 107, 87, 0.16);
+  color: #ff8e7e;
+}
+
+/* Section 4: Interactive FAQ Accordion */
+.landing-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.landing-faq-item {
+  border-radius: 8px;
+  overflow: hidden;
+  background: #1f2123;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.landing-faq-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font-family: "DM Sans", sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.landing-faq-trigger:hover {
+  background: #292c31;
+}
+
+.landing-faq-plus {
+  flex-shrink: 0;
+  color: var(--lime, #c9f23a);
+  transition: transform 0.2s ease;
+}
+
+.landing-faq-plus.open {
+  transform: rotate(45deg);
+}
+
+.landing-faq-panel {
+  padding: 0 24px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.landing-faq-panel p {
+  margin: 16px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #c5ccd6;
+}
+
+/* Closing CTA */
+.landing-closing {
+  padding: 44px 0 64px;
+}
+
+.landing-closing-inner {
+  text-align: center;
+}
+
+.landing-closing-inner p {
+  margin: 0 auto 22px;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #d6dbe4;
+}
+
+/* Footer */
+.landing-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 36px 0 40px;
+  color: #8f97a6;
+}
+
+.landing-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 20px;
+}
+
+.landing-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.landing-footer-links a {
+  color: #b0b7c3;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.landing-footer-links a:hover {
+  color: var(--lime, #c9f23a);
+}
+
+.landing-footer-copy {
+  font-size: 12px;
+  color: #767e8c;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .landing-rail-grid,
+  .landing-reasons-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .landing-container {
+    padding: 0 18px;
+  }
+
+  .landing-hero {
+    min-height: 600px;
+  }
+
+  .landing-hero-content {
+    padding: 40px 18px 68px;
+  }
+
+  .landing-rail-grid,
+  .landing-reasons-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-tile {
+    min-height: 200px;
+  }
+
+  .landing-tile-body p {
+    padding-right: 64px;
+  }
+
+  .landing-reason-card {
+    min-height: 170px;
+  }
+
+  .landing-faq-trigger {
+    padding: 16px 18px;
+    font-size: 15px;
+  }
+
+  .landing-faq-panel {
+    padding: 0 18px 16px;
+  }
+
+  .landing-hero-cta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .landing-hero-cta .landing-btn {
+    width: 100%;
+  }
+
+  .landing-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -78,6 +78,19 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // A code shown by a disconnected display reconnects that same display, so its details are not asked again.
+  const [match, setMatch] = useState(null);
+  const existing = match && match.code === pairingCode.trim().toUpperCase() ? match : null;
+  useEffect(() => {
+    const code = pairingCode.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) return undefined;
+    let stale = false;
+    api.post('/pairing/lookup', { code })
+      .then((res) => { if (!stale && res?.existing) setMatch({ ...res, code }); })
+      .catch(() => { /* the normal form still works; pairing itself reports any error */ });
+    return () => { stale = true; };
+  }, [pairingCode]);
+
   // In-modal QR Scanner states & refs
   const [scanning, setScanning] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -203,18 +216,18 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
 
   const connectDisplay = async (e) => {
     e.preventDefault();
-    if (isDepartmentLocked && departmentOptions.length === 0) {
+    if (!existing && isDepartmentLocked && departmentOptions.length === 0) {
       setError('No unit assigned — contact a Campus Admin.');
       return;
     }
-    if (department === 'Custom' && !customDepartment.trim()) {
+    if (!existing && department === 'Custom' && !customDepartment.trim()) {
       setError('Please enter a custom unit name.');
       return;
     }
     const resolvedDepartment =
       department === 'Custom' ? customDepartment.trim() : department;
 
-    if (!pairingCode.trim() || !name.trim() || !location.trim()) {
+    if (!pairingCode.trim() || (!existing && (!name.trim() || !location.trim()))) {
       setError('Please enter pairing code, display name, and location.');
       return;
     }
@@ -222,8 +235,9 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
     try {
       setSubmitting(true);
       setError('');
-      await api.post('/pairing/pair', {
-        code: pairingCode.trim().toUpperCase(),
+      const code = pairingCode.trim().toUpperCase();
+      const res = await api.post('/pairing/pair', existing ? { code } : {
+        code,
         name: name.trim(),
         location: location.trim(),
         department: resolvedDepartment,
@@ -232,10 +246,11 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
       // Close straight into the page's "Display registered" confirmation. The old 0.9 s
       // in-modal success flash vanished before it could be read and duplicated that message.
       onPaired({
-        name: name.trim(),
-        location: location.trim(),
-        department: resolvedDepartment,
-        pairing_code: pairingCode.trim().toUpperCase(),
+        name: res?.display?.name || name.trim(),
+        location: res?.display?.location || location.trim(),
+        department: res?.display?.department || resolvedDepartment,
+        pairing_code: code,
+        reconnected: Boolean(res?.reconnected),
       });
     } catch (err) {
       setError(err.message || 'Pairing code not found or expired. Check the display and try again.');
@@ -403,6 +418,17 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
               )}
             </div>
           )}
+          {existing && (
+            <div role="status">
+              <strong>Reconnecting {existing.name}</strong>
+              <div>
+                {[existing.location, existing.department].filter(Boolean).join(' • ')}. Its settings and assigned
+                announcements are kept.
+              </div>
+            </div>
+          )}
+          {!existing && (
+            <>
           <label>
             DISPLAY NAME
             <input
@@ -449,6 +475,8 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
               />
             </label>
           )}
+            </>
+          )}
         </div>
 
         {error && (
@@ -462,7 +490,7 @@ export default function PairingModal({ onClose, onPaired, initialCode = '' }) {
             Cancel
           </button>
           <button type="submit" className="wire-button dark" disabled={submitting || paired}>
-            {submitting ? 'Connecting...' : paired ? 'Connected' : 'Connect display'}
+            {submitting ? 'Connecting...' : paired ? 'Connected' : existing ? 'Reconnect display' : 'Connect display'}
           </button>
         </div>
       </form>

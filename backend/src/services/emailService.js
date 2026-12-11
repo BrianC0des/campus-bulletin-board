@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { escapeHtml, absoluteMediaUrl, formatVideoDuration } from '../utils/announcementText.js';
+import { escapeHtml, safeImageUrls, absoluteMediaUrl, formatVideoDuration } from '../utils/announcementText.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,8 +59,11 @@ export async function sendAdviserActionEmail({
   const safeAuthor = escapeHtml(author?.full_name || 'Student Representative');
   const safeScope = escapeHtml(announcement?.target_scope || 'Campus-Wide');
   const safeBody = escapeHtml(announcement?.body ?? '');
-  const imageUrl = absoluteMediaUrl(announcement?.image_url, baseUrl);
-  const safeImage = imageUrl ? escapeHtml(imageUrl) : '';
+  const safeImages = safeImageUrls(announcement?.image_urls, announcement?.image_url)
+    // Emails are read outside the app, so /uploads/... paths must become full links
+    .map((url) => absoluteMediaUrl(url, baseUrl))
+    .map((url, index) => `<img src="${escapeHtml(url)}" alt="Announcement image ${index + 1}" style="max-width: 100%; height: auto; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />`)
+    .join('');
   // Email clients do not play video, so the adviser gets a "play" card that opens the file in the browser.
   // The confirmation page behind Approve/Reject also embeds the player, so it can be reviewed before deciding.
   const videoUrl = absoluteMediaUrl(announcement?.video_url, baseUrl);
@@ -119,8 +122,7 @@ export async function sendAdviserActionEmail({
           <span class="meta-tag">Scope: ${safeScope}</span>
         </div>
         ${safeBody ? `<p style="font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.5;">${safeBody}</p>` : ''}
-        ${videoBlock}
-        ${!safeVideo && safeImage ? `<img src="${safeImage}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+        ${safeVideo ? videoBlock : safeImages}
       </div>
 
       <p style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Choose an action:</p>
@@ -166,7 +168,15 @@ export async function sendAdviserActionEmail({
   devMailbox.unshift(emailRecord);
   if (devMailbox.length > 50) devMailbox.pop();
 
-  if (transporter) {
+  if (process.env.BREVO_API_KEY) {
+    // HTTPS email API: works on hosts that block outbound SMTP ports (e.g. Render free tier).
+    try {
+      await sendViaBrevo({ to: recipient, subject, html });
+      emailRecord.delivered_via = 'brevo';
+    } catch (err) {
+      console.warn(`[emailService] Brevo delivery failed (${err.message}), stored in devMailbox.`);
+    }
+  } else if (transporter) {
     try {
       await transporter.sendMail({
         from: process.env.FROM_EMAIL || `"Paskil Signage" <${process.env.SMTP_USER}>`,
@@ -174,10 +184,41 @@ export async function sendAdviserActionEmail({
         subject,
         html,
       });
+      emailRecord.delivered_via = 'smtp';
     } catch (err) {
       console.warn(`[emailService] SMTP transmission failed (${err.message}), stored in devMailbox.`);
     }
   }
 
   return emailRecord;
+}
+
+/**
+ * Sends one email through Brevo's transactional HTTP API.
+ * Needs BREVO_API_KEY and FROM_EMAIL (a sender address verified in Brevo).
+ */
+async function sendViaBrevo({ to, subject, html }) {
+  const senderEmail = process.env.FROM_EMAIL;
+  if (!senderEmail) throw new Error('FROM_EMAIL is not set');
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': process.env.BREVO_API_KEY,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { email: senderEmail, name: process.env.FROM_NAME || 'PASKIL' },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 200);
+    throw new Error(`HTTP ${res.status} ${detail}`);
+  }
 }

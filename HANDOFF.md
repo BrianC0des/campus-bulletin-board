@@ -5,7 +5,7 @@ Last updated: 2026-12-11
 | Branch | Built on | Contents |
 |---|---|---|
 | `jared/fix-force-password-modal` | `review/paskil-phase2-integration-2026-12-10` (ab9bf4e) | Sections 1–6: fixes, permission QA |
-| `jared/video-upload` | `jared/fix-force-password-modal` (556f7b0) | Everything above **plus** Section 7: video announcements |
+| `jared/video-upload` | `main` @ 82fa807 (already contains the fixes branch) | Section 7: video announcements. Conflicts with main's multi-image adviser preview were resolved by keeping both: video notices show the video card, other notices show every image (now as full links in the email). |
 
 This file explains what was changed on this branch, how it was verified, and what is still open,
 so another developer (or AI assistant) can continue without re-discovering everything.

@@ -16,6 +16,12 @@ export function safeImageUrl(value) {
   return '';
 }
 
+// Normalize legacy single-image and current multi-image fields for review previews.
+export function safeImageUrls(values, fallback) {
+  const candidates = [...(Array.isArray(values) ? values : []), fallback];
+  return [...new Set(candidates.map(safeImageUrl).filter(Boolean))].slice(0, 10);
+}
+
 // Emails are opened outside the app, so site-relative media paths (/uploads/...) must become absolute.
 export function absoluteMediaUrl(value, baseUrl) {
   const url = safeImageUrl(value);

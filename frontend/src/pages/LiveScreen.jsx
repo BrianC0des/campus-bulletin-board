@@ -9,13 +9,11 @@ import {
   generateDisplayCredential,
   getDisplayCredential,
   getDisplayPairingCode,
-  getDisplayReEnrollmentPending,
   hashDisplayCredential,
   saveDisplayCredential,
   saveDisplayPairingCode,
-  setDisplayReEnrollmentPending,
 } from '../utils/displayCredential.js';
-import { canPollPairingStatus, issuePairingCode, pollPairingStatus, reEnrollWithRecovery } from '../utils/displayPairing.js';
+import { canPollPairingStatus, issuePairingCode, pollPairingStatus } from '../utils/displayPairing.js';
 
 const PAIRING_POLL_MS = 5000;
 const HEARTBEAT_POLL_MS = 15000;
@@ -93,10 +91,6 @@ export default function LiveScreen() {
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [isPaired, setIsPaired] = useState(false);
   const [displayName, setDisplayName] = useState('CAMPUS DISPLAY');
-  const [reEnrollmentRequired, setReEnrollmentRequired] = useState(false);
-  const [reEnrollmentCode, setReEnrollmentCode] = useState('');
-  const [reEnrollmentError, setReEnrollmentError] = useState('');
-  const [reEnrollmentSubmitting, setReEnrollmentSubmitting] = useState(false);
   const [layoutMode, setLayoutMode] = useState('carousel');
 
   const [slides, setSlides] = useState([]);
@@ -164,15 +158,11 @@ export default function LiveScreen() {
     setOverrideActive(Boolean(res.overrideActive));
   }, []);
 
-  const invalidateCredential = useCallback(async (error, preserveReEnrollment = false, expectedCredential = credentialRef.current) => {
+  const invalidateCredential = useCallback(async (error, expectedCredential = credentialRef.current) => {
     if (!expectedCredential || credentialRef.current !== expectedCredential) return false;
-    const wasRevoked = error?.code === 'DISPLAY_AUTH_REVOKED' || preserveReEnrollment || reEnrollmentRequired;
     const removed = await clearDisplayCredential(expectedCredential);
     if (!removed || credentialRef.current !== expectedCredential) return false;
-    await Promise.all([
-      clearDisplayPairingCode(),
-      setDisplayReEnrollmentPending(wasRevoked),
-    ]);
+    await clearDisplayPairingCode();
     if (credentialRef.current !== expectedCredential) return false;
     credentialRef.current = null;
     pairedRef.current = false;
@@ -184,11 +174,8 @@ export default function LiveScreen() {
     setPairingCode('--------');
     setConnectionError(false);
     clearCachedSlides();
-    setReEnrollmentRequired(wasRevoked);
-    setReEnrollmentCode('');
-    setReEnrollmentError('');
     return true;
-  }, [reEnrollmentRequired]);
+  }, []);
 
   const fetchActiveContent = useCallback(async () => {
     const credential = credentialRef.current;
@@ -202,7 +189,7 @@ export default function LiveScreen() {
 
       if (credentialRef.current !== credential) return;
       if (isConfirmedCredentialFailure(error)) {
-        await invalidateCredential(error, false, credential);
+        await invalidateCredential(error, credential);
         return;
       }
       if (isPendingCredential(error)) {
@@ -236,8 +223,8 @@ export default function LiveScreen() {
     }
   }, [applyContent, invalidateCredential]);
 
-  const requestNewPairingCode = useCallback(async (prevCode = null) => {
-    if (reEnrollmentRequired || enrollmentInProgressRef.current) return null;
+  const requestNewPairingCode = useCallback(async (prevCode = null, forceFresh = false) => {
+    if (enrollmentInProgressRef.current) return null;
     enrollmentInProgressRef.current = true;
     let credential = null;
     try {
@@ -247,7 +234,7 @@ export default function LiveScreen() {
       await saveDisplayCredential(credential);
       credentialRef.current = credential;
 
-      const codeToSend = prevCode || (isRealCode(pairingCodeRef.current) ? pairingCodeRef.current : null);
+      const codeToSend = forceFresh ? null : (prevCode || (isRealCode(pairingCodeRef.current) ? pairingCodeRef.current : null));
       const credentialHash = await hashDisplayCredential(credential);
       const fresh = await issuePairingCode(displayRequest, {
         credential,
@@ -257,7 +244,6 @@ export default function LiveScreen() {
       });
       if (fresh?.pairingCode && credentialRef.current === credential) {
         await saveDisplayPairingCode(fresh.pairingCode);
-        await setDisplayReEnrollmentPending(false);
         setPairingCode(fresh.pairingCode);
         setSecondsLeft(60);
         setConnectionError(false);
@@ -266,7 +252,7 @@ export default function LiveScreen() {
     } catch (error) {
       if (credential && credentialRef.current !== credential) return null;
       if (isConfirmedCredentialFailure(error)) {
-        await invalidateCredential(error, false, credential);
+        await invalidateCredential(error, credential);
       } else {
         if (credential && credentialRef.current === credential && isRealCode(pairingCodeRef.current)) {
           // A rotation may have committed even though its response was lost. Discard the
@@ -280,9 +266,9 @@ export default function LiveScreen() {
       enrollmentInProgressRef.current = false;
     }
     return null;
-  }, [invalidateCredential, reEnrollmentRequired]);
+  }, [invalidateCredential]);
 
-  const checkPairingStatus = useCallback(async ({ preserveReEnrollment = false } = {}) => {
+  const checkPairingStatus = useCallback(async () => {
     const credential = credentialRef.current;
     if (!credential || enrollmentInProgressRef.current || statusPollInProgressRef.current) return;
     statusPollInProgressRef.current = true;
@@ -296,8 +282,6 @@ export default function LiveScreen() {
         setIsPaired(true);
         setPairingCode('--------');
         await clearDisplayPairingCode();
-        await setDisplayReEnrollmentPending(false);
-        setReEnrollmentRequired(false);
         if (data.displayName || data.name) setDisplayName(data.displayName || data.name);
         if (!wasPaired) await fetchActiveContent();
 
@@ -310,13 +294,18 @@ export default function LiveScreen() {
         }
         pairedRef.current = false;
         setIsPaired(false);
-        if (!isRealCode(pairingCodeRef.current)) {
+        if (!isRealCode(pairingCodeRef.current) || data?.hasPairingCode === false) {
           const savedCode = await getDisplayPairingCode();
-          if (savedCode) {
+          if (data?.hasPairingCode === false) {
+            // Admin unpaired this existing display. Its saved local code is stale;
+            // ask the backend for a fresh code on the same pending display record.
+            await clearDisplayPairingCode();
+            setPairingCode('--------');
+            await requestNewPairingCode(null, true);
+          } else if (savedCode) {
             setPairingCode(savedCode);
           } else {
-            // The first pairing-code response may have been lost after the server
-            // registered this pending credential. Recover against that same display.
+            // Recover the first code against the same pending display record.
             await requestNewPairingCode();
           }
         }
@@ -324,10 +313,8 @@ export default function LiveScreen() {
     } catch (error) {
       if (credentialRef.current !== credential) return;
       if (isConfirmedCredentialFailure(error)) {
-        await invalidateCredential(error, preserveReEnrollment, credential);
-        if (!preserveReEnrollment && error.code !== 'DISPLAY_AUTH_REVOKED') {
-          await requestNewPairingCode();
-        }
+        await invalidateCredential(error, credential);
+        await requestNewPairingCode();
       } else if (isPendingCredential(error)) {
         // The enrollment-status endpoint normally accepts pending credentials;
         // if activation races this poll, keep the credential and retry next cycle.
@@ -353,7 +340,7 @@ export default function LiveScreen() {
     } catch (error) {
       if (credentialRef.current !== credential) return;
       if (isConfirmedCredentialFailure(error)) {
-        await invalidateCredential(error, false, credential);
+        await invalidateCredential(error, credential);
       } else if (isPendingCredential(error)) {
         // Pending means not yet authorized for heartbeat; pairing-status polling
         // remains the source of truth and the local credential must be retained.
@@ -364,54 +351,6 @@ export default function LiveScreen() {
     }
   }, [invalidateCredential]);
 
-  const submitReEnrollment = async (event) => {
-    event.preventDefault();
-    if (enrollmentInProgressRef.current) return;
-    const code = reEnrollmentCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
-      setReEnrollmentError('Enter the 12-character re-enrollment code supplied by a display manager.');
-      return;
-    }
-    enrollmentInProgressRef.current = true;
-    try {
-      setReEnrollmentSubmitting(true);
-      setReEnrollmentError('');
-      const credential = generateDisplayCredential();
-      await saveDisplayCredential(credential);
-      credentialRef.current = credential;
-      const credentialHash = await hashDisplayCredential(credential);
-      await reEnrollWithRecovery(displayRequest, { code, credentialHash, credential });
-      await clearDisplayPairingCode();
-      await setDisplayReEnrollmentPending(false);
-      setPairingCode('--------');
-      setReEnrollmentRequired(false);
-      setReEnrollmentCode('');
-      pairedRef.current = true;
-      setIsPaired(true);
-      setConnectionError(false);
-      enrollmentInProgressRef.current = false;
-      await fetchActiveContent();
-    } catch (error) {
-      // Keep the candidate on ambiguous failures. The next status poll can prove whether
-      // the server committed the one-time re-enrollment transaction.
-      setReEnrollmentRequired(true);
-      if (error.recoveryError) {
-        setReEnrollmentError(
-          `The re-enrollment request failed and the follow-up status check was also unavailable. The new display credential has been kept; retry when the connection is restored. Request error: ${error.message || 'Unknown error'}. Status check: ${error.recoveryError.message || 'Unknown error'}`,
-        );
-      } else if (error.recoveryStatus) {
-        setReEnrollmentError(
-
-          `The re-enrollment request failed and the server currently reports that this display is not paired. The new display credential has been kept; verify the connection and retry with a valid manager code. Details: ${error.message || 'Unknown error'}`,
-        );
-      } else {
-        setReEnrollmentError(error.message || 'Re-enrollment failed. The new display credential has been kept; retry after checking the connection.');
-      }
-    } finally {
-      enrollmentInProgressRef.current = false;
-      setReEnrollmentSubmitting(false);
-    }
-  };
 
   // 60-Second Auto-Rotation countdown (only when online and has valid code)
   useEffect(() => {
@@ -436,8 +375,7 @@ export default function LiveScreen() {
       initializationInProgressRef.current = true;
       try {
         try { localStorage.removeItem(LEGACY_SESSION_KEY); } catch { /* ignore unavailable legacy storage */ }
-        const pendingReEnrollment = await getDisplayReEnrollmentPending();
-        if (pendingReEnrollment) setReEnrollmentRequired(true);
+        // Re-enrollment codes are retired: always recover through the normal pairing screen.
         const credential = await getDisplayCredential();
         if (cancelled) return;
         if (credential) {
@@ -459,8 +397,8 @@ export default function LiveScreen() {
             // ignore malformed or unavailable cache
           }
           await fetchActiveContent();
-          if (!cancelled) await checkPairingStatus({ preserveReEnrollment: pendingReEnrollment });
-        } else if (!pendingReEnrollment && !reEnrollmentRequired) {
+          if (!cancelled) await checkPairingStatus();
+        } else {
           const freshCode = await requestNewPairingCode();
           if (!cancelled && !freshCode && !pairedRef.current) setPairingCode('OFFLINE');
         }
@@ -482,11 +420,8 @@ export default function LiveScreen() {
         initializing: initializationInProgressRef.current,
         enrolling: enrollmentInProgressRef.current,
       })) return;
-      if (credentialRef.current) {
-        checkPairingStatus({ preserveReEnrollment: reEnrollmentRequired });
-      } else if (!reEnrollmentRequired) {
-        requestNewPairingCode();
-      }
+      if (credentialRef.current) checkPairingStatus();
+      else requestNewPairingCode();
     }, PAIRING_POLL_MS);
 
     const contentPollMs = Math.max(5, signageSettings.pollIntervalSeconds || 15) * 1000;
@@ -511,7 +446,6 @@ export default function LiveScreen() {
   }, [
     checkPairingStatus,
     fetchActiveContent,
-    reEnrollmentRequired,
     requestNewPairingCode,
     sendHeartbeat,
     signageSettings.pollIntervalSeconds,
@@ -598,71 +532,7 @@ export default function LiveScreen() {
               overflowY: 'auto'
             }}
           >
-            {reEnrollmentRequired ? (
-              <form
-                onSubmit={submitReEnrollment}
-                style={{
-                  width: 'min(520px, 100%)',
-
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'stretch',
-                  gap: '14px',
-                  padding: '28px',
-                  borderRadius: '18px',
-                  background: '#202326',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  textAlign: 'left',
-                }}
-              >
-                <div style={{ fontSize: '13px', color: 'var(--lime)', letterSpacing: '0.14em', fontWeight: 800 }}>
-                  DISPLAY ACCESS REVOKED
-                </div>
-                <h2 style={{ color: '#f8fafc', margin: 0 }}>Re-enroll this display</h2>
-                <p style={{ color: '#aab2bf', lineHeight: 1.6, margin: 0 }}>
-                  Ask a display manager for a one-time re-enrollment code, then enter it below. Existing display settings and announcement assignments will be preserved.
-                </p>
-                <input
-                  aria-label="Re-enrollment code"
-                  autoComplete="off"
-                  inputMode="text"
-                  maxLength={14}
-                  placeholder="XXXX-XXXX-XXXX"
-                  value={reEnrollmentCode}
-                  onChange={(event) => setReEnrollmentCode(event.target.value.toUpperCase())}
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    background: '#141719',
-                    color: '#f8fafc',
-                    fontSize: '20px',
-                    letterSpacing: '0.12em',
-                    fontFamily: 'monospace',
-                  }}
-                />
-                {reEnrollmentError && (
-                  <p role="alert" style={{ color: '#f87171', margin: 0 }}>{reEnrollmentError}</p>
-                )}
-                <button
-                  type="submit"
-                  disabled={reEnrollmentSubmitting}
-                  style={{
-                    padding: '13px 18px',
-                    border: 0,
-                    borderRadius: '10px',
-                    background: 'var(--lime)',
-                    color: '#111827',
-                    fontWeight: 800,
-                    cursor: reEnrollmentSubmitting ? 'wait' : 'pointer',
-                  }}
-                >
-                  {reEnrollmentSubmitting ? 'Re-enrolling…' : 'Re-enroll display'}
-                </button>
-              </form>
-            ) : pairingCode === 'OFFLINE' ? (
+            {pairingCode === 'OFFLINE' ? (
               <div
                 style={{
                   display: 'flex',
@@ -774,7 +644,7 @@ export default function LiveScreen() {
                     {pairingCode}
                   </strong>
                   <div style={{ fontSize: '15px', color: '#b0b7c3', marginTop: '6px' }}>
-                    In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 700 }}>Displays → + Register display</span>
+                    In Admin Portal: <span style={{ color: 'var(--lime)', fontWeight: 700 }}>Displays → + Pair display</span>
                   </div>
                 </div>
 

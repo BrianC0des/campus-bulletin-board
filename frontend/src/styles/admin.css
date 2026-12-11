@@ -4054,16 +4054,24 @@ body {
     margin-bottom: 8px !important;
   }
 
+  /* All five tabs share the width as icon-over-label buttons; no hidden sideways scrolling. */
   .sidebar nav {
     flex-direction: row !important;
-    overflow-x: auto !important;
+    overflow-x: visible !important;
     flex-wrap: nowrap !important;
+    gap: 2px;
   }
 
   .sidebar .side-link {
-    flex: 1 0 auto !important;
+    flex: 1 1 0 !important;
     width: auto !important;
-    min-width: max-content !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    padding: 8px 2px !important;
+    font-size: 11px !important;
+    text-align: center;
   }
 
   .admin-workspace {

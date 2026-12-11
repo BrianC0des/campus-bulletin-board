@@ -2931,7 +2931,7 @@ h1, h2, h3, .page-heading h2, .modal-head h2, .summary > strong {
   background: #f8fafc;
 }
 
-.fb-setup-guide strong {
+.fb-setup-guide > strong {
   display: block;
   margin-bottom: 8px;
   font-size: var(--text-base);

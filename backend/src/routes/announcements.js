@@ -19,7 +19,7 @@ import {
 } from '../services/facebookService.js';
 import { createActionToken, validateActionToken } from '../services/tokenService.js';
 import { applyAdviserDecision, applyPublishRequestDecision } from '../services/announcementReviewService.js';
-import { escapeHtml, safeImageUrl, normalizeDateTime, formatVideoDuration } from '../utils/announcementText.js';
+import { escapeHtml, safeImageUrl, safeImageUrls, normalizeDateTime, formatVideoDuration } from '../utils/announcementText.js';
 import { sendAdviserActionEmail, devMailbox, clearDevMailbox } from '../services/emailService.js';
 
 function renderActionStatusHtml({ success, title, message }) {
@@ -47,7 +47,7 @@ function renderActionStatusHtml({ success, title, message }) {
     <div class="eyebrow">PASKIL • DIGITAL SIGNAGE NETWORK</div>
     <h2>${escapeHtml(title)}</h2>
     <p>${escapeHtml(message)}</p>
-    <a href="/" class="btn">Return to Control Room</a>
+    <p style="margin:0">You can close this tab now. No PASKIL account is needed.</p>
   </div>
 </body>
 </html>
@@ -731,6 +731,9 @@ router.get('/action', async (req, res, next) => {
 
     const { record } = check;
     const isApprove = record.action === 'approve';
+    const previewImages = safeImageUrls(record.image_urls, record.image_url)
+      .map((url, index) => `<img src="${escapeHtml(url)}" alt="Announcement image ${index + 1}" style="max-width: 100%; height: auto; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />`)
+      .join('');
 
     if (req.headers.accept?.includes('application/json') || req.query.format === 'json') {
       return res.json({ valid: true, action: record.action, record });
@@ -770,7 +773,7 @@ router.get('/action', async (req, res, next) => {
       ${record.announcement_body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 8px; line-height: 1.4;">${escapeHtml(record.announcement_body)}</p>` : ''}
       ${safeImageUrl(record.video_url) ? `<video src="${escapeHtml(safeImageUrl(record.video_url))}" controls playsinline preload="metadata" style="width: 100%; max-height: 360px; background: #101827; border-radius: 6px; display: block; margin-top: 8px;"></video>
       <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Video${formatVideoDuration(record.video_duration) ? ` • ${formatVideoDuration(record.video_duration)}` : ''} • plays muted on campus screens</div>` : ''}
-      ${!safeImageUrl(record.video_url) && safeImageUrl(record.image_url) ? `<img src="${escapeHtml(safeImageUrl(record.image_url))}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+      ${safeImageUrl(record.video_url) ? '' : previewImages}
     </div>
 
     <form method="POST" action="/api/announcements/action">
