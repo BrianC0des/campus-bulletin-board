@@ -3,7 +3,7 @@ import { CAPABILITY_GROUPS } from './capabilities.js';
 
 // Flat list of permission switches, shared by the permissions modal and the add-user wizard.
 // Each row is one control, so it has a single focus stop and a full-width hit area.
-export default function PermissionList({ value, onToggle, onSetGroup, disabled = false }) {
+export default function PermissionList({ value, onToggle, onSetGroup, disabled = false, lockedKeys = [] }) {
   const baseId = useId();
 
   return (
@@ -57,7 +57,7 @@ export default function PermissionList({ value, onToggle, onSetGroup, disabled =
                   aria-labelledby={labelId}
                   aria-describedby={descId}
                   className="perm-row"
-                  disabled={disabled}
+                  disabled={disabled || lockedKeys.includes(item.key)}
                   onClick={() => onToggle(item.key)}
                 >
                   <span className="perm-row-text">

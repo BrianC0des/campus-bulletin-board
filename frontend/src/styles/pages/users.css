@@ -1202,3 +1202,12 @@
     opacity: 1;
   }
 }
+
+/* Approve-account dialog */
+.users-page-dark .approve-field {
+  margin-bottom: 18px;
+}
+
+.users-page-dark .approve-field .custom-select {
+  width: 100%;
+}

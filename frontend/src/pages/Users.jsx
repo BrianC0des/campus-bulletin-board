@@ -7,6 +7,7 @@ import Pagination from '../components/common/Pagination.jsx';
 import ConfirmModal from '../components/common/ConfirmModal.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import CapabilitiesModal from '../components/users/CapabilitiesModal.jsx';
+import ApproveUserModal from '../components/users/ApproveUserModal.jsx';
 import PermissionList from '../components/users/PermissionList.jsx';
 import { readCapabilities, isCampusAdminUser, getAccountLabel, CAPABILITIES } from '../components/users/capabilities.js';
 import { useColleges } from '../utils/colleges.js';
@@ -36,7 +37,7 @@ const CSV_COLUMNS = ['full_name', 'email', 'unit', 'role', 'status', 'password']
 
 // Starting permission sets for new accounts. Every flag can be changed afterwards.
 const ACCOUNT_TYPES = [
-  { id: 'author', label: 'Student Author', desc: 'Needs an adviser', Icon: PenLine, caps: readCapabilities({ can_submit: true }) },
+  { id: 'author', label: 'Student Author', desc: 'Needs an adviser', approveDesc: 'Posts need approval', Icon: PenLine, caps: readCapabilities({ can_submit: true }) },
   { id: 'moderator', label: 'Unit Moderator', desc: 'Can publish', Icon: BadgeCheck, caps: readCapabilities({ can_submit: true, can_publish: true, can_manage_displays: true }) },
   { id: 'admin', label: 'Campus Admin', desc: 'All permissions', Icon: Landmark, campusWide: true, caps: readCapabilities(Object.fromEntries(CAPABILITIES.map(({ key }) => [key, true]))) },
   { id: 'tech', label: 'Display Technician', desc: 'Displays only', Icon: Monitor, caps: readCapabilities({ can_manage_displays: true }) },
@@ -206,6 +207,9 @@ export default function Users() {
 
   const [accountStatusTarget, setAccountStatusTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
+  const [approveTarget, setApproveTarget] = useState(null);
+  const [approveError, setApproveError] = useState('');
+  const [approving, setApproving] = useState(false);
   const [removeCollegeTarget, setRemoveCollegeTarget] = useState(null);
   const [disableReasonOption, setDisableReasonOption] = useState(DISABLE_REASONS[0]);
   const [disableReasonCustom, setDisableReasonCustom] = useState('');
@@ -414,25 +418,35 @@ export default function Users() {
     (u) => isCampusAdminUser(u) && isUserActive(u)
   ).length;
 
-  const handleApprovePending = async (u) => {
-    const isLead = isCampusAdminUser(u);
-    const assignedCollege = getSingleAdminCollege(u);
-    if (!isLead && !assignedCollege) {
-      setScopeError('');
-      setEditScopeCollege('');
-      setEditScopeTarget({ ...u, _approveOnSave: true });
-      return;
-    }
+  const handleApprovePending = (u) => {
+    setApproveError('');
+    setApproveTarget(u);
+  };
+
+  // Unit and permissions are saved while the account is still pending; activation comes last,
+  // so a failure part-way never lets someone in with the wrong access.
+  const handleConfirmApprove = async ({ unit, caps }) => {
+    if (!approveTarget) return;
+    const { id } = approveTarget;
     try {
-      setActionError('');
-      if (!isLead && assignedCollege) {
-        await api.patch(`/users/${u.id}/scopes`, { allowed_colleges: [assignedCollege] });
+      setApproving(true);
+      setApproveError('');
+      // Always sent: a failed earlier attempt may have already moved the unit.
+      if (isCampusAdmin) {
+        await api.patch(`/users/${id}/scopes`, { scope_code: unit });
       }
-      await api.patch(`/users/${u.id}/status`, { status: 'active' });
+      await api.patch(`/users/${id}/capabilities`, caps);
+      await api.patch(`/users/${id}/status`, { status: 'active' });
       await fetchUsers();
-      setAlertModal({ title: 'User approved', description: `${u.full_name || u.email} can now sign in.` });
+      setApproveTarget(null);
+      setAlertModal({
+        title: 'User approved',
+        description: `${approveTarget.full_name || approveTarget.email} can now sign in.`,
+      });
     } catch (err) {
-      setActionError(err.message || 'Could not approve user.');
+      setApproveError(err.message || 'Could not approve user.');
+    } finally {
+      setApproving(false);
     }
   };
 
@@ -471,13 +485,6 @@ export default function Users() {
       setSavingScopes(true);
       setScopeError('');
       await api.patch(`/users/${editScopeTarget.id}/scopes`, { allowed_colleges: [editScopeCollege] });
-      if (editScopeTarget._approveOnSave) {
-        await api.patch(`/users/${editScopeTarget.id}/status`, { status: 'active' });
-        setAlertModal({
-          title: 'User approved',
-          description: `${editScopeTarget.full_name || editScopeTarget.email} has been assigned to ${editScopeCollege} and can now sign in.`,
-        });
-      }
       await fetchUsers();
       setEditScopeTarget(null);
     } catch (err) {
@@ -1660,7 +1667,7 @@ export default function Users() {
       {editScopeTarget && (
         <div className="user-modal-wash" onClick={() => setEditScopeTarget(null)}>
           <div className="sketch-box confirm-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="eyebrow">{editScopeTarget._approveOnSave ? 'APPROVE & ASSIGN UNIT' : 'UNIT ASSIGNMENT'}</div>
+            <div className="eyebrow">UNIT ASSIGNMENT</div>
             <h3>Assigned Unit: {editScopeTarget.full_name || editScopeTarget.email}</h3>
             <p>
               Select the unit this user belongs to.
@@ -1688,7 +1695,7 @@ export default function Users() {
                 Cancel
               </button>
               <button type="button" className="wire-button dark" disabled={savingScopes} onClick={handleSaveScopes}>
-                {savingScopes ? 'Saving...' : editScopeTarget._approveOnSave ? 'Approve & Assign' : 'Save Assignment'}
+                {savingScopes ? 'Saving...' : 'Save Assignment'}
               </button>
             </div>
           </div>
@@ -1725,6 +1732,26 @@ export default function Users() {
           onSave={handleSaveCapabilities}
           saving={savingCaps}
           error={capError}
+        />
+      )}
+
+      {approveTarget && (
+        <ApproveUserModal
+          key={approveTarget.id}
+          user={approveTarget}
+          approver={signedInUser}
+          presets={ACCOUNT_TYPES}
+          unitOptions={[{ value: 'ALL', label: 'Campus-Wide' }, ...adminCollegeOptions]}
+          unitLabel={approveTarget.scope_code ? formatLabel(approveTarget.scope_code) : ''}
+          initialUnit={approveTarget.scope_code === 'ALL' ? 'ALL' : getSingleAdminCollege(approveTarget)}
+          canChangeUnit={isCampusAdmin}
+          onClose={() => {
+            setApproveTarget(null);
+            setApproveError('');
+          }}
+          onApprove={handleConfirmApprove}
+          saving={approving}
+          error={approveError}
         />
       )}
 
