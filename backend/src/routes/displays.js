@@ -103,7 +103,7 @@ router.get('/active-content', requireDisplayCredential, async (req, res, next) =
          SELECT
            d.id AS display_id,
            a.id AS announcement_id,
-           a.title, a.body, a.image_url, a.image_urls,
+           a.title, a.body, a.image_url, a.image_urls, a.video_url, a.video_duration,
            a.starts_at, a.ends_at,
            a.target_college, a.category, a.template_id, a.template_data,
            a.playback_duration, a.priority, a.created_at,
@@ -152,7 +152,7 @@ router.get('/active-content', requireDisplayCredential, async (req, res, next) =
        dedup AS (
          SELECT DISTINCT ON (announcement_id) * FROM visible ORDER BY announcement_id, created_at DESC
        )
-       SELECT display_id, announcement_id, announcement_id AS id, title, body, image_url, image_urls, starts_at, ends_at,
+       SELECT display_id, announcement_id, announcement_id AS id, title, body, image_url, image_urls, video_url, video_duration, starts_at, ends_at,
               target_college, category, template_id, template_data, playback_duration, priority,
               author_name, author_department, "rotationSeconds", orientation, created_at
        FROM dedup

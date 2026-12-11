@@ -10,6 +10,7 @@ const TEMPLATES_WITHOUT_SLIDESHOW = new Set([
   'deadline_callout',
   'achievement_spotlight',
   'weekly_digest',
+  'video',
 ]);
 
 function getImageSeconds(slideSeconds, count) {
@@ -23,6 +24,11 @@ function getSlideshowCount(announcement) {
 
 /** How long a slide must stay up so every one of its photos gets a turn. */
 export function getSlideDwellSeconds(announcement, baseSeconds) {
+  // A video slide stays up until the video has played through at least once
+  if (announcement?.template_id === 'video') {
+    const videoSeconds = Number(announcement?.video_duration) || 0;
+    return Math.max(baseSeconds, Math.ceil(videoSeconds));
+  }
   const count = getSlideshowCount(announcement);
   return count > 1 ? Math.max(baseSeconds, count * MIN_IMAGE_SECONDS) : baseSeconds;
 }

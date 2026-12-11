@@ -61,15 +61,25 @@ function safeExt(ext) {
  * - Otherwise: writes to backend/uploads/ and returns `/uploads/${filename}`.
  */
 export async function uploadImageBuffer({ buffer, contentType, ext }) {
+  return uploadMediaBuffer({ buffer, contentType, ext, folder: 'announcements' });
+}
+
+/**
+ * Stores any already-validated media buffer (images or videos) under `folder` in R2,
+ * or in backend/uploads/ locally. Local files are served by express.static, which
+ * supports HTTP Range requests so browsers can stream and seek videos.
+ */
+export async function uploadMediaBuffer({ buffer, contentType, ext, folder = 'announcements' }) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    throw new Error('uploadImageBuffer: buffer is required');
+    throw new Error('uploadMediaBuffer: buffer is required');
   }
+  const safeFolder = /^[a-z0-9-]{1,40}$/.test(folder) ? folder : 'announcements';
 
   const name = `${Date.now()}-${randomUUID()}.${safeExt(ext)}`;
 
   if (isR2Configured()) {
     const c = readConfig();
-    const key = `announcements/${name}`;
+    const key = `${safeFolder}/${name}`;
     await getClient(c).send(
       new PutObjectCommand({
         Bucket: c.bucket,

@@ -12,7 +12,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../backend/.env') });
 
 const MIGRATION_ADVISORY_LOCK_KEY = 74199215015;
 // Bump only when database/schema.sql contains the complete schema through that migration.
-const FRESH_SCHEMA_BASELINE_VERSION = 16;
+const FRESH_SCHEMA_BASELINE_VERSION = 17;
 
 export async function runMigration() {
   console.log('🚀 Running Database Migrations...');
@@ -38,7 +38,8 @@ export async function runMigration() {
     { file: '013_display_auth.sql', name: 'Phase 2: Per-Display Credential Authentication' },
     { file: '014_auth_sessions.sql', name: 'Phase 2: Persistent Authentication Sessions' },
     { file: '015_kiosk_approval_filter.sql', name: 'Phase 2: Enforce Approved-Only Kiosk Feed' },
-    { file: '016_target_scope_default.sql', name: 'Ensure Campus-Wide Announcement Scope Default' }
+    { file: '016_target_scope_default.sql', name: 'Ensure Campus-Wide Announcement Scope Default' },
+    { file: '017_video_announcements.sql', name: 'Video Announcements (video_url + video_duration)' }
   ];
 
   const client = await pool.connect();

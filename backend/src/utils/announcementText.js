@@ -16,6 +16,21 @@ export function safeImageUrl(value) {
   return '';
 }
 
+// Emails are opened outside the app, so site-relative media paths (/uploads/...) must become absolute.
+export function absoluteMediaUrl(value, baseUrl) {
+  const url = safeImageUrl(value);
+  if (!url || /^https?:\/\//i.test(url)) return url;
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  return /^https?:\/\//i.test(base) ? `${base}${url}` : url;
+}
+
+// 75 -> "1:15"
+export function formatVideoDuration(seconds) {
+  const n = Math.round(Number(seconds));
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+}
+
 // Returns an ISO string, or null when the input is not a usable date.
 // A value without a timezone is read as campus time (Asia/Manila), not the server's or database's zone.
 export function normalizeDateTime(value) {

@@ -48,6 +48,7 @@ export default function AnnouncementPreview({
             displayName="PREVIEW"
             itemLabel="01 / 01"
             imageIndex={imageIndex}
+            videoControls
           />
         </ScaledStage>
       </div>

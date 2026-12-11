@@ -64,7 +64,9 @@ export default function LivePreviewPane({ announcement }) {
 
       {dwell > duration && (
         <div className="preview-meta">
-          Extended from {duration}s so each of the {controls.count} photos shows long enough to read.
+          {announcement?.template_id === 'video'
+            ? `Extended from ${duration}s to ${dwell}s so the whole video plays.`
+            : `Extended from ${duration}s so each of the ${controls.count} photos shows long enough to read.`}
         </div>
       )}
 

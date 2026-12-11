@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronRight, ChevronLeft, Palette, Facebook, CheckCircle2, Circle } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Palette, Facebook, CheckCircle2, Circle, Film, X } from 'lucide-react';
 import CustomSelect from '../common/CustomSelect.jsx';
 import ConfirmModal from '../common/ConfirmModal.jsx';
 import TemplateGallery from './TemplateGallery.jsx';
@@ -20,6 +20,41 @@ import api from '../../services/api.js';
 import { getImageUrl } from '../../utils/imageUrl.js';
 
 const MAX_PHOTOS = 10;
+// Keep in step with MAX_VIDEO_MB on the backend (default 50)
+const MAX_VIDEO_MB = 50;
+const VIDEO_ACCEPT = 'video/mp4,video/webm,.mp4,.m4v,.webm';
+
+function initialVideo(initialData) {
+  if (!initialData?.video_url) return null;
+  return {
+    name: 'Current video',
+    url: getImageUrl(initialData.video_url),
+    rawUrl: initialData.video_url,
+    duration: Number(initialData.video_duration) || 0,
+  };
+}
+
+// Reads a picked file's length (seconds) from its metadata; resolves 0 if the browser cannot decode it.
+function readVideoDuration(url) {
+  return new Promise((resolve) => {
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.muted = true;
+    const done = (value) => {
+      probe.removeAttribute('src');
+      probe.load();
+      resolve(value);
+    };
+    probe.onloadedmetadata = () => done(Number.isFinite(probe.duration) ? probe.duration : 0);
+    probe.onerror = () => done(-1);
+    probe.src = url;
+  });
+}
+
+function formatSeconds(total) {
+  const n = Math.round(Number(total) || 0);
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+}
 
 const THEME_PRESETS = [
   { id: 'default', label: 'Default PASKIL', bg_color: '', text_color: '', accent_color: '' },
@@ -198,12 +233,18 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
 
   // Each photo is either existing ({ rawUrl }) or newly picked ({ file }).
   const [photos, setPhotos] = useState(() => initialPhotos(initialData));
+  // { name, url, file?, rawUrl?, duration } or null
+  const [video, setVideo] = useState(() => initialVideo(initialData));
+  const [videoError, setVideoError] = useState('');
+  const [uploadPercent, setUploadPercent] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const blobUrlsRef = useRef([]);
 
   const template = getTemplate(templateId);
-  const isImageOnly = template.id === 'image_only';
+  const isVideo = template.id === 'video';
+  // Poster and video slides are visual-only: optional title, no body text
+  const isImageOnly = template.id === 'image_only' || isVideo;
 
   const collegeChoices = useMemo(() => {
     if (!isLeadAdmin) {
@@ -238,9 +279,9 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
     () =>
       JSON.stringify([
         templateId, templateData, schedule, selectedDisplays, title, body,
-        targetCollege, customCollege, photos.map((p) => p.rawUrl || p.name),
+        targetCollege, customCollege, photos.map((p) => p.rawUrl || p.name), video?.rawUrl || video?.name || null,
       ]),
-    [templateId, templateData, schedule, selectedDisplays, title, body, targetCollege, customCollege, photos]
+    [templateId, templateData, schedule, selectedDisplays, title, body, targetCollege, customCollege, photos, video]
   );
   const [initialSnapshot] = useState(snapshot);
   const isDirty = snapshot !== initialSnapshot;
@@ -282,6 +323,39 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
     setPhotos((current) => [...current, ...added].slice(0, MAX_PHOTOS));
   };
 
+  const pickVideo = async (file) => {
+    if (!file) return;
+    setVideoError('');
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!['mp4', 'm4v', 'webm'].includes(ext)) {
+      setVideoError('Use an MP4 or WebM video.');
+      return;
+    }
+    if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
+      setVideoError(`This video is ${(file.size / (1024 * 1024)).toFixed(1)} MB. The limit is ${MAX_VIDEO_MB} MB.`);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const duration = await readVideoDuration(url);
+    if (duration < 0) {
+      URL.revokeObjectURL(url);
+      setVideoError('This browser cannot play that file. Export it as MP4 (H.264) and try again.');
+      return;
+    }
+    if (duration > 600) {
+      URL.revokeObjectURL(url);
+      setVideoError('Videos can be up to 10 minutes long.');
+      return;
+    }
+    blobUrlsRef.current.push(url);
+    setVideo({ name: file.name, url, file, duration });
+  };
+
+  const removeVideo = () => {
+    setVideo(null);
+    setVideoError('');
+  };
+
   const removePhoto = (photoUrl) => {
     if (photoUrl.startsWith('blob:')) URL.revokeObjectURL(photoUrl);
     setPhotos((current) => current.filter((photo) => photo.url !== photoUrl));
@@ -289,18 +363,25 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
 
   const previewAnnouncement = {
     id: initialData?.id,
-    title: title || (isImageOnly ? 'Graphic Poster' : 'CAMPUS ANNOUNCEMENT'),
+    title: title || (isVideo ? 'Video Announcement' : isImageOnly ? 'Graphic Poster' : 'CAMPUS ANNOUNCEMENT'),
     body: isImageOnly ? '' : body,
     template_id: templateId,
     template_data: templateData,
     target_college: resolvedTargetCollege,
     playback_duration: schedule.playbackDuration,
-    image_urls: photos.map((p) => p.url),
+    image_urls: isVideo ? [] : photos.map((p) => p.url),
+    video_url: isVideo ? video?.url || null : null,
+    video_duration: isVideo ? video?.duration || null : null,
   };
 
   const handleSubmit = async (e, openFb = false) => {
     if (e) e.preventDefault();
-    if (isImageOnly && photos.length === 0 && !title.trim()) {
+    if (isVideo && !video) {
+      setError('Upload a video (MP4 or WebM) for this announcement.');
+      setWizardStep(1);
+      return;
+    }
+    if (isImageOnly && !isVideo && photos.length === 0 && !title.trim()) {
       setError('Upload at least one poster image or enter a title.');
       setWizardStep(1);
       return;
@@ -326,7 +407,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
     try {
       setSubmitting(true);
       setError('');
-      const resolvedTitle = title.trim() || (isImageOnly ? 'Graphic Poster' : 'Campus Notice');
+      const resolvedTitle = title.trim() || (isVideo ? 'Video Announcement' : isImageOnly ? 'Graphic Poster' : 'Campus Notice');
       const payload = new FormData();
       payload.append('title', resolvedTitle);
       payload.append('body', isImageOnly ? '' : body.trim());
@@ -337,17 +418,30 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
       const visibleIds = new Set(visibleDisplays.map((d) => d.id));
       payload.append('display_ids', JSON.stringify(isLeadAdmin ? selectedDisplays : selectedDisplays.filter((id) => visibleIds.has(id))));
 
-      photos.forEach((p) => {
-        if (p.file) payload.append('images', p.file);
-      });
+      if (!isVideo) {
+        photos.forEach((p) => {
+          if (p.file) payload.append('images', p.file);
+        });
+      }
+      const sendingVideo = Boolean(isVideo && video?.file);
+      if (sendingVideo) {
+        payload.append('video', video.file);
+        if (video.duration) payload.append('video_duration', String(Math.round(video.duration)));
+      } else if (isEditing && initialData?.video_url && (!isVideo || !video)) {
+        payload.append('remove_video', 'true');
+      }
+      // Videos can be large: show upload progress instead of a frozen "Saving..."
+      const requestConfig = sendingVideo
+        ? { onUploadProgress: (evt) => { if (evt.total) setUploadPercent(Math.round((evt.loaded / evt.total) * 100)); } }
+        : undefined;
 
       let savedRes;
       if (isEditing) {
-        const retained = photos.filter((p) => p.rawUrl && !p.file).map((p) => p.rawUrl);
+        const retained = isVideo ? [] : photos.filter((p) => p.rawUrl && !p.file).map((p) => p.rawUrl);
         payload.append('retained_image_urls', JSON.stringify(retained));
-        savedRes = await api.put(`/announcements/${initialData.id}`, payload);
+        savedRes = await api.put(`/announcements/${initialData.id}`, payload, requestConfig);
       } else {
-        savedRes = await api.post('/announcements', payload);
+        savedRes = await api.post('/announcements', payload, requestConfig);
       }
       const savedAnn = savedRes?.announcement || null;
       onSuccess(savedAnn, Boolean(openFb));
@@ -355,6 +449,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
       setError(err.message || 'Failed to save announcement.');
     } finally {
       setSubmitting(false);
+      setUploadPercent(null);
     }
   };
 
@@ -363,7 +458,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
   }
 
   const submitLabel = submitting
-    ? 'Saving...'
+    ? (uploadPercent !== null && uploadPercent < 100 ? `Uploading video ${uploadPercent}%` : 'Saving...')
     : schedule.publishMode === 'draft'
       ? 'Save Draft'
       : schedule.publishMode === 'schedule'
@@ -398,7 +493,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
           {/* Interactive 3-Step Wizard Header (FIX 8.9) */}
           <div className="wizard-steps-bar" role="tablist" aria-label="Announcement creation steps">
             {[
-              { n: 1, label: isImageOnly ? 'Poster & Media' : 'Content & Design' },
+              { n: 1, label: isVideo ? 'Video & Media' : isImageOnly ? 'Poster & Media' : 'Content & Design' },
               { n: 2, label: 'Audience & Displays' },
               { n: 3, label: 'Schedule & Publish' },
             ].map((s) => (
@@ -426,7 +521,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
               </div>
 
               <label htmlFor="ann-title" style={{ marginTop: 12 }}>
-                {isImageOnly ? 'POSTER TITLE (OPTIONAL)' : 'TITLE'}
+                {isVideo ? 'VIDEO TITLE (OPTIONAL)' : isImageOnly ? 'POSTER TITLE (OPTIONAL)' : 'TITLE'}
               </label>
               <input
                 id="ann-title"
@@ -434,7 +529,7 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder={isImageOnly ? 'e.g. University Week Poster (auto-named if blank)' : 'Announcement title'}
+                placeholder={isVideo ? 'e.g. Foundation Day Highlights (auto-named if blank)' : isImageOnly ? 'e.g. University Week Poster (auto-named if blank)' : 'Announcement title'}
               />
 
               {!isImageOnly && (
@@ -463,6 +558,42 @@ export default function AnnouncementForm({ initialData, displays = [], onSuccess
                       />
                     </div>
                   ))}
+                </div>
+              )}
+
+              {isVideo && (
+                <div style={{ marginTop: 14 }}>
+                  <label htmlFor="ann-video">VIDEO</label>
+                  {video ? (
+                    <div className="video-upload-card">
+                      <video src={video.url} controls muted playsInline preload="metadata" aria-label="Selected video" />
+                      <div className="video-upload-meta">
+                        <Film size={14} aria-hidden="true" />
+                        <span className="video-upload-name" title={video.name}>{video.name}</span>
+                        {video.duration > 0 && <span>{formatSeconds(video.duration)}</span>}
+                        {video.file && <span>{(video.file.size / (1024 * 1024)).toFixed(1)} MB</span>}
+                        <button type="button" className="video-upload-remove" onClick={removeVideo} aria-label="Remove video">
+                          <X size={14} /> Remove
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="image-drop">
+                      <span>Drop a video here or click to browse</span>
+                      <small>MP4 or WebM • up to {MAX_VIDEO_MB} MB and 10 minutes • plays muted on screens</small>
+                      <input
+                        id="ann-video"
+                        type="file"
+                        accept={VIDEO_ACCEPT}
+                        aria-label="Select video"
+                        onChange={(e) => {
+                          pickVideo(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  )}
+                  {videoError && <div className="pairing-error" role="alert" style={{ marginTop: 8 }}>{videoError}</div>}
                 </div>
               )}
 

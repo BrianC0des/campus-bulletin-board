@@ -7,6 +7,8 @@ import { normalizeCollege } from '../utils/scope.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_ROOT = path.resolve(__dirname, '../../uploads');
 const GRAPH_API = 'https://graph.facebook.com/v19.0';
+// Video uploads go to Facebook's dedicated video host
+const GRAPH_VIDEO_API = 'https://graph-video.facebook.com/v19.0';
 const FB_DEFAULT_TIMEOUT_MS = parseInt(process.env.FB_TIMEOUT_MS, 10) || 45000;
 const FB_UPLOAD_TIMEOUT_MS = parseInt(process.env.FB_UPLOAD_TIMEOUT_MS, 10) || 120000;
 
@@ -208,6 +210,46 @@ function resolveUploadPath(url) {
   return path.join(UPLOADS_ROOT, filename);
 }
 
+// Reads a stored video: local /uploads/... file, or an https URL (R2) downloaded into memory.
+async function readVideoSource(url) {
+  const localPath = resolveUploadPath(url);
+  if (localPath) {
+    try {
+      return { buffer: await fs.readFile(localPath), filename: path.basename(localPath) };
+    } catch {
+      return null; // reported as a plain "not found" error, without server paths
+    }
+  }
+  if (typeof url === 'string' && /^https:\/\//i.test(url)) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Could not read the video file (HTTP ${res.status})`);
+    return { buffer: Buffer.from(await res.arrayBuffer()), filename: path.basename(new URL(url).pathname) || 'video.mp4' };
+  }
+  return null;
+}
+
+// Uploads a video to the Page. published=false keeps it as an unpublished (draft) Page video.
+async function uploadVideoToFacebook({ pageId, token, videoUrl, description, published }) {
+  const source = await readVideoSource(videoUrl);
+  if (!source) throw new Error('The announcement video could not be found on the server');
+  const form = new FormData();
+  form.append('access_token', token);
+  form.append('published', published ? 'true' : 'false');
+  if (description) form.append('description', description);
+  const type = source.filename.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4';
+  form.append('source', new Blob([source.buffer], { type }), source.filename);
+
+  const { res, data } = await fbRequest(`${GRAPH_VIDEO_API}/${encodeURIComponent(pageId)}/videos`, {
+    method: 'POST',
+    body: form,
+    timeoutMs: Math.max(FB_UPLOAD_TIMEOUT_MS, 300000),
+  });
+  if (!res.ok || data?.error) {
+    throw new Error(formatFbError(data?.error?.message, 'Facebook video upload failed'));
+  }
+  return data;
+}
+
 /**
  * Publish an announcement to the Facebook Page configured for `collegeCode` ('ALL' = Campus-Wide)
  * via Graph API v19.0. When no Page is connected for that scope, returns a clean simulated response
@@ -217,6 +259,7 @@ export async function publishToFacebookPage({
   collegeCode = 'ALL',
   message,
   imageUrls = [],
+  videoUrl = null,
   generatedImageBase64 = null,
   orientation = 'landscape',
   published = true,
@@ -230,6 +273,18 @@ export async function publishToFacebookPage({
     const err = new Error('Facebook Page is not connected for this scope. Configure your Page credentials in Settings first.');
     err.status = 400;
     throw err;
+  }
+
+  // Video announcements are posted as a Page video (the description carries the message)
+  if (includeMedia && videoUrl) {
+    const data = await uploadVideoToFacebook({ pageId, token, videoUrl, description: message, published });
+    return {
+      fb_post_id: data.id,
+      fb_post_url: `https://www.facebook.com/${encodeURIComponent(pageId)}/videos/${data.id}`,
+      simulated: false,
+      published,
+      orientation,
+    };
   }
 
   const localPaths = includeMedia

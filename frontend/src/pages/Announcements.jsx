@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, Ban, Send, SlidersHorizontal, ChevronLeft, ChevronDown, ChevronRight, Search, LayoutGrid, List, BadgeCheck, Radio } from 'lucide-react';
+import { AlertCircle, Megaphone, Share2, CheckCircle2, Monitor, Eye, Pencil, Trash2, Star, CheckCircle, XCircle, Ban, Send, SlidersHorizontal, ChevronLeft, ChevronDown, ChevronRight, Search, LayoutGrid, List, BadgeCheck, Radio, Film } from 'lucide-react';
 import AnnouncementForm from '../components/announcements/AnnouncementForm.jsx';
 import AnnouncementPreview from '../components/announcements/AnnouncementPreview.jsx';
 import AssignDisplayModal from '../components/announcements/AssignDisplayModal.jsx';
@@ -61,6 +61,20 @@ function readCampusUser() {
 function isCampusWide(item) {
   const t = String(item?.target_college || '').trim().toLowerCase();
   return t === '' || t === 'all' || t === 'campus-wide';
+}
+
+// First frame of an uploaded video, with a length badge, for list and card thumbnails
+function VideoThumb({ item }) {
+  const seconds = Math.round(Number(item.video_duration) || 0);
+  return (
+    <div className="thumb-video">
+      <video src={`${getImageUrl(item.video_url)}#t=0.5`} muted playsInline preload="metadata" aria-label={item.title} />
+      <span className="thumb-video-badge">
+        <Film size={11} aria-hidden="true" />
+        {seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Video'}
+      </span>
+    </div>
+  );
 }
 
 const READ_ONLY_TITLE = 'Only Campus Admins can modify Campus-Wide announcements';
@@ -987,7 +1001,9 @@ export default function Announcements() {
                       }
                     }}
                   >
-                    {thumbSrc ? (
+                    {item.video_url ? (
+                      <VideoThumb item={item} />
+                    ) : thumbSrc ? (
                       <img
                         src={getImageUrl(thumbSrc)}
                         alt={item.title}
@@ -1047,7 +1063,7 @@ export default function Announcements() {
             return (
               <div className="content-row" key={item.id || item.title}>
                 <div
-                  className={`item-thumb board-preview preview-${(index % 4) + 1} ${thumbSrc ? 'has-image' : ''}`}
+                  className={`item-thumb board-preview preview-${(index % 4) + 1} ${thumbSrc || item.video_url ? 'has-image' : ''}`}
                   role="button"
                   tabIndex={0}
                   title={`Preview ${item.title}`}
@@ -1061,7 +1077,9 @@ export default function Announcements() {
                     }
                   }}
                 >
-                  {thumbSrc ? (
+                  {item.video_url ? (
+                    <VideoThumb item={item} />
+                  ) : thumbSrc ? (
                     <>
                       <img
                         src={getImageUrl(thumbSrc)}

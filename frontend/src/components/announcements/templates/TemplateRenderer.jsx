@@ -6,6 +6,7 @@ import EmergencyTemplate from './EmergencyTemplate.jsx';
 import DeadlineTemplate from './DeadlineTemplate.jsx';
 import AchievementTemplate from './AchievementTemplate.jsx';
 import WeeklyEventsTemplate from './WeeklyEventsTemplate.jsx';
+import VideoTemplate from './VideoTemplate.jsx';
 import { STAGE_SIZE } from './SharedTemplates.jsx';
 
 export function normalizeOrientation(value) {
@@ -24,6 +25,7 @@ export default function TemplateRenderer({
   itemLabel,
   slideDurationSeconds,
   imageIndex,
+  videoControls = false,
 }) {
   const props = {
     announcement,
@@ -37,6 +39,8 @@ export default function TemplateRenderer({
   switch (announcement?.template_id) {
     case 'image_only':
       return <ImageOnlyTemplate {...props} />;
+    case 'video':
+      return <VideoTemplate {...props} controls={videoControls} />;
     case 'event_spotlight':
       return <EventTemplate {...props} />;
     case 'emergency_banner':

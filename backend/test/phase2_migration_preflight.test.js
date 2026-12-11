@@ -26,8 +26,9 @@ const expected = [
   '014_auth_sessions.sql',
   '015_kiosk_approval_filter.sql',
   '016_target_scope_default.sql',
+  '017_video_announcements.sql',
 ];
-assert.deepEqual(registered, expected, 'Migrations 001–016 must be registered in order exactly once');
+assert.deepEqual(registered, expected, 'Migrations 001–017 must be registered in order exactly once');
 for (const file of expected) {
   assert.equal(registered.filter((entry) => entry === file).length, 1, file + ' must be registered exactly once');
 }
@@ -54,7 +55,7 @@ for (const marker of [
   'Migration ledger is not a contiguous history',
   'Migration 004 is not recorded as applied',
   'Migration 005 is not recorded as applied',
-  'FRESH_SCHEMA_BASELINE_VERSION = 16',
+  'FRESH_SCHEMA_BASELINE_VERSION = 17',
   'CREATE TABLE schema_baselines',
   'paskil-full-schema',
   'migrations.slice(0, baselineVersion)',

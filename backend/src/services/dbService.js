@@ -142,6 +142,9 @@ const OPTIONAL_COLUMNS = [
   ['fb_post_id', 'fb_post_id'],
   ['fb_post_url', 'fb_post_url'],
   ['auto_match_displays', 'auto_match_displays'],
+  // Video slides (migration 017); null clears, undefined leaves unchanged
+  ['video_url', 'video_url'],
+  ['video_duration', 'video_duration'],
 ];
 
 // save announcement and link it to selected displays in one go

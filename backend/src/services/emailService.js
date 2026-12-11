@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { escapeHtml, safeImageUrl } from '../utils/announcementText.js';
+import { escapeHtml, absoluteMediaUrl, formatVideoDuration } from '../utils/announcementText.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,8 +59,25 @@ export async function sendAdviserActionEmail({
   const safeAuthor = escapeHtml(author?.full_name || 'Student Representative');
   const safeScope = escapeHtml(announcement?.target_scope || 'Campus-Wide');
   const safeBody = escapeHtml(announcement?.body ?? '');
-  const imageUrl = safeImageUrl(announcement?.image_url);
+  const imageUrl = absoluteMediaUrl(announcement?.image_url, baseUrl);
   const safeImage = imageUrl ? escapeHtml(imageUrl) : '';
+  // Email clients do not play video, so the adviser gets a "play" card that opens the file in the browser.
+  // The confirmation page behind Approve/Reject also embeds the player, so it can be reviewed before deciding.
+  const videoUrl = absoluteMediaUrl(announcement?.video_url, baseUrl);
+  const safeVideo = videoUrl ? escapeHtml(videoUrl) : '';
+  const videoLength = formatVideoDuration(announcement?.video_duration);
+  const videoBlock = safeVideo ? `
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top: 10px;">
+          <tr>
+            <td align="center" style="background: #101827; border-radius: 8px; padding: 28px 16px;">
+              <a href="${safeVideo}" target="_blank" rel="noopener" style="color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700;">
+                <span style="display: inline-block; width: 52px; height: 52px; line-height: 52px; border-radius: 26px; background: #c9f23a; color: #101827; font-size: 22px; margin-bottom: 10px;">&#9654;</span><br>
+                Play video${videoLength ? ` (${videoLength})` : ''}
+              </a>
+              <div style="font-size: 11px; color: #94a3b8; margin-top: 6px;">Opens in your browser. Please watch it before approving.</div>
+            </td>
+          </tr>
+        </table>` : '';
 
   const html = `
 <!DOCTYPE html>
@@ -102,7 +119,8 @@ export async function sendAdviserActionEmail({
           <span class="meta-tag">Scope: ${safeScope}</span>
         </div>
         ${safeBody ? `<p style="font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.5;">${safeBody}</p>` : ''}
-        ${safeImage ? `<img src="${safeImage}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+        ${videoBlock}
+        ${!safeVideo && safeImage ? `<img src="${safeImage}" alt="Announcement Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
       </div>
 
       <p style="font-size: 13px; font-weight: 600; margin-bottom: 8px;">Choose an action:</p>
@@ -141,6 +159,7 @@ export async function sendAdviserActionEmail({
     organization_name: organization?.name,
     approveUrl,
     rejectUrl,
+    video_url: videoUrl || null,
     sent_at: new Date().toISOString(),
   };
 

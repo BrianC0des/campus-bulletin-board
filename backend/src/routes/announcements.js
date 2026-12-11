@@ -19,7 +19,7 @@ import {
 } from '../services/facebookService.js';
 import { createActionToken, validateActionToken } from '../services/tokenService.js';
 import { applyAdviserDecision, applyPublishRequestDecision } from '../services/announcementReviewService.js';
-import { escapeHtml, safeImageUrl, normalizeDateTime } from '../utils/announcementText.js';
+import { escapeHtml, safeImageUrl, normalizeDateTime, formatVideoDuration } from '../utils/announcementText.js';
 import { sendAdviserActionEmail, devMailbox, clearDevMailbox } from '../services/emailService.js';
 
 function renderActionStatusHtml({ success, title, message }) {
@@ -56,10 +56,11 @@ function renderActionStatusHtml({ success, title, message }) {
 
 const router = express.Router();
 
-// Accept multiple files under 'images' (up to 10) and a single legacy 'image' file
+// Accept multiple files under 'images' (up to 10), a single legacy 'image' file and one 'video'
 const uploadImages = upload.fields([
   { name: 'images', maxCount: 10 },
   { name: 'image', maxCount: 1 },
+  { name: 'video', maxCount: 1 },
 ]);
 
 const MAX_IMAGES = 10;
@@ -78,7 +79,9 @@ const TEMPLATE_IDS = [
   'deadline_callout',
   'achievement_spotlight',
   'weekly_digest',
+  'video',
 ];
+const MAX_VIDEO_SECONDS = 600;
 const PUBLISH_STATUSES = ['draft', 'published'];
 const PRIORITIES = ['normal', 'priority', 'emergency'];
 const MAX_TEMPLATE_DATA_BYTES = 20000;
@@ -89,6 +92,19 @@ function uploadedUrls(req) {
   if (Array.isArray(req.files?.uploadedUrls)) return req.files.uploadedUrls;
   const files = [...(req.files?.images || []), ...(req.files?.image || [])];
   return files.map((f) => f.url || `/uploads/${f.filename}`);
+}
+
+// URL of a video uploaded with this request (set by the upload middleware), or null
+function uploadedVideoUrl(req) {
+  return req.files?.uploadedVideoUrl || null;
+}
+
+// Video length reported by the browser (seconds). Returns undefined when absent, null when invalid.
+function parseVideoDuration(value) {
+  if (value === undefined || value === null || value === '') return undefined;
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.min(n, MAX_VIDEO_SECONDS);
 }
 
 // image_urls may arrive as a JSON string, an array, or be absent (undefined)
@@ -427,7 +443,8 @@ router.post('/facebook/config', requireAuth, requireCanManageFacebook, async (re
 async function findAnnouncement(id) {
   const result = await query(
     `SELECT id, title, author_id, organization_id, display_status, publish_status,
-            target_scope, target_college, image_url, image_urls, starts_at, ends_at
+            target_scope, target_college, image_url, image_urls, starts_at, ends_at,
+            template_id, video_url
      FROM announcements WHERE id = $1 AND deleted_at IS NULL`,
     [id]
   );
@@ -494,7 +511,7 @@ router.get('/', requireAuth, async (req, res, next) => {
          a.starts_at, a.ends_at, a.target_scope, a.target_college, a.category,
          a.template_id, a.template_data, a.daily_start_time, a.daily_end_time,
          a.recurrence_days, a.playback_duration, a.priority, a.fb_post_id, a.fb_post_url,
-         a.auto_match_displays, a.image_url, a.image_urls, a.media_urls,
+         a.auto_match_displays, a.image_url, a.image_urls, a.media_urls, a.video_url, a.video_duration,
          a.author_id, a.author_name, a.author_department, a.author_position,
          a.organization_id, a.organization_code, a.organization_name,
          a.adviser_id, a.adviser_name, a.adviser_email,
@@ -751,7 +768,9 @@ router.get('/action', async (req, res, next) => {
       <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">${escapeHtml(record.announcement_title)}</div>
       <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Submitted by: ${escapeHtml(record.author_name)} • Scope: ${escapeHtml(record.target_scope || 'Campus-Wide')}</div>
       ${record.announcement_body ? `<p style="font-size: 13px; color: #334155; margin: 0 0 8px; line-height: 1.4;">${escapeHtml(record.announcement_body)}</p>` : ''}
-      ${safeImageUrl(record.image_url) ? `<img src="${escapeHtml(safeImageUrl(record.image_url))}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
+      ${safeImageUrl(record.video_url) ? `<video src="${escapeHtml(safeImageUrl(record.video_url))}" controls playsinline preload="metadata" style="width: 100%; max-height: 360px; background: #101827; border-radius: 6px; display: block; margin-top: 8px;"></video>
+      <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Video${formatVideoDuration(record.video_duration) ? ` • ${formatVideoDuration(record.video_duration)}` : ''} • plays muted on campus screens</div>` : ''}
+      ${!safeImageUrl(record.video_url) && safeImageUrl(record.image_url) ? `<img src="${escapeHtml(safeImageUrl(record.image_url))}" alt="Flyer" style="max-width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; display: block; margin-top: 8px;" />` : ''}
     </div>
 
     <form method="POST" action="/api/announcements/action">
@@ -843,6 +862,9 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
     const uploaded = uploadedUrls(req);
     const imageUrls = (uploaded.length > 0 ? uploaded : (parseImageUrls(req.body.image_urls) || [])).slice(0, MAX_IMAGES);
     const imageUrl = imageUrls[0] || req.body.image_url || null;
+    // Only the Video template carries a video
+    const videoUrl = String(req.body.template_id || '').trim() === 'video' ? uploadedVideoUrl(req) : null;
+    const videoDuration = videoUrl ? (parseVideoDuration(req.body.video_duration) ?? null) : null;
 
     // Scope check: Scope Coordinators and Students default to their scope; Lead Admins can specify any scope
     let targetScope = req.body.target_scope || req.body.target_college;
@@ -863,9 +885,12 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
       fields.priority = 'normal';
     }
 
-    const resolvedTitle = (title && title.trim()) || (imageUrl ? 'Graphic Poster' : '');
-    if (!resolvedTitle && !body && !imageUrl) {
-      return res.status(400).json({ error: 'Please provide a title, content, or upload an image.' });
+    if (fields.template_id === 'video' && !videoUrl) {
+      return res.status(400).json({ error: 'Upload a video (MP4 or WebM) for a video announcement.' });
+    }
+    const resolvedTitle = (title && title.trim()) || (videoUrl ? 'Video Announcement' : imageUrl ? 'Graphic Poster' : '');
+    if (!resolvedTitle && !body && !imageUrl && !videoUrl) {
+      return res.status(400).json({ error: 'Please provide a title, content, or upload an image or video.' });
     }
 
     const parsedDisplayIds = parseDisplayIds(req.body.display_ids);
@@ -912,6 +937,8 @@ router.post('/', requireAuth, requireCanSubmit, uploadImages, async (req, res, n
         ends_at: endsAt,
         image_url: imageUrl,
         image_urls: imageUrls,
+        video_url: videoUrl,
+        video_duration: videoDuration,
         target_scope: targetScope,
         target_college: targetScope,
         author_id: req.user.id,
@@ -975,6 +1002,19 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
     }
     const imageUrl = imageUrls !== undefined ? (imageUrls[0] || null) : req.body.image_url;
 
+    // Video: a new upload replaces the old one; remove_video=true clears it; otherwise unchanged.
+    const newVideoUrl = uploadedVideoUrl(req);
+    const removeVideo = req.body.remove_video === 'true' || req.body.remove_video === true;
+    let videoUrl;
+    let videoDuration;
+    if (newVideoUrl) {
+      videoUrl = newVideoUrl;
+      videoDuration = parseVideoDuration(req.body.video_duration) ?? null;
+    } else if (removeVideo) {
+      videoUrl = null;
+      videoDuration = null;
+    }
+
     const targetCollege = parseCollege(req.body.target_college || req.body.target_scope);
     if (targetCollege === null) {
       return res.status(400).json({ error: 'Invalid target unit' });
@@ -988,6 +1028,16 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       return res.status(400).json({ error: parsed.error });
     }
     const fields = parsed.data;
+    const effectiveTemplate = fields.template_id ?? existing.template_id;
+    // Switching to another template drops the video so it is not emailed or posted by mistake
+    if (effectiveTemplate !== 'video' && existing.video_url && videoUrl === undefined) {
+      videoUrl = null;
+      videoDuration = null;
+    }
+    const effectiveVideo = videoUrl !== undefined ? videoUrl : existing.video_url;
+    if (effectiveTemplate === 'video' && !effectiveVideo) {
+      return res.status(400).json({ error: 'Upload a video (MP4 or WebM) for a video announcement.' });
+    }
     const effectiveStartsAt = fields.starts_at ?? existing.starts_at;
     const effectiveEndsAt = fields.ends_at !== undefined ? fields.ends_at : existing.ends_at;
     if (effectiveStartsAt && effectiveEndsAt && Date.parse(effectiveEndsAt) <= Date.parse(effectiveStartsAt)) {
@@ -1019,6 +1069,8 @@ router.put('/:id', requireAuth, requireCanSubmit, uploadImages, async (req, res,
       body: resolvedBody,
       image_url: imageUrl,
       image_urls: imageUrls,
+      video_url: videoUrl,
+      video_duration: videoDuration,
       target_scope: targetCollege,
       target_college: targetCollege,
     };
@@ -1241,6 +1293,7 @@ router.post('/:id/facebook', requireAuth, requireCanManageFacebook, async (req, 
       collegeCode: normalizeCollege(ann.target_college),
       message: customMessage,
       imageUrls,
+      videoUrl: ann.template_id === 'video' ? ann.video_url : null,
       generatedImageBase64: req.body?.generated_image_base64 || null,
       orientation,
       published: req.body?.published !== false && req.body?.visibility !== 'draft',

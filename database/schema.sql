@@ -188,6 +188,10 @@ CREATE TABLE IF NOT EXISTS announcements (
     image_urls TEXT[] DEFAULT '{}',
     auto_match_displays BOOLEAN DEFAULT FALSE,
 
+    -- Optional video slide (migration 017): uploaded MP4/WebM + its length in seconds
+    video_url TEXT,
+    video_duration INTEGER CONSTRAINT chk_video_duration CHECK (video_duration IS NULL OR video_duration BETWEEN 1 AND 600),
+
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -295,7 +299,9 @@ SELECT
     so.adviser_email,
     a.created_at,
     a.updated_at,
-    a.deleted_at
+    a.deleted_at,
+    a.video_url,
+    a.video_duration
 FROM announcements a
 JOIN users u ON a.author_id = u.id
 LEFT JOIN student_organizations so ON a.organization_id = so.id
@@ -366,7 +372,9 @@ SELECT
     a.display_status,
     a.fb_status,
     a.fb_post_id,
-    a.fb_post_url
+    a.fb_post_url,
+    a.video_url,
+    a.video_duration
 FROM announcements a
 JOIN announcement_displays ad ON a.id = ad.announcement_id
 JOIN displays d ON ad.display_id = d.id

@@ -8,6 +8,7 @@ const SAMPLE = {
     title: 'University Week Poster',
     template_data: { caption_overlay: 'University Week • Nov 24–28' },
   },
+  video: { title: 'Campus Tour Video' },
   event_spotlight: {
     title: 'Foundation Day Fair',
     body: 'Join booths, food and live performances.',

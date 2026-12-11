@@ -90,7 +90,18 @@ export function FacebookFeedPreview({
 
       {includeMedia && (
         <div className="fb-feed-media">
-          {images.length === 1 ? (
+          {announcement?.template_id === 'video' && announcement?.video_url ? (
+            <video
+              src={getImageUrl(announcement.video_url)}
+              controls
+              muted
+              playsInline
+              preload="metadata"
+              className="fb-feed-single-img"
+              style={{ background: '#000', display: 'block', width: '100%' }}
+              aria-label={announcement?.title || 'Post video'}
+            />
+          ) : images.length === 1 ? (
             <img
               src={images[0].startsWith('blob:') ? images[0] : getImageUrl(images[0])}
               alt={announcement?.title || 'Post graphic'}
@@ -222,7 +233,10 @@ export default function FacebookShareModal({ announcement, onClose, onPublished 
 
   const composerUrl = `https://business.facebook.com/latest/composer${fbStatus?.pageId ? `?asset_id=${encodeURIComponent(fbStatus.pageId)}` : ''}`;
   const draftsUrl = `https://business.facebook.com/latest/posts/draft_posts${fbStatus?.pageId ? `?asset_id=${encodeURIComponent(fbStatus.pageId)}` : ''}`;
+  // A video notice is posted as a Page video, so no PNG is rendered for it
+  const isVideoPost = announcement.template_id === 'video' && Boolean(announcement.video_url);
   const hasUploadedPhotos =
+    isVideoPost ||
     (Array.isArray(announcement.image_urls) && announcement.image_urls.length > 0) ||
     Boolean(announcement.image_url);
 
@@ -284,7 +298,7 @@ export default function FacebookShareModal({ announcement, onClose, onPublished 
       setError('');
       setDraftWarning('');
       setComposerHint(null);
-      const media = await ensureRenderedMedia();
+      const media = isVideoPost ? null : await ensureRenderedMedia();
       await api.post(`/announcements/${announcement.id}/facebook`, {
         custom_message: caption.trim(),
         published: false,
@@ -293,13 +307,17 @@ export default function FacebookShareModal({ announcement, onClose, onPublished 
         generated_image_base64: hasUploadedPhotos ? null : media?.dataUrl || null,
       });
       setComposerHint({
-        text: 'Draft with attached image saved to your Facebook Page Drafts.',
+        text: isVideoPost
+          ? 'Unpublished video saved to your Facebook Page. Publish it from Meta Business Suite.'
+          : 'Draft with attached image saved to your Facebook Page Drafts.',
         url: draftsUrl,
       });
     } catch (err) {
       const reason = err?.message || 'Graph API draft creation failed.';
       setDraftWarning(
-        `Could not send draft to Facebook Page (${reason}). Use Download PNG to upload manually.`
+        isVideoPost
+          ? `Could not send the video to Facebook (${reason}).`
+          : `Could not send draft to Facebook Page (${reason}). Use Download PNG to upload manually.`
       );
     } finally {
       setSendingDraft(false);
@@ -473,7 +491,7 @@ export default function FacebookShareModal({ announcement, onClose, onPublished 
             <button type="button" className="wire-button" onClick={onClose}>
               {result ? 'Done' : 'Cancel'}
             </button>
-            {!result && (
+            {!result && !isVideoPost && (
               <button
                 type="button"
                 className="wire-button"

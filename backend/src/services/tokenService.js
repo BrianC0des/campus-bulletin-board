@@ -39,7 +39,7 @@ export async function validateActionToken(rawToken) {
 
   const res = await query(
     `SELECT t.id, t.announcement_id, t.action, t.adviser_email, t.adviser_id, t.expires_at, t.used_at,
-            a.title AS announcement_title, a.body AS announcement_body, a.image_url, a.display_status,
+            a.title AS announcement_title, a.body AS announcement_body, a.image_url, a.video_url, a.video_duration, a.display_status,
             a.target_scope, u.full_name AS author_name, so.name AS organization_name
      FROM action_tokens t
      JOIN announcements a ON t.announcement_id = a.id
